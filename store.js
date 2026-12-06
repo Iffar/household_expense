@@ -10,7 +10,7 @@ const ARCHIVE_TAG = 'haztartasi-kiadasok-archivum';
 
 // Tabs in the spreadsheet. Column headers are Hungarian so the sheet is readable by people too.
 const TABS = {
-  tx: { tab: 'Tranzakciók', cols: [['id', 'Azonosító'], ['date', 'Dátum'], ['payer', 'Fizette'], ['accountId', 'Számla'], ['desc', 'Leírás'], ['amount', 'Összeg'], ['currency', 'Pénznem'], ['category', 'Kategória'], ['sharedBy', 'Közös ezekkel'], ['manual', 'Kézi'], ['deleted', 'Törölve'], ['bankCat', 'Bank kategória'], ['huf', 'Forintban (rögzített árfolyamon)']] },
+  tx: { tab: 'Tranzakciók', cols: [['id', 'Azonosító'], ['date', 'Dátum'], ['payer', 'Fizette'], ['accountId', 'Számla'], ['desc', 'Leírás'], ['amount', 'Összeg'], ['currency', 'Pénznem'], ['category', 'Kategória'], ['sharedBy', 'Közös ezekkel'], ['manual', 'Kézi'], ['deleted', 'Törölve'], ['bankCat', 'Bank kategória'], ['huf', 'Forintban (rögzített árfolyamon)'], ['imp', 'Import']] },
   people: { tab: 'Személyek', cols: [['id', 'Azonosító'], ['name', 'Név'], ['email', 'Google-fiók']] },
   accounts: { tab: 'Számlák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['bank', 'Bank'], ['owner', 'Tulajdonos'], ['mapping', 'Oszlopbeállítás (JSON)'], ['catMap', 'Banki kategóriák (JSON)']] },
   categories: { tab: 'Kategóriák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['grp', 'Csoport']] },

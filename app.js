@@ -307,9 +307,9 @@ function vOverview() {
     <div class="stat ${untag ? 'attn' : ''}"><div class="l">Kategória nélkül</div><div class="v">${untag ? untag + ' tétel' : 'Nincs'}</div>${untag ? `<button class="b small edit-only" data-act="reviewUntagged">Átnézem</button>` : ''}</div>
   </div>
   <div class="card"><h2>Témák</h2>${gs.length ? `<table>${gs.map(([g, v]) => barRow(h(g), v, gmax, `<td class="n mute small">${Math.round(v / (total || 1) * 100)}%</td>`, g === 'Kategória nélkül' ? 'data-act="reviewUntagged"' : `data-act="openGroup" data-g="${h(g)}"`)).join('')}</table>` : emptyPeriod('rep')}</div>
-  ${list.length ? `<div class="card"><h2>Legnagyobb tételek</h2>${archiveNote(list)}<table>${expand(list).filter(t => !isSummary(t)).sort((a, b) => val(b) - val(a)).slice(0, 8).map(t => `<tr class="${S.canEdit === false || !S.tx.includes(t) ? '' : 'click'}" ${S.tx.includes(t) ? 'data-act="findTx"' : ''} data-q="${h((t.desc || '').slice(0, 40))}"><td class="small" style="white-space:nowrap">${fdate(t.date)}</td><td>${h(t.desc)}<div class="sub">${pdot(t.payer)}${h(pname(t.payer))}, ${h(catName(t.category))}</div></td><td class="n">${fmt(val(t))}${t.currency && t.currency !== 'HUF' ? `<div class="small mute">${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}</div>` : ''}</td></tr>`).join('')}</table></div>` : ''}
   <div class="card"><h2>Az elmúlt 12 hónap</h2><div class="months">${ms.map(m => `<div class="m ${selMonth && selMonth.y === m.y && selMonth.m === m.m ? 'sel' : ''}" data-act="openMonth" data-y="${m.y}" data-m="${m.m}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><span class="tip">${short(m.v)}</span><div class="col" style="height:${m.v / mmax * 100}%"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div>
-    <p class="small mute" style="margin:10px 0 0">Kattints egy hónapra, és témák szerint látod, mire ment el.</p></div>`;
+    <p class="small mute" style="margin:10px 0 0">Kattints egy hónapra, és témák szerint látod, mire ment el.</p></div>
+  ${list.length ? `<div class="card"><h2>Legnagyobb tételek</h2>${archiveNote(list)}<table>${expand(list).filter(t => !isSummary(t)).sort((a, b) => val(b) - val(a)).slice(0, 8).map(t => `<tr class="${S.canEdit === false || !S.tx.includes(t) ? '' : 'click'}" ${S.tx.includes(t) ? 'data-act="findTx"' : ''} data-q="${h((t.desc || '').slice(0, 40))}"><td class="small" style="white-space:nowrap">${fdate(t.date)}</td><td>${h(t.desc)}<div class="sub">${pdot(t.payer)}${h(pname(t.payer))}, ${h(catName(t.category))}</div></td><td class="n">${fmt(val(t))}${t.currency && t.currency !== 'HUF' ? `<div class="small mute">${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}</div>` : ''}</td></tr>`).join('')}</table></div>` : ''}`;
 }
 
 // ---------- BALANCE ----------
@@ -459,6 +459,7 @@ function vImport() {
   if (!I || !I.rows) out += `<div class="card"><div class="row" style="margin-bottom:14px"><label for="impAcct"><b>Melyik számla kivonata?</b></label><select id="impAcct">${accs.map(a => `<option value="${a.id}" ${a.id === selA ? 'selected' : ''}>${h(a.name)} (${h(pname(a.owner))})</option>`).join('')}</select></div>
     <label class="drop" id="dropZone"><b>Húzd ide a kivonatfájlt</b><span class="small mute">vagy kattints a kiválasztáshoz (CSV, XLS, XLSX)</span><input type="file" id="impFile" accept=".csv,.txt,.xls,.xlsx" hidden></label></div>`;
   else out += `<div class="row" style="margin-bottom:12px"><span>Számla: <b>${h(acct(I.acct).name)}</b></span></div>`;
+  if (!I || !I.rows) out += importHistory();
   if (I && I.rows) {
     const hdr = I.rows[I.hr] || [];
     const colOpts = sel => `<option value="-1">– nincs –</option>` + hdr.map((c, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${h(String(c) || (i + 1) + '. oszlop')}</option>`).join('');
@@ -478,13 +479,24 @@ function vImport() {
     </table>
     <h2 style="margin-top:16px">Előnézet</h2>
     ${prev.err ? `<p class="note warn">${h(prev.err)}</p>` : `<div class="stats"><div class="stat"><div class="l">Új tétel</div><div class="v">${prev.add.length}</div></div><div class="stat"><div class="l">Új kiadások összesen</div><div class="v">${fmt(sum(prev.add))}</div></div><div class="stat"><div class="l">Már megvolt</div><div class="v">${prev.dup}</div></div><div class="stat"><div class="l">Kihagyva</div><div class="v">${prev.skipped + prev.bad + prev.closed}</div></div></div>
-    ${prev.closed ? `<p class="note sun small">${prev.closed} tétel lezárt évhez tartozik, ezeket nem importálom. Ha mégis kellenek, előbb nyisd újra az évet (Háztartás oldal).</p>` : ''}
+    ${prev.closed ? `<p class="note sun small">${prev.closed} tétel lezárt évhez tartozik, ezeket nem importálom. Ha mégis kellenek, előbb nyisd újra az évet (Általános oldal).</p>` : ''}
     <p class="small mute">Kihagyva: ${prev.skipped} bejövő tétel, és ${prev.bad} sor, amelyben nincs érvényes dátum vagy összeg, vagy visszavont fizetés.</p>
     ${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').length ? `<p class="note warn small">Nem forintos tételek is vannak (${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').join(', ')}), ezeket átváltom. Ha a számla valójában forintos, állítsd a pénznemet HUF-ra.</p>` : ''}`}
     <table class="small">${prev.add.slice(0, 8).map(t => `<tr><td>${fdate(t.date)}</td><td>${h(t.desc)}</td><td class="n">${t.amount.toLocaleString('hu-HU')} ${h(t.currency)}</td></tr>`).join('')}</table>
     <div class="row" style="margin-top:12px"><button class="b p" data-act="doImport" ${prev.err || !prev.add.length ? 'disabled' : ''}>${prev.add.length ? prev.add.length + ' tétel importálása' : 'Nincs új tétel'}</button><button class="b" data-act="cancelImport">Mégse</button></div></div>`;
   }
   return out;
+}
+// Earlier imports, so a badly set up one can be taken back as a whole.
+function importHistory() {
+  const mine = new Set(myAccounts().map(a => a.id));
+  const list = (S.settings.imports || []).filter(x => S.role === 'admin' || mine.has(x.acct));
+  if (!list.length) return '';
+  const when = iso => { const d = new Date(iso); return isNaN(d) ? '' : fdate(Parse.ymd(d)) + ' ' + d.toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' }); };
+  return `<div class="card"><h2>Korábbi importok</h2><p class="small mute">Ha egy importnál rosszul álltak az oszlopok, vagy rossz számlára ment, itt egyben törölheted a tételeit, és újra importálhatod a fájlt.</p>
+    <table><tr><th>Mikor</th><th>Fájl</th><th>Számla</th><th class="n">Tétel</th><th></th></tr>${list.slice(0, ui.impAll ? 100 : 8).map(x => { const n = S.tx.filter(t => t.imp === x.id).length, a = acct(x.acct); return `<tr><td style="white-space:nowrap">${when(x.at)}</td><td>${h(x.file || '')}</td><td>${a ? pdot(a.owner) + h(a.name) : '<span class="mute">törölt számla</span>'}</td>
+      <td class="n">${n}${n !== x.count ? `<div class="small mute">eredetileg ${x.count}</div>` : ''}</td><td class="n">${n ? `<button class="b small d" data-act="delImport" data-id="${h(x.id)}">Import törlése</button>` : '<span class="small mute">törölve</span>'}</td></tr>`; }).join('')}</table>
+    ${list.length > 8 && !ui.impAll ? `<p style="margin-bottom:0"><a class="lnk small" data-act="impAll">Mind a ${list.length} import</a></p>` : ''}</div>`;
 }
 function buildImport() {
   const I = ui.imp, M = I.map, a = acct(I.acct);
@@ -506,7 +518,7 @@ function buildImport() {
     if (amt > 0 && M.skipIncoming) { skipped++; continue; }
     const cur = (M.curCol >= 0 && String(r[M.curCol]).trim()) ? String(r[M.curCol]).trim().toUpperCase() : M.cur;
     const desc = [M.desc1, M.desc2].filter(i => i >= 0).map(i => String(r[i] ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
-    const t = { id: uid(), accountId: I.acct, payer: a.owner, date, amount: Math.round(amt * 100) / 100, currency: cur, desc, category: null, sharedBy: null, bankCat: (M.bankCat ?? -1) >= 0 ? String(r[M.bankCat] ?? '').trim() : '' };
+    const t = { id: uid(), imp: I.batch, accountId: I.acct, payer: a.owner, date, amount: Math.round(amt * 100) / 100, currency: cur, desc, category: null, sharedBy: null, bankCat: (M.bankCat ?? -1) >= 0 ? String(r[M.bankCat] ?? '').trim() : '' };
     const k = key(t); seen[k] = (seen[k] || 0) + 1;
     if (seen[k] <= (have[k] || 0)) { dup++; continue; }
     add.push(t);
@@ -534,12 +546,14 @@ async function onFile(file) {
   render();
 }
 async function doImport() {
-  const I = ui.imp, p = buildImport(); if (p.err || !p.add.length) return;
+  const I = ui.imp; I.batch = 'imp' + uid(); const p = buildImport(); if (p.err || !p.add.length) return;
   const n = applyRules(p.add).length;
   await call('addTx', p.add);
   S.tx.push(...p.add);
   const a = acct(I.acct); a.mapping = { sig: (I.rows[I.hr] || []).join('|'), map: { ...I.map } };
   await call('saveColl', 'accounts', S.accounts);
+  S.settings.imports = [{ id: I.batch, at: new Date().toISOString(), acct: I.acct, file: I.fileName, count: p.add.length, by: (myPerson() || {}).id || '' }, ...(S.settings.imports || [])].slice(0, 100);
+  await call('setSetting', 'imports', S.settings.imports);
   const left = p.add.filter(t => !t.category).length;
   ui.imp = { acct: I.acct, msg: `<b>${p.add.length} tétel importálva</b> ide: „${h(a.name)}”. Ebből ${n} magától kategóriát kapott.${left ? ` ${left} vár besorolásra. <a class="lnk" data-act="reviewUntagged">Átnézem</a>` : ''} Jöhet a következő fájl.` };
   toast(`${p.add.length} tétel importálva.`);
@@ -550,20 +564,42 @@ async function doImport() {
 // ---------- SETTINGS ----------
 function vSetPeople() {
   const used = id => S.tx.some(t => t.payer === id || (t.sharedBy || []).includes(id)) || S.accounts.some(a => a.owner === id);
-  return `<h1>Személyek és meghívás</h1><p class="lead">Kik élnek a háztartásban, és ki melyik Google-fiókkal fér hozzá.</p>
-  <div class="card"><h2>A háztartás tagjai</h2><div class="row">${S.people.map(p => `<span title="${h(p.email || 'nincs Google-fiókhoz kötve')}">${pdot(p.id)}<input type="text" data-act="pname" data-id="${p.id}" value="${h(p.name)}" style="width:140px" aria-label="Név">${p.email ? '<span class="small pos" title="Google-fiókhoz kötve"> ✓</span>' : ''}${used(p.id) ? '' : `<button class="x" data-act="delPerson" data-id="${p.id}" title="Törlés" aria-label="Törlés">✕</button>`}</span>`).join('')}<button class="b" data-act="addPerson">+ Személy</button></div>
-    <p class="small mute" style="margin-bottom:0">A ✓ jelű személyek Google-fiókhoz vannak kötve. Lent állíthatod, ki melyik fiók.</p></div>
-  ${S.role !== 'admin' || S.canShare === false ? '' : `<div class="card"><h2>Meghívás</h2>
+  const canShare = !S.demo && S.canShare !== false;
+  const invite = canShare ? `<div class="card"><h2>Meghívás</h2>
     <p class="small mute">Add meg a Google-fiókja e-mail-címét, és válaszd ki, melyik személy ő a háztartásban.</p>
     <div class="row"><input type="email" id="invEmail" placeholder="pelda@gmail.com" style="flex:1;min-width:200px">
       <select id="invPerson"><option value="">– nem tagja (csak megtekintő) –</option>${S.people.filter(x => !x.email).map(x => `<option value="${x.id}">${h(x.name)}</option>`).join('')}</select>
       <label class="small"><input type="checkbox" id="invAdmin"> admin</label>
       <button class="b p" data-act="invite">Meghívás</button></div>
-    <p class="small mute" style="margin-top:8px">A szerep magától adódik: aki egy személyhez van kötve, az <b>tag</b> (importálhat a saját kártyáira, besorolhat, szabályt menthet, de a beállításokat nem látja). Akit nem kötsz személyhez, az <b>megtekintő</b> (csak a kimutatásokat látja). Az <b>admin</b> mindent kezelhet.
-      Megjegyzés: a tagok és adminok Google-szerkesztők, így a táblázatot közvetlenül a Google Táblázatokban is módosíthatnák. Az app csak elrejti előlük a beállításokat.</p>
-    </div><div class="card"><h2>Akik hozzáférnek</h2>
-    ${accessList()}</div>`}
-  ${S.demo ? '<div class="card"><p class="small mute" style="margin:0">Próba módban nincs meghívás: az adatok csak ebben a böngészőben vannak.</p></div>' : ''}`;
+    <p class="small mute" style="margin:8px 0 0">Aki egy személyhez van kötve, az <b>tag</b>: importálhat a saját kártyáira, besorolhat, szabályt menthet. Akit nem kötsz személyhez, az <b>megtekintő</b>: csak a kimutatásokat látja. Az <b>admin</b> mindent kezelhet. A tagok és adminok Google-szerkesztők, így a táblázatot a Google Táblázatokban közvetlenül is módosíthatnák.</p></div>` : '';
+  return `<h1>Személyek és meghívás</h1><p class="lead">Kik élnek a háztartásban, és ki melyik Google-fiókkal fér hozzá.</p>
+  ${invite}
+  <div class="card"><h2>Tagok és hozzáférések</h2>${memberTable(used)}
+    <div class="row" style="margin-top:12px"><button class="b" data-act="addPerson">+ Személy</button></div></div>
+  ${S.demo ? '<p class="small mute">Próba módban nincs meghívás: az adatok csak ebben a böngészőben vannak.</p>' : ''}`;
+}
+// One list: every person of the household with their Google account, plus accounts that are not a person (viewers).
+function memberTable(used) {
+  const canShare = !S.demo && S.canShare !== false;
+  if (canShare && !accessCache) DB.listAccess().then(a => { accessCache = a; if (ui.page === 'setPeople') render(); }).catch(e => { accessCache = { err: e.message }; if (ui.page === 'setPeople') render(); });
+  const acc = canShare && Array.isArray(accessCache) ? accessCache : null;
+  const admins = (S.settings.admins || []).map(lc);
+  const permOf = email => acc && email && acc.find(p => lc(p.emailAddress) === lc(email));
+  const roleTxt = p => !p ? '' : p.role === 'owner' ? 'tulajdonos, admin' : admins.includes(lc(p.emailAddress)) ? 'admin' : p.role === 'writer' ? 'tag' : 'megtekintő';
+  const adminBox = p => !p ? '' : p.role === 'owner' ? '✓' : `<input type="checkbox" data-act="toggleAdmin" data-id="${h(p.id)}" ${admins.includes(lc(p.emailAddress)) ? 'checked' : ''} aria-label="Admin">`;
+  const unshareBtn = p => p && p.role !== 'owner' ? `<button class="x" data-act="unshare" data-id="${h(p.id)}" title="Hozzáférés megszüntetése" aria-label="Hozzáférés megszüntetése">✕</button>` : '';
+  const free = acc ? acc.filter(p => !S.people.some(x => lc(x.email) === lc(p.emailAddress))) : [];
+  const rows = S.people.map(x => {
+    const p = permOf(x.email);
+    const acctCell = acc ? `<select data-act="personAcct" data-id="${x.id}" aria-label="Google-fiók"><option value="">– nincs –</option>${[...(p ? [p] : []), ...free].map(q => `<option value="${h(q.id)}" ${p && p.id === q.id ? 'selected' : ''}>${h(q.emailAddress || q.displayName || '')}</option>`).join('')}</select>`
+      : `<span class="small mute">${h(x.email || (S.demo ? '' : 'Betöltés…'))}</span>`;
+    return `<tr><td style="white-space:nowrap">${pdot(x.id)}<input type="text" data-act="pname" data-id="${x.id}" value="${h(x.name)}" style="width:150px" aria-label="Név"></td><td>${acctCell}</td>
+      <td>${adminBox(p)}</td><td class="small">${p ? roleTxt(p) : x.email ? 'meghívás nélkül' : '<span class="mute">nincs fiókja</span>'}</td>
+      <td style="width:40px;white-space:nowrap">${unshareBtn(p)}${used(x.id) || p ? '' : `<button class="x" data-act="delPerson" data-id="${x.id}" title="Személy törlése" aria-label="Személy törlése">✕</button>`}</td></tr>`;
+  }).join('');
+  const viewers = free.map(p => `<tr><td class="mute small">nincs személyhez kötve</td><td>${h(p.displayName || '')}<div class="small mute">${h(p.emailAddress || '')}</div></td><td>${adminBox(p)}</td><td class="small">${roleTxt(p)}</td><td>${unshareBtn(p)}</td></tr>`).join('');
+  return `${accessCache && accessCache.err ? `<p class="note warn small">A hozzáféréseket nem sikerült lekérni: ${h(accessCache.err)}</p>` : ''}
+    <table><tr><th>Személy</th><th>Google-fiók</th><th>Admin</th><th>Szerep</th><th></th></tr>${rows}${viewers}</table>`;
 }
 function vSetCats() {
   const tab = ui.catTab || 'cats';
@@ -620,21 +656,9 @@ async function setAdmin(email, on) {
   if (on) a.push(email);
   S.settings.admins = a; await call('setSetting', 'admins', a);
 }
-function accessList() {
-  if (!accessCache) { DB.listAccess().then(a => { accessCache = a; if (ui.page === 'setPeople') render(); }).catch(e => { accessCache = { err: e.message }; if (ui.page === 'setPeople') render(); }); return '<p class="small mute">Betöltés…</p>'; }
-  if (accessCache.err) return `<p class="small warn">Nem sikerült lekérni: ${h(accessCache.err)}</p>`;
-  const admins = (S.settings.admins || []).map(lc);
-  const linked = e => S.people.find(x => e && lc(x.email) === lc(e));
-  const label = p => p.role === 'owner' ? 'tulajdonos, admin' : admins.includes(lc(p.emailAddress)) ? 'admin' : p.role === 'writer' ? 'tag' : 'megtekintő';
-  return `<table><tr><th>Google-fiók</th><th>Melyik személy?</th><th>Admin</th><th>Szerep</th><th></th></tr>${accessCache.map(p => { const lp = linked(p.emailAddress); return `<tr><td>${h(p.displayName || '')}<div class="small mute">${h(p.emailAddress || '')}</div></td>
-    <td><select data-act="linkPerson" data-id="${h(p.id)}"><option value="">– egyik sem (megtekintő) –</option>${S.people.map(x => `<option value="${x.id}" ${lp && lp.id === x.id ? 'selected' : ''}>${h(x.name)}</option>`).join('')}</select></td>
-    <td>${p.role === 'owner' ? '✓' : `<input type="checkbox" data-act="toggleAdmin" data-id="${h(p.id)}" ${admins.includes(lc(p.emailAddress)) ? 'checked' : ''}>`}</td>
-    <td class="small">${label(p)}</td>
-    <td style="width:40px">${p.role === 'owner' ? '' : `<button class="x" data-act="unshare" data-id="${h(p.id)}" title="Hozzáférés megszüntetése">✕</button>`}</td></tr>`; }).join('')}</table>`;
-}
 function vSetData() {
   const link = location.origin + location.pathname;
-  return `<h1>Háztartás</h1><p class="lead">A háztartás táblázata, a szereped, és az általános beállítások.</p>
+  return `<h1>Általános</h1><p class="lead">A háztartás táblázata, a szereped, a lezárt évek és a többi általános beállítás.</p>
   ${S.demo ? `<div class="card"><h2>Próba mód</h2><p>Most bejelentkezés nélkül próbálod az appot: az adatok csak ebben a böngészőben vannak, és senki más nem látja őket.</p><button class="b p" data-act="exitDemo">Kilépés a próba módból</button></div>` : `
   <div class="card"><h2>${h(S.title)}</h2><p>Minden adat ebben a Google-táblázatban van. A Google minden módosítást megőriz (a táblázatban: Fájl → Verzióelőzmények), így bármikor vissza lehet állni egy korábbi állapotra. Kézzel ne rendezd át a sorokat.</p>
     <div class="row"><a class="b" href="${h(S.url)}" target="_blank" rel="noopener">Megnyitás a Google Táblázatokban</a><button class="b" data-act="switchHh">Másik háztartás</button><button class="b" data-act="signOut">Kijelentkezés</button></div></div>
@@ -864,6 +888,17 @@ M.addEventListener('click', async e => {
     case 'closeYear': await closeYear(document.getElementById('arcYear').value); break;
     case 'reopenYear': await reopenYear(el.dataset.y); break;
     case 'loadArc': await loadArchives(el.dataset.y.split(',')); toast('Tételek betöltve az archívumból.'); break;
+    case 'impAll': ui.impAll = true; break;
+    case 'delImport': {
+      const x = (S.settings.imports || []).find(i => i.id === id); if (!x) return;
+      const items = S.tx.filter(t => t.imp === id), a = acct(x.acct);
+      if (S.role !== 'admin' && !(a && canEditAcct(a))) return;
+      if (!await modal('Import törlése', `<p>Törlöd a(z) <b>${h(x.file || 'import')}</b> fájlból importált <b>${items.length} tételt</b>${a ? ` (${h(a.name)})` : ''}? A besorolásuk is elvész.</p><p class="small mute">Utána újra importálhatod a fájlt helyes beállításokkal.</p>`, `${items.length} tétel törlése`, true)) return;
+      await call('updateTxMany', items.map(t => ({ id: t.id, deleted: true })));
+      S.tx = S.tx.filter(t => t.imp !== id);
+      toast(`${items.length} tétel törölve.`, { action: { label: 'Visszavonás', fn: async () => { await call('updateTxMany', items.map(t => ({ id: t.id, deleted: false }))); S.tx.push(...items); render(); toast('Visszaállítva.'); } } });
+      break;
+    }
     case 'txStatus': ui.txF.status = el.dataset.v; ui.txF.page = 0; ui.keep.clear(); break;
     case 'clearQ': ui.txF.q = ''; ui.txF.page = 0; break;
     case 'pplAll': ui.ppl = ui.ppl && ui.ppl.length === S.people.length ? [] : S.people.map(p => p.id); ui.pplPage = 0; break;
@@ -998,20 +1033,24 @@ M.addEventListener('change', async e => {
   if (el.id === 'impAcct') { ui.impAcct = el.value; return; }
   const t = S.tx.find(x => x.id === id);
   switch (act) {
-    case 'linkPerson': case 'toggleAdmin': {
+    case 'personAcct': case 'toggleAdmin': {
       if (S.role !== 'admin') return;
-      const p = (accessCache || []).find(x => x.id === id); if (!p) return;
-      const email = p.emailAddress;
-      if (act === 'linkPerson') {
-        S.people.forEach(x => { if (lc(x.email) === lc(email)) x.email = ''; });
-        if (el.value) person(el.value).email = email;
+      const acc = accessCache || [];
+      const touched = [];
+      if (act === 'personAcct') {
+        const x = person(id), old = acc.find(q => x.email && lc(q.emailAddress) === lc(x.email)), np = acc.find(q => q.id === el.value);
+        S.people.forEach(y => { if (np && lc(y.email) === lc(np.emailAddress)) y.email = ''; });
+        x.email = np ? np.emailAddress : '';
         await call('saveColl', 'people', S.people);
-      } else await setAdmin(email, el.checked);
-      if (p.role !== 'owner') {
-        const isLinked = S.people.some(x => lc(x.email) === lc(email));
-        const isAdmin = (S.settings.admins || []).map(lc).includes(lc(email));
+        if (old) touched.push(old); if (np) touched.push(np);
+      } else { const p = acc.find(q => q.id === id); if (!p) return; await setAdmin(p.emailAddress, el.checked); touched.push(p); }
+      // Drive access follows the role: people and admins can edit, everyone else can only view.
+      for (const p of touched) {
+        if (p.role === 'owner') continue;
+        const isLinked = S.people.some(x => lc(x.email) === lc(p.emailAddress));
+        const isAdmin = (S.settings.admins || []).map(lc).includes(lc(p.emailAddress));
         const drive = isLinked || isAdmin ? 'writer' : 'reader';
-        if (p.role !== drive) { await call('setPermRole', id, drive); p.role = drive; }
+        if (p.role !== drive) { await call('setPermRole', p.id, drive); p.role = drive; }
       }
       toast('Mentve.'); render(); return;
     }
@@ -1109,7 +1148,7 @@ function roleOf(S) {
   if (S.demo || S.ownedByMe) return 'admin';
   return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
 }
-const EDIT_ACTS = ['setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
+const EDIT_ACTS = ['delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');
