@@ -77,7 +77,7 @@ const Parse = (() => {
     const cur = f(/deviza|currency|pénznem/);
     const debit = f(/terhelés|debit|money out|kiadás/), credit = f(/jóváírás|credit|money in|bevétel/);
     const bankCat = f(/kategória|category/);
-    const base = { date, date2, amount: -1, debit: -1, credit: -1, flip: false, desc1: d1, desc2: d2, curCol: cur, cur: 'HUF', skipIncoming: true, bankCat };
+    const base = { date, date2, amount: -1, debit: -1, credit: -1, flip: false, desc1: d1, desc2: d2, curCol: cur, cur: 'HUF', bankCat };
     if (debit >= 0 && credit >= 0 && debit !== credit) return { ...base, mode: 'split', debit, credit };
     return { ...base, mode: 'single', amount };
   }

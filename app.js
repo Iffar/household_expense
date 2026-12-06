@@ -60,6 +60,7 @@ const advTotal = a => a ? a.items.reduce((x, i) => x + (+i.amount || 0), 0) : 0;
 const advOpen = a => a.items.filter(i => !i.paid);
 // Only the household's own part of an advanced expense counts in the reports.
 const val = t => t.amount < 0 ? Math.max(0, hufOf(t) - advTotal(advOf(t))) : 0;
+const incOff = t => t.amount > 0 && (S.settings.noIncoming || []).includes(t.accountId);
 const counted = t => t.amount < 0 && t.category !== IGNORE;
 const shareOf = t => (t.sharedBy && t.sharedBy.length) ? t.sharedBy : [t.payer];
 const isShared = t => { const s = shareOf(t); return !(s.length === 1 && s[0] === t.payer); };
@@ -424,7 +425,7 @@ function vPeople() {
 // ---------- TRANSACTIONS ----------
 function txList() {
   const F = ui.txF;
-  let list = S.tx.filter(t => !isSummary(t) && inRange(t.date, F.from, F.to) && (!F.payer || t.payer === F.payer));
+  let list = S.tx.filter(t => !isSummary(t) && !incOff(t) && inRange(t.date, F.from, F.to) && (!F.payer || t.payer === F.payer));
   const keep = t => ui.keep.has(t.id);
   if (F.status === 'untagged') list = list.filter(t => (t.amount < 0 && !t.category) || keep(t));
   if (F.status === 'shared') list = list.filter(t => (counted(t) && isShared(t)) || keep(t));
@@ -508,12 +509,11 @@ function vImport() {
       <tr><td>Pénznem</td><td><select data-m="curCol">${colOpts(M.curCol)}</select> vagy mindig <select id="mCur">${['HUF', ...Object.keys(rates())].map(c => `<option ${c === M.cur ? 'selected' : ''}>${c}</option>`).join('')}</select></td></tr>
     </table>
     <h2 style="margin-top:16px">Előnézet</h2>
-    <p style="margin:4px 0 12px"><label><input type="checkbox" id="mSkip" ${M.skipIncoming ? 'checked' : ''}> <b>Bejövő pénz kihagyása</b> <span class="small mute">(fizetés, visszatérítés, feltöltés; a visszafizetésnek tűnő utalásokat így is felveszem)</span></label></p>
-    ${prev.err ? `<p class="note warn">${h(prev.err)}</p>` : `<div class="stats"><div class="stat"><div class="l">Új tétel</div><div class="v">${prev.add.length}</div></div><div class="stat"><div class="l">Új kiadások összesen</div><div class="v">${fmt(sum(prev.add))}</div></div><div class="stat"><div class="l">Már megvolt</div><div class="v">${prev.dup}</div></div><div class="stat"><div class="l">Kihagyva</div><div class="v">${prev.skipped + prev.bad + prev.closed}</div></div></div>
+    ${prev.err ? `<p class="note warn">${h(prev.err)}</p>` : `<div class="stats"><div class="stat"><div class="l">Új tétel</div><div class="v">${prev.add.length}</div></div><div class="stat"><div class="l">Új kiadások összesen</div><div class="v">${fmt(sum(prev.add))}</div></div><div class="stat"><div class="l">Már megvolt</div><div class="v">${prev.dup}</div></div><div class="stat"><div class="l">Kihagyva</div><div class="v">${prev.bad + prev.closed}</div></div></div>
     ${dupWarn(prev)}
-    ${prev.kept ? `<p class="note small">${prev.kept} bejövő tételt mégis felveszek, mert visszafizetésnek tűnik egy megelőlegezett költésre. A Megelőlegezések oldalon párosíthatod.</p>` : ''}
+    ${(S.settings.noIncoming || []).includes(I.acct) && prev.add.some(t => t.amount > 0) ? `<p class="note small">A bejövő tételeket is elmentem, de ennél a számlánál a bejövő pénz ki van kapcsolva, ezért nem jelennek meg. A Számlák oldalon bekapcsolhatod.</p>` : ''}
     ${prev.closed ? `<p class="note sun small">${prev.closed} tétel lezárt évhez tartozik, ezeket nem importálom. Ha mégis kellenek, előbb nyisd újra az évet (Általános oldal).</p>` : ''}
-    <p class="small mute">Kihagyva: ${prev.skipped} bejövő tétel, és ${prev.bad} sor, amelyben nincs érvényes dátum vagy összeg, vagy visszavont fizetés.</p>
+    <p class="small mute">Kihagyva: ${prev.bad} sor, amelyben nincs érvényes dátum vagy összeg, vagy visszavont fizetés.</p>
     ${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').length ? `<p class="note warn small">Nem forintos tételek is vannak (${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').join(', ')}), ezeket átváltom. Ha a számla valójában forintos, állítsd a pénznemet HUF-ra.</p>` : ''}`}
     <table class="small">${prev.add.slice(0, 8).map(t => `<tr><td>${fdate(t.date)}</td><td>${h(t.desc)}</td><td class="n">${t.amount.toLocaleString('hu-HU')} ${h(t.currency)}</td></tr>`).join('')}</table>
     <div class="row" style="margin-top:12px"><button class="b p" data-act="doImport" ${prev.err || !prev.add.length ? 'disabled' : ''}>${prev.add.length ? prev.add.length + ' tétel importálása' : 'Nincs új tétel'}</button><button class="b" data-act="cancelImport">Mégse</button></div></div>`;
@@ -550,7 +550,7 @@ function buildImport() {
   const have = {}; S.tx.filter(t => t.accountId === I.acct).forEach(t => { const k = key(t); have[k] = (have[k] || 0) + 1; });
   const other = {}; S.tx.filter(t => t.accountId !== I.acct && !isSummary(t)).forEach(t => { other[key(t)] = t.accountId; });
   const elsewhere = {};
-  const seen = {}, add = []; let dup = 0, skipped = 0, bad = 0, closed = 0, kept = 0;
+  const seen = {}, add = []; let dup = 0, bad = 0, closed = 0;
   const stCol = (I.rows[I.hr] || []).findIndex(x => /^(state|állapot|status|státusz)$/i.test(String(x).trim()));
   for (const r of I.rows.slice(I.hr + 1)) {
     if (stCol >= 0 && /revert|declin|fail|pending|cancel|elutas|visszavon|függő/i.test(String(r[stCol]))) { bad++; continue; }
@@ -560,7 +560,6 @@ function buildImport() {
     else { const d = M.debit >= 0 ? Parse.amount(r[M.debit]) : null, c = M.credit >= 0 ? Parse.amount(r[M.credit]) : null; amt = d ? -Math.abs(d) : c ? Math.abs(c) : null; }
     if (!date || amt == null || amt === 0) { bad++; continue; }
     if (archiveOf(date.slice(0, 4))) { closed++; continue; }
-    if (amt > 0 && M.skipIncoming) { if (couldRepay(date, amt, [M.desc1, M.desc2].filter(i => i >= 0).map(i => String(r[i] ?? '')).join(' '))) kept++; else { skipped++; continue; } }
     const cur = (M.curCol >= 0 && String(r[M.curCol]).trim()) ? String(r[M.curCol]).trim().toUpperCase() : M.cur;
     const desc = [M.desc1, M.desc2].filter(i => i >= 0).map(i => String(r[i] ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
     const t = { id: uid(), imp: I.batch, accountId: I.acct, payer: a.owner, date, amount: Math.round(amt * 100) / 100, currency: cur, desc, category: null, sharedBy: null, bankCat: (M.bankCat ?? -1) >= 0 ? String(r[M.bankCat] ?? '').trim() : '' };
@@ -569,7 +568,7 @@ function buildImport() {
     if (other[k]) elsewhere[other[k]] = (elsewhere[other[k]] || 0) + 1;
     add.push(t);
   }
-  return { add, dup, skipped, bad, closed, elsewhere, kept };
+  return { add, dup, bad, closed, elsewhere };
 }
 async function onFile(file) {
   const sel = document.getElementById('impAcct'); if (!sel) return;
@@ -596,7 +595,7 @@ async function doImport() {
   const n = applyRules(p.add).length;
   await call('addTx', p.add);
   S.tx.push(...p.add);
-  const a = acct(I.acct); a.mapping = { sig: (I.rows[I.hr] || []).join('|'), map: { ...I.map } };
+  const a = acct(I.acct); a.mapping = { sig: (I.rows[I.hr] || []).join('|'), map: { ...I.map } }; delete a.mapping.map.skipIncoming;
   await call('saveColl', 'accounts', S.accounts);
   S.settings.imports = [{ id: I.batch, at: new Date().toISOString(), acct: I.acct, file: I.fileName, count: p.add.length, by: (myPerson() || {}).id || '' }, ...(S.settings.imports || [])].slice(0, 100);
   await call('setSetting', 'imports', S.settings.imports);
@@ -711,6 +710,8 @@ function vAccts() {
     <div><span class="fl">Bank</span><b>${h(a.bank)}</b></div>
     ${S.role === 'admin' ? `<label>Kié<select data-act="aowner" data-id="${a.id}">${personOpts(a.owner)}</select></label>` : `<div><span class="fl">Kié</span><b>${h(pname(a.owner))}</b></div>`}
     <div><span class="fl">Tételek</span><b>${S.tx.filter(t => t.accountId === a.id).length}</b></div>
+    <label class="chkrow"><input type="checkbox" data-act="aincoming" data-id="${a.id}" ${(S.settings.noIncoming || []).includes(a.id) ? '' : 'checked'} ${canEditAcct(a) ? '' : 'disabled'} style="margin-top:3px"><span><b>Bejövő pénz használata</b><br><span class="small mute">A bejövő tételeket (fizetés, visszautalás, feltöltés) importáláskor mindig elmentem. Ha ez be van kapcsolva, látszanak a tranzakciók között, és felhasználom őket a megelőlegezések visszafizetéséhez és a saját számlák közötti átvezetések felismeréséhez. Kikapcsolva rejtve maradnak. Költésként sosem számítanak.</span></span></label>
+    ${a.mapping && a.mapping.map && a.mapping.map.skipIncoming && !S.tx.some(t => t.accountId === a.id && t.amount > 0) ? `<p class="note sun small" style="flex-basis:100%;margin:0">Korábban ennél a számlánál a bejövő tételek kimaradtak az importból. Ha kellenek, importáld újra a kivonatokat: a már meglévő tételeket nem duplázom, csak a hiányzókat veszem fel.</p>` : ''}
     <div class="act">${a.mapping ? `<button class="b small" data-act="forgetMap" data-id="${a.id}" title="Az oszlopok párosítását a következő importnál újra megkérdezi">Oszlopbeállítás törlése</button>` : ''}<button class="b small d" data-act="delAcct" data-id="${a.id}">Számla törlése</button></div></div></div>
   <div class="card"><h2>Banki kategóriák párosítása</h2>
     <p class="small" style="margin-top:0">Néhány bank (például az OTP) a kivonatban minden tételhez saját kategóriát ír, például „Bevásárlás” vagy „Vendéglátás”. Itt adhatod meg, hogy ezek melyik kategóriának feleljenek meg az appban. Ha egy tételre nincs szabály, ez alapján kap kategóriát. Ha üresen hagyod, a tétel átnézésre vár.</p>
@@ -803,7 +804,7 @@ const trCfg = () => ({ ...TRANSFER_DEFAULTS, ...(S.settings.transfer || {}) });
 function transferCandidates() {
   const no = new Set(S.settings.notInternal || []), C = trCfg();
   const banks = [...new Set(S.accounts.map(a => a.bank).filter(b => b && b !== 'Egyéb'))];
-  const incoming = S.tx.filter(t => t.amount > 0 && !isSummary(t) && !advMap().repaid.has(t.id));
+  const incoming = S.tx.filter(t => t.amount > 0 && !isSummary(t) && !incOff(t) && !advMap().repaid.has(t.id));
   const out = [];
   for (const t of S.tx) {
     if (!counted(t) || isSummary(t) || no.has(t.id) || t.accountId === 'manual') continue;
@@ -882,13 +883,10 @@ const norm = x => lc(x).normalize('NFD').replace(/[̀-ͯ]/g, '');
 const nameHit = (desc, name) => { const d = norm(desc), w = norm(name).split(/\s+/).filter(x => x.length >= 3); return w.length > 0 && w.every(x => d.includes(x)); };
 const ADV_DAYS = 60;
 const inWindow = (a, d) => { const t = S.tx.find(x => x.id === a.tx); return t && d >= t.date && (new Date(d) - new Date(t.date)) / 864e5 <= ADV_DAYS; };
-function couldRepay(date, amt, desc) {
-  return (S.settings.advances || []).some(a => inWindow(a, date) && advOpen(a).some(i => Math.abs(i.amount - amt) <= 1 || nameHit(desc, i.name)));
-}
 // Incoming items that might be this person's repayment: name in the description and/or the same amount, within 60 days.
 function repayCands(a, i) {
   const used = advMap().repaid;
-  return S.tx.filter(u => u.amount > 0 && !isSummary(u) && !used.has(u.id) && inWindow(a, u.date))
+  return S.tx.filter(u => u.amount > 0 && !isSummary(u) && !incOff(u) && !used.has(u.id) && inWindow(a, u.date))
     .map(u => ({ u, name: nameHit(u.desc, i.name), amt: Math.abs(hufOf(u) - i.amount) <= 1 }))
     .filter(c => c.name || c.amt).sort((x, y) => (y.name + y.amt) - (x.name + x.amt) || x.u.date.localeCompare(y.u.date));
 }
@@ -988,7 +986,7 @@ function vAdvances() {
   ${open.map(event).join('') || (all.length ? `<div class="card">${empty('Minden rendezve ✓', '<div class="small">Senki nem tartozik.</div>')}</div>` : `<div class="card">${empty('Még nincs megelőlegezett költés.', '<div class="small">A Tranzakciók oldalon egy kiadás sorában a 👥 gombbal adhatod meg, ki mennyivel tartozik.</div>', '<button class="b" data-go="tx">Tranzakciók</button>')}</div>`)}
   ${done.length ? `<details><summary class="lnk" style="cursor:pointer;margin:6px 0 12px">Rendezett megelőlegezések (${done.length})</summary>${done.map(event).join('')}</details>` : ''}
   ${friendsCard()}
-  <p class="small mute">Az összeg vagy a név alapján ajánlom fel a bejövő utalásokat, a költés utáni ${ADV_DAYS} napból. Importáláskor a bejövő tételek közül azokat is felveszem, amelyek visszafizetésnek tűnnek, akkor is, ha a bejövő pénz kihagyása be van kapcsolva.</p>`;
+  <p class="small mute">Az összeg vagy a név alapján ajánlom fel a bejövő utalásokat, a költés utáni ${ADV_DAYS} napból. Csak azoknál a számláknál keresek, ahol a bejövő pénz használata be van kapcsolva (Számlák oldal).</p>`;
 }
 
 function friendsCard() {
@@ -1347,7 +1345,6 @@ M.addEventListener('change', async e => {
     if (el.dataset.m) { I.map[el.dataset.m] = +el.value; if (el.dataset.m === 'curCol') I.map.curManual = true; render(); return; }
     if (el.id === 'mFlip') { I.map.flip = el.checked; render(); return; }
     if (el.id === 'mCur') { I.map.cur = el.value; render(); return; }
-    if (el.id === 'mSkip') { I.map.skipIncoming = el.checked; render(); return; }
   }
   if (el.id === 'impAcct') { ui.impAcct = el.value; return; }
   const t = S.tx.find(x => x.id === id);
@@ -1383,6 +1380,7 @@ M.addEventListener('change', async e => {
       }
       return;
     case 'pname': person(id).name = el.value.trim() || '?'; await call('saveColl', 'people', S.people); return;
+    case 'aincoming': { if (!canEditAcct(acct(id))) return; const cur = (S.settings.noIncoming || []).filter(x => x !== id); S.settings.noIncoming = el.checked ? cur : [...cur, id]; await call('setSetting', 'noIncoming', S.settings.noIncoming); toast(el.checked ? 'A bejövő pénz ennél a számlánál újra látszik.' : 'A bejövő pénz ennél a számlánál rejtve marad.'); render(); return; }
     case 'aname': if (!canEditAcct(acct(id))) return; acct(id).name = el.value.trim() || 'Számla'; await call('saveColl', 'accounts', S.accounts); return;
     case 'aowner': acct(id).owner = el.value; S.tx.forEach(x => { if (x.accountId === id) x.payer = el.value; }); await call('setAccountOwner', id, el.value, S.accounts); return;
     case 'cname': cat(id).name = el.value.trim() || '?'; await call('saveColl', 'categories', S.categories); return;

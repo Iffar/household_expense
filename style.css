@@ -269,3 +269,6 @@ tr.ign td{color:#8a969c}
 tr.ign td:nth-child(3),tr.ign td.n{text-decoration:line-through;text-decoration-color:#aab4ae}
 tr.ign select{color:#6b7880;background:#f1f3f1}
 .card.sys{background:#f1f3f1;border-style:dashed}
+.fields label.chkrow{flex-direction:row;flex-basis:100%;gap:10px;align-items:flex-start;font-weight:400;color:var(--ink);font-size:14px;cursor:pointer}
+.fields label.chkrow input{margin-top:3px;width:18px;height:18px;flex:none}
+.fields label.chkrow b{font-size:14px}
