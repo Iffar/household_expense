@@ -228,4 +228,27 @@ with sync_playwright() as p:
     check(pg.evaluate("(()=>{ const r=S.rules[0]; const c=cat(r.category); const old=c.use; c.use=['p3']; const t={id:'zz',desc:r.match+' x',amount:-100,payer:'p1',category:null,sharedBy:null,splitSrc:''}; applyRules([t]); c.use=old; return t.splitSrc; })()")=='cat', 'rule with Nincs falls through to the category default')
     pg.click('main [data-act=ruleEdit] >> nth=0'); pg.wait_for_timeout(200); print('edit loads:', pg.input_value('#reMatch')); pg.click('[data-act=reCancel]'); pg.wait_for_timeout(200)
     pg.screenshot(path=T+'rules.png',full_page=True)
+    # applying rules: overrides bank-mapped and automatic categories, never manual ones; feedback + undo
+    pg.evaluate('''(async()=>{
+      const mk=(id,desc,cat,bankCat,catSrc)=>({id,date:today(),payer:'p1',accountId:'otp',desc,amount:-1000,currency:'HUF',category:cat,sharedBy:null,splitSrc:'',catSrc,bankCat,deleted:false});
+      const a=acct('otp'); a.catMap={...(a.catMap||{}),'Vendéglátás':'furn'}; await call('saveColl','accounts',S.accounts);
+      const L=[mk('rb1','ZZTESTBOLT 1','furn','Vendéglátás',''), mk('rb2','ZZTESTBOLT 2',null,'',''), mk('rb3','ZZTESTBOLT 3','furn','','manual'), mk('rb4','QQTEST etterem',null,'Vendéglátás','')];
+      await call('addTx',L); S.tx.push(...L);
+      S.rules.unshift({id:'rzz',match:'zztestbolt',category:'groc',shared_by:null}); await call('saveColl','rules',S.rules);
+    })()'''); pg.wait_for_timeout(400)
+    pg.click('[data-page=tx]'); pg.wait_for_timeout(300); pg.click('main [data-act=reapply]'); pg.wait_for_timeout(600)
+    toastt=pg.inner_text('#toast'); print('reapply toast:', toastt)
+    got=pg.evaluate("['rb1','rb2','rb3','rb4'].map(id=>{const t=S.tx.find(x=>x.id===id);return [t.category,t.catSrc]})")
+    print('after reapply:', got)
+    check(got[0]==['groc','rule'], 'rule overrides a bank-mapped category')
+    check(got[1]==['groc','rule'], 'rule fills an uncategorised item')
+    check(got[2]==['furn','manual'], 'rule never overrides a manual category')
+    check(got[3]==['furn','bank'], 'bank mapping fills an uncategorised item without a rule')
+    check('szabályból' in toastt and 'kézzel' in toastt, 'feedback says what changed and what was kept')
+    sheet=[r for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and r[0]=='rb1'][0]
+    check('groc' in sheet and 'rule' in sheet, 'the new category is written to the sheet')
+    pg.click('#toast button'); pg.wait_for_timeout(500)
+    check(pg.evaluate("S.tx.find(x=>x.id==='rb1').category")=='furn', 'undo restores the previous categories')
+    pg.click('main [data-act=reapply]'); pg.wait_for_timeout(500); pg.click('main [data-act=reapply]'); pg.wait_for_timeout(500)
+    check('Nincs változás' in pg.inner_text('#toast'), 'running it again reports no change')
     finish(errs)

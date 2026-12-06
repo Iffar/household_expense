@@ -177,24 +177,52 @@ function modal(title, body, okLabel = 'Rendben', danger = false) {
   });
 }
 
-function applyRules(list) {
-  const changed = [];
+// Where an item's category came from: 'manual' (set by hand, never overwritten), 'rule', 'bank' (bank-category mapping) or '' (none).
+// Older items have no record, so it is worked out: if it matches the current rule or bank mapping it counts as automatic, otherwise as manual.
+function catSource(t) {
+  if (t.catSrc) return t.catSrc;
+  if (!t.category) return '';
+  const r = ruleOf(t); if (r && r.category === t.category) return 'rule';
+  const bm = t.bankCat && catMapOf(acct(t.accountId))[t.bankCat]; if (bm && bm === t.category) return 'bank';
+  return 'manual';
+}
+// Rules win over the bank mapping, and both can replace each other's earlier choice, but a category set by hand always stays.
+function applyRules(list, stats) {
+  const changed = []; stats = stats || {};
   for (const t of list) {
-    if (t.category || t.amount >= 0) continue;
-    const d = (t.desc || '').toLowerCase();
-    const r = S.rules.find(r => r.match && r.category && d.includes(r.match.toLowerCase()));
-    if (r) {
-      t.category = r.category;
-      if (r.shared_by && r.shared_by.length) { if (t.splitSrc !== 'manual' && (t.splitSrc || !(t.sharedBy && t.sharedBy.length))) { t.sharedBy = useToShared(r.shared_by); t.splitSrc = 'rule'; } }
-      else catDefault(t);
-      changed.push({ id: t.id, category: t.category, sharedBy: t.sharedBy, splitSrc: t.splitSrc || '' });
-    } else if (t.bankCat && catMapOf(acct(t.accountId))[t.bankCat] && cat(catMapOf(acct(t.accountId))[t.bankCat])) {
-      t.category = catMapOf(acct(t.accountId))[t.bankCat];
-      catDefault(t);
-      changed.push({ id: t.id, category: t.category, sharedBy: t.sharedBy, splitSrc: t.splitSrc || '' });
-    }
+    if (t.amount >= 0 || isSummary(t)) continue;
+    const src = catSource(t), r = ruleOf(t);
+    const bm = t.bankCat && catMapOf(acct(t.accountId))[t.bankCat]; const bank = bm && cat(bm) ? bm : null;
+    const want = r ? r.category : bank, wsrc = r ? 'rule' : bank ? 'bank' : '';
+    if (!want) continue;
+    if (src === 'manual') { if (want !== t.category) stats.manual = (stats.manual || 0) + 1; continue; }
+    const splitBefore = JSON.stringify([t.sharedBy || null, t.splitSrc || '']);
+    const catChanged = want !== t.category;
+    t.category = want; t.catSrc = wsrc;
+    if (r && r.shared_by && r.shared_by.length) { if (t.splitSrc !== 'manual' && (t.splitSrc || !(t.sharedBy && t.sharedBy.length) || catChanged)) { t.sharedBy = useToShared(r.shared_by); t.splitSrc = 'rule'; } }
+    else if (catChanged && t.splitSrc === 'rule') { t.sharedBy = null; t.splitSrc = ''; catDefault(t); }
+    else catDefault(t);
+    const splitChanged = JSON.stringify([t.sharedBy || null, t.splitSrc || '']) !== splitBefore;
+    if (!catChanged && !splitChanged && src === wsrc) continue;
+    if (catChanged) stats[wsrc] = (stats[wsrc] || 0) + 1; else if (splitChanged) stats.split = (stats.split || 0) + 1;
+    changed.push({ id: t.id, category: t.category, catSrc: t.catSrc, sharedBy: t.sharedBy, splitSrc: t.splitSrc || '' });
   }
   return changed;
+}
+// Runs the rules on every item, saves, and says what happened.
+async function runRules(prefix = '') {
+  const snap = new Map(S.tx.map(t => [t.id, { id: t.id, category: t.category, catSrc: t.catSrc || '', sharedBy: t.sharedBy || null, splitSrc: t.splitSrc || '' }]));
+  const st = {}, ch = applyRules(S.tx, st);
+  if (ch.length) { await call('updateTxMany', ch); if (ui.page === 'tx') ch.forEach(c => ui.keep.add(c.id)); }
+  const parts = [];
+  if (st.rule) parts.push(`${st.rule} tétel kapott kategóriát szabályból`);
+  if (st.bank) parts.push(`${st.bank} a bank kategóriájából`);
+  if (st.split) parts.push(`${st.split} tételnél frissült, kik használják`);
+  let msg = parts.length ? parts.join(', ') + '.' : 'Nincs változás: minden tétel már a szabályok szerint áll.';
+  if (st.manual) msg += ` ${st.manual} tételnél egy szabály mást mondana, de azt kézzel állítottad be, ezért nem írtam felül.`;
+  const back = ch.map(c => snap.get(c.id));
+  toast((prefix ? prefix + ' ' : '') + msg, ch.length ? { action: { label: 'Visszavonás', fn: async () => { back.forEach(b => Object.assign(S.tx.find(t => t.id === b.id), b)); await call('updateTxMany', back); toast(`${back.length} tétel visszaállítva.`); render(); } } } : undefined);
+  return ch.length;
 }
 const bankMap = () => S.settings.bankCatMap || DEFAULT_BANKCAT_MAP;
 // Each account has its own bank-category matching; OTP accounts start from the common OTP defaults.
@@ -380,7 +408,7 @@ const HELP = [
     <ol><li><b>Kézzel</b> a tételnél beállított érték mindig nyer.</li><li>Ha nincs ilyen, a <b>szabály</b>, ha megadja, kik használják.</li><li>Ha a szabály nem mondja meg, a <b>kategória alapértéke</b> (Kategóriák fül, „Ki használja” oszlop).</li><li>Ha az sincs: <b>aki fizette</b>.</li></ol>
     <p>A tételek alatt kis felirat mutatja, honnan jött a beállítás: „szabályból”, „a kategória alapértéke” vagy „kézzel állítva”.</p>`],
   ['rules', 'Szabályok', `<p>A szabályokkal a hasonló tételek maguktól kapnak kategóriát. Egy szabály egy mondat: <i>ha a leírásban szerepel ez a szöveg, akkor ez a kategória</i>, és ha kell, kik használják. A kis- és nagybetű nem számít.</p>
-    <p>A szabályok csak a még besorolatlan tételekre hatnak, amit kézzel beállítottál, azt nem írják felül. Ha több szabály is illik, a listában előrébb álló nyer. A listában bármelyik részre kattintva helyben módosíthatsz, a <b>Próba</b> gomb pedig megmutatja, mely tételekre illik. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p>
+    <p>A szabályok felülírják a bank kategóriáját és a korábbi automatikus besorolást, de amit kézzel beállítottál, azt soha. Ha több szabály is illik, a listában előrébb álló nyer. A listában bármelyik részre kattintva helyben módosíthatsz, a <b>Próba</b> gomb pedig megmutatja, mely tételekre illik. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p>
     <p>A „ki használja” résznél a <b>Nincs</b> azt jelenti, hogy a szabály csak a kategóriát adja meg, a szétosztásról a kategória alapértéke dönt.</p>`],
   ['bankcat', 'Banki kategóriák', `<p>Néhány bank (például az OTP) a kivonatban minden tételhez saját kategóriát ír, például „Vendéglátás”. A <b>Számlák</b> oldalon megadhatod, hogy ezek melyik kategóriának feleljenek meg. Ha egy tételre nincs szabály, ez alapján kap kategóriát. A lista az importokkal magától bővül.</p>`],
   ['incoming', 'Bejövő pénz', `<p>A bejövő tételeket (fizetés, visszautalás, feltöltés) az app mindig elmenti, de költésként sosem számolja. Kártyánként a <b>Számlák</b> oldalon kapcsolhatod ki, hogy látszódjanak-e. Bekapcsolva ezekből ismeri fel a megelőlegezések visszafizetéseit és a saját számlák közötti átvezetéseket.</p>`],
@@ -590,7 +618,7 @@ function vTx() {
     <input type="search" id="txQ" placeholder="Keresés a leírásban  ( / )" value="${h(F.q)}" style="min-width:220px">
     <span class="mute small">${list.length} tétel</span><span class="spacer"></span>
     <button class="b" data-act="toggleManual">${ui.showManual ? 'Kézi tétel bezárása' : '+ Készpénzes tétel'}</button>
-    <button class="b" data-act="reapply" title="A szabályok és a banki kategóriák alapján besorolja a még kategória nélküli tételeket">Szabályok alkalmazása</button>
+    <button class="b" data-act="reapply" title="A szabályok és a banki kategóriák alapján újra besorolja a tételeket. Amit kézzel állítottál be, azt nem írja felül.">Szabályok alkalmazása</button>
   </div>
   ${ui.showManual ? `<div class="card"><h2>Készpénzes vagy kézi tétel</h2><div class="row"><input type="date" id="mDate" value="${today()}" aria-label="Dátum"><select id="mPayer" aria-label="Ki fizette">${personOpts((myPerson() || S.people[0] || {}).id)}</select><input type="text" id="mDesc" placeholder="Leírás"><input type="number" id="mAmt" placeholder="Ft" style="width:120px" aria-label="Összeg"><select id="mCat" aria-label="Kategória">${catOpts('')}</select><button class="b p" data-act="addManual">Hozzáadás</button></div></div>` : ''}
   ${nTr && F.status !== 'internal' ? `<p class="note sun small">${nTr} tétel saját számlák közötti átutalásnak tűnik. Ezek nem valódi költések. <button class="b small" data-act="txStatus" data-v="internal">Átnézem</button></p>` : ''}
@@ -917,13 +945,13 @@ function vRules() {
     <div class="row end" style="margin-top:14px"><button class="b" data-act="reCancel">Mégse</button><button class="b p" data-act="reSave">Mentés</button></div></div>` : '';
   return `<div class="card"><h2 style="margin-top:0">Hogyan működnek a szabályok?</h2>
     <p class="small" style="margin:0">Amikor új tételek jönnek egy importból, az app a leírásuk alapján magától besorolja őket. Egy szabály egy mondat: <i>ha a leírásban szerepel ez a szöveg, akkor ez legyen a kategória</i>, és ha megadod, kik használják közösen. A kis- és nagybetű nem számít.</p>
-    <p class="small mute" style="margin:8px 0 0">Ha több szabály is illik, a listában előrébb álló nyer. Ha egy sem illik, a bank saját kategóriája dönt (Számlák oldal). A szabályok csak a még besorolatlan tételekre hatnak, amit kézzel beállítottál, azt nem írják felül. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p>
+    <p class="small mute" style="margin:8px 0 0">Ha több szabály is illik, a listában előrébb álló nyer. Ha egy sem illik, a bank saját kategóriája dönt (Számlák oldal). A szabályok felülírják a bank kategóriáját és a korábbi automatikus besorolást, de amit kézzel beállítottál, azt soha. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p>
     <p class="small" style="margin:8px 0 0">A listában egy szabály bármelyik részére (szöveg, kategória, ki használja) kattintva ott helyben módosíthatod. A <b>Próba</b> gomb megmutatja, mely tételekre illik.</p></div>
   ${editor}
   <div class="card"><div class="row" style="margin-bottom:8px"><input type="search" id="ruleQ" placeholder="Keresés (szöveg vagy kategória)…" value="${h(ui.ruleQ || '')}" style="flex:1">${creators.length > 1 ? `<select id="ruleBy" aria-label="Ki hozta létre"><option value="">Bárki hozta létre</option>${creators.map(c => `<option value="${h(c || '-')}" ${by === (c || '-') ? 'selected' : ''}>${h(whoName(c))} (${S.rules.filter(r => (r.created_by || '') === c).length})</option>`).join('')}</select>` : ''}${E ? '' : '<button class="b p" data-act="addRule">+ Új szabály</button>'}</div>
     ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${E && E.id === r.id ? 'sel' : ''}"><td>${ruleSentenceInl(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${r.id}" title="Megnyitja a szerkesztőt, ahol látod, mely tételekre illik">Próba</button> <button class="x" data-act="delRule" data-id="${r.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
       : `<p class="small mute">${S.rules.length ? 'Nincs találat.' : 'Még nincs szabály.'}</p>`}
-    ${S.rules.length ? '<div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Szabályok alkalmazása a besorolatlan tételekre</button></div>' : ''}</div>`;
+    ${S.rules.length ? '<div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Szabályok alkalmazása most</button></div>' : ''}</div>`;
 }
 // Drag and drop on the Kategóriák tab, with pointer events so it works with mouse and touch alike.
 let drag = null;
@@ -1017,7 +1045,7 @@ function vAccts() {
     ${used.length ? `<table><tr><th>A bank kategóriája</th><th class="n">Tételek</th><th>Kategória az appban</th></tr>${used.map(catRow).join('')}</table>`
       : '<p class="note sun small">Ennek a kártyának még nincs olyan tétele, amelyben banki kategória lett volna. Importálj egy kivonatot, és ha van benne kategória oszlop, az értékei itt megjelennek.</p>'}
     ${unused.length ? `<details style="margin-top:10px"><summary class="lnk small" style="cursor:pointer">Továbbiak: ${unused.length} előre beállított párosítás, amely még nem fordult elő</summary><table style="margin-top:6px">${unused.map(catRow).join('')}</table></details>` : ''}
-    <div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Párosítás és szabályok alkalmazása a kategória nélküli tételekre</button></div></div>
+    <div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Szabályok és banki párosítás alkalmazása most</button></div></div>
 `;
 }
 let accessCache = null;
@@ -1119,8 +1147,8 @@ function transferCandidates() {
   return out;
 }
 async function markInternal(list) {
-  list.forEach(t => { t.category = IGNORE; t.sharedBy = null; });
-  await call('updateTxMany', list.map(t => ({ id: t.id, category: IGNORE, sharedBy: null })));
+  list.forEach(t => { t.category = IGNORE; t.catSrc = 'manual'; t.sharedBy = null; });
+  await call('updateTxMany', list.map(t => ({ id: t.id, category: IGNORE, catSrc: 'manual', sharedBy: null })));
 }
 function vTransfers() {
   const c = transferCandidates();
@@ -1482,7 +1510,7 @@ M.addEventListener('click', async e => {
       await call('deleteTx', id); S.tx = S.tx.filter(x => x.id !== id);
       toast(`Törölve: ${t.desc || 'tétel'}`, { action: { label: 'Visszavonás', fn: async () => { await call('updateTx', id, { deleted: false }); S.tx.push(t); render(); toast('Visszaállítva.'); } } }); break;
     }
-    case 'reapply': { const ch = applyRules(S.tx); if (ch.length) { await call('updateTxMany', ch); if (ui.page === 'tx') ch.forEach(c => ui.keep.add(c.id)); } toast(ch.length ? ch.length + ' tétel kapott kategóriát.' : 'Nem volt olyan tétel, amire szabály vagy banki kategória illett volna.'); break; }
+    case 'reapply': await runRules(); break;
     case 'setHuf': {
       const v = await modal('Forintérték', `<p>${h(t.desc)}: ${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}, ${fdate(t.date)}.</p><p class="small mute">Hány forint volt? ${t.huf == null ? 'Ehhez a naphoz még nincs árfolyam.' : 'Most a tétel napjának hivatalos árfolyamán számolt érték szerepel. Ha a bank más összeget terhelt, írd be azt.'}</p><input type="text" inputmode="decimal" value="${t.huf != null ? t.huf : Math.round(hufOf(t))}">`, 'Mentés');
       if (v === null) return;
@@ -1632,8 +1660,7 @@ M.addEventListener('click', async e => {
       const i = S.rules.findIndex(r => r.id === E.id), st = stamp(), old = S.rules[i] || {}, rule = { ...old, id: E.id, match: E.match, category: E.category, shared_by: E.shared_by, ...(i >= 0 ? {} : { created_by: st.by, created_at: st.at }), updated_by: st.by, updated_at: st.at };
       if (i >= 0) S.rules[i] = rule; else S.rules.unshift(rule);
       await call('saveColl', 'rules', S.rules); ui.ruleEd = null;
-      const un = ruleHits(rule.match).filter(t => !t.category).length;
-      toast(i >= 0 ? 'Szabály mentve.' : 'Szabály létrehozva.', un ? { action: { label: `Alkalmazás ${un} besorolatlanra`, fn: async () => { const ch = applyRules(S.tx); if (ch.length) await call('updateTxMany', ch); toast(ch.length + ' tétel kapott kategóriát.'); render(); } } } : undefined); break;
+      await runRules(i >= 0 ? 'Szabály mentve.' : 'Szabály létrehozva.'); break;
     }
     case 'delRule': {
       const old = [...S.rules]; S.rules = S.rules.filter(r => r.id !== id); await call('saveColl', 'rules', S.rules);
@@ -1693,8 +1720,7 @@ async function rememberTx(t) {
   if (!m || !m.trim()) return;
   const st = stamp(); S.rules.unshift({ id: uid(), match: m.trim(), category: t.category, shared_by: t.sharedBy ? [...t.sharedBy] : null, created_by: st.by, created_at: st.at, updated_by: st.by, updated_at: st.at });
   await call('saveColl', 'rules', S.rules);
-  const ch = applyRules(S.tx); if (ch.length) { await call('updateTxMany', ch); ch.forEach(c => ui.keep.add(c.id)); }
-  toast(`Szabály elmentve.${ch.length ? ' ' + ch.length + ' további tétel kapott kategóriát.' : ''}`);
+  await runRules('Szabály elmentve.');
 }
 M.addEventListener('change', async e => {
   const el = e.target, id = el.dataset.id, act = el.dataset.act;
@@ -1737,9 +1763,9 @@ M.addEventListener('change', async e => {
       toast('Mentve.'); render(); return;
     }
     case 'cat':
-      t.category = el.value || null; if (t.category === IGNORE) { t.sharedBy = null; t.splitSrc = ''; } else if (t.splitSrc !== 'manual' && t.splitSrc !== 'rule') catDefault(t);
+      t.category = el.value || null; t.catSrc = t.category ? 'manual' : ''; if (t.category === IGNORE) { t.sharedBy = null; t.splitSrc = ''; } else if (t.splitSrc !== 'manual' && t.splitSrc !== 'rule') catDefault(t);
       if (ui.txF.status !== 'all') ui.keep.add(t.id);
-      await call('updateTx', t.id, { category: t.category, sharedBy: t.sharedBy, splitSrc: t.splitSrc || '' }); render();
+      await call('updateTx', t.id, { category: t.category, catSrc: t.catSrc, sharedBy: t.sharedBy, splitSrc: t.splitSrc || '' }); render();
       if (t.category && t.category !== IGNORE) {
         const k = suggestKey(t.desc), similar = k.length > 2 ? S.tx.filter(x => x !== t && x.amount < 0 && !x.category && lc(x.desc).includes(k)).length : 0;
         if (similar) toast(`Még ${similar} hasonló tétel vár besorolásra.`, { action: { label: 'Megjegyez szabályként', fn: async () => { await rememberTx(t); render(); } } });
