@@ -63,20 +63,22 @@ def handle(route, request):
     if request.method=='GET': return ok({'values':[[r[0]] if r else [] for r in read(tab,s,e)]})
     raise Exception('unhandled '+request.method+' '+path)
 
-PERMS={}
+PERMS={}; VIEWER=[False]
 def drive(route, request):
     u=urllib.parse.urlparse(request.url); parts=u.path.split('/')
     if len(parts)==4:  # files.list
         files=[{'id':k,'name':v['title'],'ownedByMe':True,'owners':[{'displayName':'Én'}]} for k,v in SHEETS.items()]
         return route.fulfill(status=200,content_type='application/json',body=json.dumps({'files':files}))
     fid=parts[4]
+    if len(parts)==5 and request.method=='GET':
+        return route.fulfill(status=200,content_type='application/json',body=json.dumps({'capabilities':{'canEdit':not VIEWER[0],'canShare':not VIEWER[0]}}))
     if len(parts)==5:  # PATCH tag
         SHEETS[fid]['tag']=json.loads(request.post_data); return route.fulfill(status=200,content_type='application/json',body='{}')
     L=PERMS.setdefault(fid,[{'id':'own','emailAddress':'owner@example.com','displayName':'Tulaj','role':'owner','type':'user'}])
     if request.method=='GET': return route.fulfill(status=200,content_type='application/json',body=json.dumps({'permissions':L}))
     if request.method=='POST':
         b=json.loads(request.post_data); q=urllib.parse.parse_qs(u.query)
-        assert 'emailMessage' in q and '?h=' in q['emailMessage'][0], q
+        assert q['sendNotificationEmail']==['false'], q
         L.append({'id':'p%d'%len(L),'emailAddress':b['emailAddress'],'role':b['role'],'type':'user'}); return route.fulfill(status=200,content_type='application/json',body='{}')
     if request.method=='DELETE':
         PERMS[fid]=[x for x in L if x['id']!=parts[6]]; return route.fulfill(status=204,body='')
@@ -133,6 +135,8 @@ with sync_playwright() as p:
     nav('people'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'people.png',full_page=True)
     nav('setData'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'setdata.png',full_page=True)
     pg.fill('#invEmail','csalad@example.com'); pg.select_option('#invRole','reader'); pg.click('[data-act=invite]'); pg.wait_for_timeout(600)
+    print('invite dialog:', pg.inner_text('#modal').replace('\n',' | ')[:200], '| gmail link ok:', '%3Fh%3DSS1' in pg.get_attribute('#modal a.p','href'))
+    pg.screenshot(path=T+('m-' if mobile else 'w-')+'invite-modal.png'); pg.click('#mYes'); pg.wait_for_timeout(300)
     print('after invite:', [ (x['emailAddress'],x['role']) for x in PERMS['SS1']])
     print('access list:', pg.inner_text('main table').replace('\n',' | ')[:200])
     pg.click('[data-act=unshare]'); pg.click('#mYes'); pg.wait_for_timeout(600)
@@ -152,4 +156,10 @@ with sync_playwright() as p:
     pg.click('tr[data-st=open] >> nth=0'); pg.wait_for_timeout(800)
     print('opened:', pg.inner_text('#hhName'), '| tagged:', [k for k,v in SHEETS.items() if 'tag' in v])
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'after-switch.png')
+    # viewer mode
+    VIEWER[0]=True; pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(800)
+    vis=[a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()]
+    print('viewer menu:', vis)
+    nav('balance'); pg.wait_for_timeout(200); print('viewer sees settle form:', pg.locator('#stAmt').is_visible())
+    nav('setData'); pg.wait_for_timeout(300); print('viewer setData:', pg.inner_text('main').replace('\n',' | ')[:300])
     print('ERRS',errs)

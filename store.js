@@ -136,9 +136,10 @@ class SheetStore {
   async loadAll() {
     const kinds = Object.keys(TABS);
     const qs = kinds.map(k => 'ranges=' + encodeURIComponent(`${q(TABS[k].tab)}!A2:${lastCol(k)}`)).join('&');
-    const [res, meta] = await Promise.all([
+    const [res, meta, caps] = await Promise.all([
       gfetch(`${SAPI}/${this.id}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE`),
       gfetch(`${SAPI}/${this.id}?fields=properties.title,spreadsheetUrl`),
+      gfetch(`${DAPI}/${this.id}?fields=capabilities(canEdit,canShare)&supportsAllDrives=true`).catch(() => ({ capabilities: { canEdit: true, canShare: true } })),
     ]);
     this.meta = { title: meta.properties.title, url: meta.spreadsheetUrl };
     const out = { settings: {} };
@@ -158,6 +159,8 @@ class SheetStore {
     });
     if (!out.people) throw new Error('Ez a táblázat nem háztartás-táblázat.');
     out.title = this.meta.title; out.url = this.meta.url;
+    const c = (caps && caps.capabilities) || {};
+    out.canEdit = c.canEdit !== false; out.canShare = c.canShare !== false;
     this.settings = out.settings;
     return out;
   }
@@ -238,9 +241,16 @@ class SheetStore {
     const r = await gfetch(`${DAPI}/${this.id}/permissions?fields=permissions(id,emailAddress,displayName,role,type)&supportsAllDrives=true`);
     return (r.permissions || []).filter(p => p.type === 'user');
   }
-  share(email, role, message) {
-    return gfetch(`${DAPI}/${this.id}/permissions?sendNotificationEmail=true&emailMessage=${encodeURIComponent(message)}&supportsAllDrives=true`,
-      { method: 'POST', body: JSON.stringify({ type: 'user', role, emailAddress: email }) });
+  // Gives access without Google's own (plain-text) e-mail; the app then helps write a proper invite.
+  // Google insists on its own e-mail for addresses without a Google account: then it is sent, with the message.
+  async share(email, role, message) {
+    const body = JSON.stringify({ type: 'user', role, emailAddress: email });
+    try { await gfetch(`${DAPI}/${this.id}/permissions?sendNotificationEmail=false&supportsAllDrives=true`, { method: 'POST', body }); return { googleMail: false }; }
+    catch (e) {
+      if (e.needAuth) throw e;
+      await gfetch(`${DAPI}/${this.id}/permissions?sendNotificationEmail=true&emailMessage=${encodeURIComponent(message)}&supportsAllDrives=true`, { method: 'POST', body });
+      return { googleMail: true };
+    }
   }
   unshare(permId) { return gfetch(`${DAPI}/${this.id}/permissions/${encodeURIComponent(permId)}?supportsAllDrives=true`, { method: 'DELETE' }); }
 }
@@ -249,7 +259,7 @@ class SheetStore {
 class DemoStore {
   constructor() { this.key = 'hz-demo'; this.d = JSON.parse(localStorage.getItem(this.key) || 'null') || makeDefaults(); this.d.tx = this.d.tx || []; }
   _save() { localStorage.setItem(this.key, JSON.stringify(this.d)); }
-  async loadAll() { return { ...JSON.parse(JSON.stringify(this.d)), tx: this.d.tx.filter(t => !t.deleted), title: 'Próba háztartás', url: null, demo: true }; }
+  async loadAll() { return { ...JSON.parse(JSON.stringify(this.d)), tx: this.d.tx.filter(t => !t.deleted), title: 'Próba háztartás', url: null, demo: true, canEdit: true, canShare: false }; }
   async saveColl(name, list) { this.d[name] = JSON.parse(JSON.stringify(list)); this._save(); }
   async addTx(list) { this.d.tx.push(...JSON.parse(JSON.stringify(list))); this._save(); }
   async updateTxMany(ch) { ch.forEach(c => { const t = this.d.tx.find(x => x.id === c.id); if (t) Object.assign(t, c); }); this._save(); }

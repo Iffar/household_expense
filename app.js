@@ -129,6 +129,7 @@ document.getElementById('side').addEventListener('click', e => {
   const a = e.target.closest('[data-page]'); if (a) go(a.dataset.page);
 });
 function go(page, opts = {}) {
+  if (S && S.canEdit === false && EDIT_PAGES.includes(page)) page = 'overview';
   ui.page = page; Object.assign(ui, opts);
   if (page !== 'tx') ui.keep.clear();
   render();
@@ -162,12 +163,12 @@ function itemTable(items, valFn, page, key) {
 const barRow = (label, v, max, extra = '', attrs = '') => `<tr class="${attrs ? 'click' : ''}" ${attrs}><td>${label}</td><td style="width:40%"><div class="barw"><div class="bar" style="width:${max ? v / max * 100 : 0}%"></div></div></td>${extra}<td class="n">${fmt(v)}</td></tr>`;
 
 function vWelcome() {
+  if (S.canEdit === false) return `<h1>Üdv!</h1><p class="lead">Ebben a háztartásban még nincs adat. Amint a többiek feltöltik a kiadásokat, itt látod a kimutatásokat.</p>`;
   return `<h1>Üdv!</h1><p class="lead">Még nincs adat. Így kezdj neki:</p>
   <div class="card"><div class="steps">
     <b>1.</b><span>A <a class="lnk" data-go="setPeople">Személyek és számlák</a> oldalon ellenőrizd a neveket, és vedd fel a bankkártyákat (kié melyik).</span>
     <b>2.</b><span>Az <a class="lnk" data-go="import">Importálás</a> oldalon töltsd be a bankok kivonatfájljait (CSV vagy Excel).</span>
     <b>3.</b><span>A <a class="lnk" data-go="tx">Tranzakciók</a> oldalon add meg a kategóriát, és hogy kik használják az adott dolgot.</span>
-    <b>4.</b><span>Ha az 1. verziót használtad, a régi mentésfájlt a <a class="lnk" data-go="setData">Háztartás és megosztás</a> oldalon töltheted be.</span>
   </div></div><p class="small mute">${S.demo ? 'Próba mód: az adatok csak ebben a böngészőben vannak.' : 'Minden adat a saját Google Drive-odban lévő táblázatban van: ' + h(S.title)}</p>`;
 }
 
@@ -208,7 +209,7 @@ function vOverview() {
     <div class="tile"><div class="l">Összes kiadás</div><div class="v">${fmt(total)}</div></div>
     <div class="tile"><div class="l">Ebből közös</div><div class="v">${fmt(shared)}</div></div>
     <div class="tile"><div class="l">Ebből saját</div><div class="v">${fmt(total - shared)}</div></div>
-    <div class="tile"><div class="l">Kategória nélkül</div><div class="v ${untag ? 'neg' : ''}">${untag} tétel</div>${untag ? `<a class="lnk small" data-act="reviewUntagged">Átnézem</a>` : ''}</div>
+    <div class="tile"><div class="l">Kategória nélkül</div><div class="v ${untag ? 'neg' : ''}">${untag} tétel</div>${untag ? `<a class="lnk small edit-only" data-act="reviewUntagged">Átnézem</a>` : ''}</div>
   </div>
   <div class="card"><h2>Ki fizessen legközelebb közös dolgot?</h2>
     <div class="big">${h(B.order[0].name)}</div>
@@ -233,7 +234,7 @@ function vBalance() {
     ${B.order.map(p => `<tr><td>${h(p.name)}</td><td class="n">${fmt(B.paid[p.id])}</td><td class="n">${fmt(B.share[p.id])}</td><td class="n">${B.settle[p.id] ? fmt(B.settle[p.id]) : '–'}</td><td class="n ${B.net[p.id] >= 0 ? 'pos' : 'neg'}">${B.net[p.id] >= 0 ? '+' : ''}${fmt(B.net[p.id])}</td></tr>`).join('')}</table>
     <p class="small mute">Pozitív egyenleg: a többiek tartoznak neki. Negatív: ő tartozik a többieknek. A közös tétel egyenlően oszlik meg azok között, akiket bejelöltél rajta.</p></div>
   ${sug.length ? `<div class="card"><h2>Ha pénzzel rendeznétek</h2><ul style="margin:0">${sug.map(s => '<li>' + s + '</li>').join('')}</ul></div>` : ''}
-  <div class="card"><h2>Átutalások egymás között</h2><p class="small mute">Ha valaki pénzt ad a másiknak a tartozás rendezésére, itt rögzítsd.</p>
+  <div class="card edit-only"><h2>Átutalások egymás között</h2><p class="small mute">Ha valaki pénzt ad a másiknak a tartozás rendezésére, itt rögzítsd.</p>
     <div class="row"><input type="date" id="stDate" value="${today()}"><select id="stFrom">${personOpts('')}</select> fizetett <select id="stTo">${personOpts(S.people[1] && S.people[1].id)}</select> részére <input type="number" id="stAmt" placeholder="Ft" style="width:120px"><button class="b p" data-act="addSettle">Hozzáadás</button></div>
     ${S.settlements.length ? `<table style="margin-top:10px">${[...S.settlements].sort((a, b) => b.date.localeCompare(a.date)).map(s => `<tr><td>${fdate(s.date)}</td><td>${h(pname(s.from_id))} → ${h(pname(s.to_id))}</td><td class="n">${fmt(s.amount)}</td><td style="width:30px"><button class="x" data-act="delSettle" data-id="${s.id}" title="Törlés">✕</button></td></tr>`).join('')}</table>` : ''}</div>`;
 }
@@ -454,19 +455,20 @@ function vSetData() {
   const link = location.origin + location.pathname;
   return `<h1>Háztartás és megosztás</h1>
   ${S.demo ? `<div class="card"><h2>Próba mód</h2><p>Most bejelentkezés nélkül próbálod az appot: az adatok csak ebben a böngészőben vannak, és senki más nem látja őket.</p><button class="b p" data-act="exitDemo">Kilépés a próba módból</button></div>` : `
-  <div class="card"><h2>${h(S.title)}</h2><p>Minden adat ebben a Google-táblázatban van, a saját Google Drive-odban. A Google minden módosítást megőriz (a táblázatban: Fájl → Verzióelőzmények), így bármikor vissza lehet állni egy korábbi állapotra. Kézzel ne rendezd át a sorokat.</p>
+  <div class="card"><h2>${h(S.title)}</h2><p>Minden adat ebben a Google-táblázatban van. A Google minden módosítást megőriz (a táblázatban: Fájl → Verzióelőzmények), így bármikor vissza lehet állni egy korábbi állapotra. Kézzel ne rendezd át a sorokat.</p>
     <div class="row"><a class="b" href="${h(S.url)}" target="_blank" rel="noopener">Megnyitás a Google Táblázatokban</a><button class="b" data-act="switchHh">Másik háztartás</button><button class="b" data-act="signOut">Kijelentkezés</button></div></div>
-  <div class="card"><h2>Családtagok meghívása</h2>
+  ${S.canShare === false || S.canEdit === false ? '' : `<div class="card"><h2>Családtagok meghívása</h2>
     <p class="small mute">Add meg a családtag Google-fiókjának e-mail-címét. Kap egy e-mailt a Google-tól egy linkkel, amellyel egy kattintással megnyithatja ezt a háztartást.</p>
     <div class="row"><input type="email" id="invEmail" placeholder="pelda@gmail.com" style="flex:1;min-width:200px">
       <select id="invRole"><option value="writer">Szerkesztheti (importál, besorol)</option><option value="reader">Csak megnézheti</option></select>
       <button class="b p" data-act="invite">Meghívás</button></div>
     <h3 style="font-size:14px;margin:16px 0 6px">Akik hozzáférnek</h3>
-    ${accessList()}</div>`}
+    ${accessList()}</div>`}`}
+  ${S.canEdit === false ? `<div class="card"><h2>Megtekintő vagy</h2><p class="small">Ebben a háztartásban csak a kimutatásokat látod. Ha szerkesztenéd, kérd meg a tulajdonost, hogy adjon szerkesztési jogot.</p></div>` : ''}
   <div class="card"><h2>Barátoknak</h2><p class="small">Az app linkjét bárkinek elküldheted. Ők a saját háztartásukat hozzák létre a saját Google Drive-jukban, a te adataidat nem látják.</p></div>
-  <div class="card"><h2>Árfolyamok (forintra)</h2><p class="small mute">A Wise és Revolut nem forintos tételeihez. Állítsd nagyjából az aktuális árfolyamra.</p>
+  <div class="card edit-only"><h2>Árfolyamok (forintra)</h2><p class="small mute">A Wise és Revolut nem forintos tételeihez. Állítsd nagyjából az aktuális árfolyamra.</p>
     <div class="row">${Object.entries(rates()).map(([c, v]) => `<label>${c} <input type="number" step="0.01" data-act="rate" data-id="${c}" value="${v}" style="width:100px"></label>`).join('')}</div></div>
-  <div class="card"><h2>Minden adat törlése</h2><p class="small mute">${S.demo ? '' : 'A Google verzióelőzményeiből visszaállítható.'}</p><button class="b d" data-act="reset">Minden adat törlése</button></div>`;
+  <div class="card edit-only"><h2>Minden adat törlése</h2><p class="small mute">${S.demo ? '' : 'A Google verzióelőzményeiből visszaállítható.'}</p><button class="b d" data-act="reset">Minden adat törlése</button></div>`;
 }
 
 // ---------- events ----------
@@ -475,6 +477,7 @@ M.addEventListener('click', async e => {
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
   const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
   const id = el.dataset.id, act = el.dataset.act, t = S.tx.find(x => x.id === id);
+  if (S.canEdit === false && EDIT_ACTS.includes(act)) return;
   switch (act) {
     case 'preset': { const [f, to] = presetRange(el.dataset.p); setPeriod(el.dataset.k, f, to); break; }
     case 'mstep': {
@@ -564,8 +567,20 @@ M.addEventListener('click', async e => {
       const link = location.origin + location.pathname + '?h=' + encodeURIComponent(DB.id);
       const msg = `Meghívtalak a „${S.title}” háztartásba a Háztartási kiadások appban. Nyisd meg ezt a linket, jelentkezz be a Google-fiókoddal, és kattints a Háztartás megnyitása gombra: ${link}`;
       el.disabled = true;
-      try { await call('share', email, role, msg); toast('Meghívó elküldve: ' + email); accessCache = null; }
+      let r;
+      try { r = await call('share', email, role, msg); accessCache = null; }
       finally { el.disabled = false; }
+      if (r && r.googleMail) { toast('Meghívó elküldve: ' + email); break; }
+      const subj = `Meghívó: ${S.title} – Háztartási kiadások`;
+      const text = `Szia!\n\nMeghívtalak a „${S.title}” háztartásba a Háztartási kiadások appban.\n\n1. Nyisd meg ezt a linket:\n${link}\n\n2. Jelentkezz be a Google-fiókoddal (${email}).\n3. Kattints a „Háztartás megnyitása” gombra, és a felugró ablakban válaszd ki a már kijelölt táblázatot.\n\nUtána a háztartás mindig ott lesz a listádban.`;
+      const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${encodeURIComponent(subj)}&body=${encodeURIComponent(text)}`;
+      const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(text)}`;
+      const pr = modal('Hozzáférés megadva', `<p>${h(email)} már hozzáfér a háztartáshoz. Most küldd el neki a meghívót egy kattintható linkkel:</p>
+        <div class="row"><a class="b p" href="${h(gmail)}" target="_blank" rel="noopener">Levél írása Gmailben</a><a class="b" href="${h(mailto)}">Levelezőprogramban</a><button class="b" id="copyInv">Link másolása</button></div>
+        <p class="small mute">A levél előre ki van töltve, csak a Küldés gombot kell megnyomnod.</p>`, 'Kész');
+      document.getElementById('mNo').hidden = true;
+      document.getElementById('copyInv').onclick = () => navigator.clipboard.writeText(link).then(() => toast('Link a vágólapon.'));
+      await pr;
       break;
     }
     case 'unshare': {
@@ -629,10 +644,14 @@ async function reload() {
   if (ui.ppl) ui.ppl = ui.ppl.filter(person);
   document.getElementById('hhName').textContent = S.title || '';
   document.getElementById('hhSwitch').hidden = !!S.demo;
+  document.body.classList.toggle('ro', S.canEdit === false);
+  if (S.canEdit === false && EDIT_PAGES.includes(ui.page)) ui.page = 'overview';
   render();
 }
 
 // ---------- start: sign in, choose household ----------
+const EDIT_PAGES = ['tx', 'import', 'setPeople', 'setCats'];
+const EDIT_ACTS = ['reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');
