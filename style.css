@@ -437,3 +437,6 @@ tr.picked td{background:#eef5f6}
 @media (max-width:820px){.bulk{top:0}}
 button.ib.on{color:var(--lake);background:var(--lake-t)}
 button.ib.on:hover{color:var(--plum);background:var(--plum-t)}
+button.inl.desc{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:text;border-bottom:1px dashed transparent;word-break:break-word}
+button.inl.desc:hover{border-bottom-color:#9aa6ac}
+.sub.orig{font-style:italic}

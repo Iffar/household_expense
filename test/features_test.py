@@ -69,6 +69,18 @@ with sync_playwright() as p:
     check(pg.evaluate("['bk1','bk4'].every(i=>!S.tx.find(t=>t.id===i).pair) && S.tx.find(t=>t.id==='bk1').category===null"), 'bulk unmark of internal transfers')
     check(pg.locator('main tr', has_text='BULKTESZT bk1').locator('button.ib[data-act=remember] svg').count()==1, 'rule button is an icon')
     pg.click('main .bulk [data-act=txSelNone]'); pg.wait_for_timeout(200)
+    # own description: shown everywhere, bank text kept, searchable
+    pg.click('main [data-act=noteEdit][data-id=bk2]'); pg.wait_for_timeout(200); pg.fill('#modal input','2 gamer PC'); pg.click('#mYes'); pg.wait_for_timeout(500)
+    check(pg.evaluate("S.tx.find(t=>t.id==='bk2').note==='2 gamer PC' && S.tx.find(t=>t.id==='bk2').desc==='BULKTESZT bk2'"), 'own description saved, bank text kept')
+    row=pg.locator('main tr', has_text='2 gamer PC').inner_text(); print('note row:', row.replace('\n',' | ')[:120])
+    check('bank: BULKTESZT bk2' in row, 'bank text shown under the own description')
+    srow=[r for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and r[0]=='bk2'][0]
+    check('2 gamer PC' in srow, 'own description saved to the sheet')
+    pg.fill('#txQ','gamer'); pg.wait_for_timeout(500)
+    check(pg.locator('main tr', has_text='2 gamer PC').count()==1, 'search finds the own description')
+    pg.fill('#txQ','BULKTESZT'); pg.wait_for_timeout(500)
+    pg.click('main [data-act=noteEdit][data-id=bk2]'); pg.wait_for_timeout(200); pg.fill('#modal input',''); pg.click('#mYes'); pg.wait_for_timeout(500)
+    check(pg.evaluate("!S.tx.find(t=>t.id==='bk2').note"), 'clearing it shows the bank text again')
     check(pg.locator('main .bulk').count()==0, 'clearing the selection hides the bar')
     pg.evaluate("S.tx=S.tx.filter(t=>!/^bk/.test(t.id))"); pg.fill('#txQ',''); pg.wait_for_timeout(400)
     pg.click('[data-page=regular]'); pg.wait_for_timeout(300)
