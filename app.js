@@ -326,14 +326,14 @@ function go(page, opts = {}) {
   document.getElementById('main').scrollTop = 0;
 }
 function render() {
-  document.querySelectorAll('#side [data-page]').forEach(a => a.classList.toggle('on', a.dataset.page === ({ trip: 'advances', balance: 'overview' }[ui.page] || ui.page)));
+  document.querySelectorAll('#side [data-page]').forEach(a => a.classList.toggle('on', a.dataset.page === ({ advPre: 'advances', trip: 'advances', balance: 'overview' }[ui.page] || ui.page)));
   const n = S.tx.filter(t => t.amount < 0 && !t.category).length;
   const b = document.getElementById('untagBadge'); b.hidden = !n; b.textContent = n;
   const na = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length || (a.pre && !a.tx && preCands(a).length)).length + trips().filter(tr => tripStatus(tr).open.length).length, ab = document.getElementById('advBadge'); ab.hidden = !na; ab.textContent = na;
-  const views = { year: vYear, trip: vTrip, advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
+  const views = { advPre: vAdvPre, year: vYear, trip: vTrip, advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
   const needsData = ['overview', 'balance', 'categories', 'people', 'regular'].includes(ui.page) && !S.tx.length;
   const wn = document.getElementById('wizNav'); if (wn) wn.hidden = !(S.role === 'admin' && !obDone());
-  const fab = document.getElementById('fab'); if (fab) fab.hidden = S.canEdit === false || ui.page === 'welcome';
+  const fab = document.getElementById('fab'); if (fab) fab.hidden = S.canEdit === false || ui.page === 'welcome' || ui.page === 'advPre';
   document.getElementById('main').innerHTML = `<div class="wrap">${needsData ? (S.role === 'admin' && !obDone() ? vWizard() : vWelcome()) : (usesPeriod() ? periodBar() : '') + views[ui.page]()}</div>`;
   const on = document.querySelector('#side [data-page].on');
   document.getElementById('topTitle').textContent = ui.page === 'balance' ? 'Ki következik?' : on ? on.querySelector('.lb').textContent.trim() : 'Háztartás';
@@ -433,7 +433,7 @@ async function quickCash() {
   });
   el.hidden = true; el.innerHTML = ''; el.onclick = null; if (back && back.focus) back.focus();
   if (!res) return;
-  if (res === 'pre') { await advPreEdit(null); return; }
+  if (res === 'pre') { advPreEdit(null); return; }
   const nt = { id: uid(), accountId: 'manual', payer: res.payer, date: res.date, amount: -res.amt, currency: 'HUF', desc: res.desc || (res.cat ? 'Készpénz: ' + catName(res.cat) : 'Készpénzes költés'), category: res.cat, sharedBy: null, splitSrc: '', manual: true };
   if (st.use === 'payer') { nt.splitSrc = 'manual'; }
   else if (st.use === 'all') { nt.sharedBy = S.people.map(p => p.id); nt.splitSrc = 'manual'; }
@@ -1555,9 +1555,55 @@ function advLine(t) {
   return `<div class="sub"><a class="lnk" data-act="advEdit" data-id="${t.id}">Megelőlegezve ${a.items.length} főnek, ${fmt(advTotal(a))}</a>: ${open.length ? `<span class="warn">még ${open.length} tartozik</span>` : '<span class="pos">rendezve ✓</span>'}</div>`;
 }
 // Opens the split-bill editor for a bill that is not in the bank statement yet (new when a is empty).
+// A full page (not a popup), so it is easy to fill in on a phone. State lives in ui.preEd until saved.
 function advPreEdit(a) {
   const me = (myPerson() || S.people[0] || {}).id, p = a ? a.pre : { desc: '', date: today(), amount: '', payer: me };
-  return advEdit({ id: 'pre:' + (a ? a.id : uid()), _pre: a || true, desc: p.desc, date: p.date, amount: -(+p.amount || 0), currency: 'HUF', payer: p.payer });
+  ui.preEd = { id: a ? a.id : null, desc: p.desc || '', date: p.date || today(), amount: p.amount ? String(p.amount) : '', payer: p.payer || me,
+    items: a ? a.items.map(i => ({ ...i, amount: String(i.amount) })) : [{ id: uid(), name: '', amount: '', paid: null }] };
+  go('advPre');
+}
+const preTotal = () => Math.abs(Parse.amount(ui.preEd.amount || '') || 0);
+const preSumTxt = () => { const tot = ui.preEd.items.reduce((x, i) => x + (+i.amount || 0), 0); return `Másoké: ${fmt(tot)}, a tiétek: ${fmt(Math.max(0, preTotal() - tot))}`; };
+function vAdvPre() {
+  const E = ui.preEd; if (!E) { ui.page = 'advances'; return vAdvances(); }
+  const fr = friends(), has = n => E.items.some(i => norm(i.name) === norm(n)), chips = fr.filter(f => !has(f.name)).slice(0, 14);
+  return `<a class="back" data-act="preBack">Baráti elszámolások</a>
+  <h1>${E.id ? 'Előre felvitt számla' : 'Szétosztott számla előre'}</h1>
+  <p class="lead">Ha még nincs bent a kivonat: írd be most, ki mennyivel tartozik. Import után a dátum és az összeg alapján felajánlom a hozzá illő banki tételt, és egy kattintással összekötöd. A visszafizetéseket addig is követheted.</p>
+  <div class="card preform">
+    <label class="ql">Mi volt?<input type="text" id="peDesc" value="${h(E.desc)}" placeholder="pl. pizza a foci után" autocomplete="off"></label>
+    <div class="pegrid"><label class="ql">Összesen<span class="peamt"><input type="text" id="peAmt" inputmode="decimal" value="${h(E.amount)}" placeholder="0" autocomplete="off"><span>Ft</span></span></label>
+      <label class="ql">Mikor<input type="date" id="peDate" value="${h(E.date)}"></label>
+      <label class="ql">Ki fizette<select id="pePayer">${personOpts(E.payer)}</select></label></div>
+  </div>
+  <h2 class="secth">Kik tartoznak?</h2>
+  <div class="card preform">
+    ${fgroups().length ? `<div class="small mute" style="margin-bottom:6px">Csoport betöltése (utána ✕-szel kiveheted, aki most nem volt ott):</div><div class="pills" style="margin-bottom:10px">${fgroups().map(g => `<button type="button" class="chip on" data-act="peGroup" data-id="${g.id}" title="${h(g.members.join(', '))}">👥 ${h(g.name)} (${g.members.length})</button>`).join('')}</div>` : ''}
+    ${chips.length ? `<div class="small mute" style="margin-bottom:6px">${fgroups().length ? 'Vagy egyenként:' : 'Gyakori nevek:'}</div><div class="pills" style="margin-bottom:12px">${chips.map(f => `<button type="button" class="chip" data-act="peFriend" data-name="${h(f.name)}">+ ${h(f.name)}</button>`).join('')}</div>` : ''}
+    <datalist id="peFriends">${fr.map(f => `<option value="${h(f.name)}">`).join('')}</datalist>
+    <div class="perows">${E.items.map((i, k) => `<div class="perow"><input type="text" list="peFriends" data-pe="${k}" data-pef="name" value="${h(i.name)}" placeholder="Név" aria-label="Név"><span class="peamt"><input type="text" inputmode="decimal" data-pe="${k}" data-pef="amount" value="${h(i.amount)}" placeholder="0" aria-label="Összeg"><span>Ft</span></span>${i.paid ? '<span class="pos" title="Már rendezte">✓</span>' : `<button type="button" class="ib del" data-act="peDel" data-k="${k}" title="Sor törlése" aria-label="Sor törlése">${icon('trash')}</button>`}</div>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><button type="button" class="b small" data-act="peAdd">+ Még valaki</button><button type="button" class="b small" data-act="peEven">Egyenlő részek</button></div>
+    <p class="small" id="peSum" style="margin:10px 0 0">${preSumTxt()}</p>
+  </div>
+  <div class="row pebar">${E.id ? `<button class="b d" data-act="peRemove">Törlés</button>` : ''}<span class="spacer"></span><button class="b" data-act="preBack">Mégse</button><button class="b p" data-act="peSave">Mentés</button></div>`;
+}
+async function preSave() {
+  const E = ui.preEd, tot = Math.round(preTotal());
+  const clean = E.items.map(i => ({ ...i, amount: Math.round(Math.abs(Parse.amount(String(i.amount)) || 0)) })).filter(i => i.name.trim() && i.amount > 0).map(i => ({ id: i.id || uid(), name: i.name.trim(), amount: i.amount, paid: i.paid || null }));
+  if (!tot) { toast('Írd be, mennyi volt összesen.', true); document.getElementById('peAmt').focus(); return; }
+  if (!clean.length) { toast('Adj meg legalább egy nevet és összeget.', true); return; }
+  if (advTotal({ items: clean }) > tot + 1) { toast('A többiek része nem lehet több, mint a teljes összeg.', true); return; }
+  const id = E.id || uid(), rec = { id, tx: '', pre: { desc: E.desc.trim(), date: E.date || today(), amount: tot, payer: E.payer }, items: clean };
+  const l = S.settings.advances || [];
+  S.settings.advances = l.some(a => a.id === id) ? l.map(a => a.id === id ? rec : a) : [...l, rec];
+  await call('setSetting', 'advances', S.settings.advances);
+  ui.preEd = null; ui.advTab = 'bills'; go('advances');
+  toast('Mentve. Import után itt összekötheted a banki tétellel.');
+}
+async function preRemove(id) {
+  const before = S.settings.advances || [], a = before.find(x => x.id === id); if (!a) return;
+  S.settings.advances = before.filter(x => x.id !== id); await call('setSetting', 'advances', S.settings.advances);
+  toast(`Törölve: ${a.pre && a.pre.desc ? a.pre.desc : 'előre felvitt számla'}.`, { action: { label: 'Visszavonás', fn: async () => { S.settings.advances = before; await call('setSetting', 'advances', before); render(); } } });
 }
 async function advEdit(t) {
   const pre = t._pre, a = pre ? (pre === true ? null : pre) : advOf(t);
@@ -1664,7 +1710,7 @@ function vAdvances() {
   ${pres.length ? `<div class="card"><h2>Banki tételre vár (${pres.length})</h2><p class="small mute" style="margin-top:0">Ezeket előre vitted fel. Import után a dátum és az összeg alapján felajánlom a hozzá illő saját kiadást. Amíg nincs összekötve, a kimutatásokban nem szerepel.</p>
     ${pres.map(a => { const c = preCands(a), best = c[0]; return `<div class="prerow"><div class="row"><b>${h(a.pre.desc || 'Szétosztott számla')}</b><span class="small mute">${fdate(a.pre.date)}, ${pdot(a.pre.payer)}${h(pname(a.pre.payer))}: ${fmt(a.pre.amount)}</span><span class="spacer"></span><span class="chip ro waitchip">Banki tételre vár</span></div>
       <div class="small" style="margin:6px 0">${best ? `Ez lehet az: <b>${fdate(best.t.date)}</b> ${h(dsc(best.t))}, ${fmt(hufOf(best.t))} <span class="mute">(${h(pname(best.t.payer))})</span> <button class="b small p" data-act="preLink" data-a="${a.id}" data-u="${best.t.id}">Ez az</button>${c.length > 1 ? ` <select data-act="prePick" data-a="${a.id}" aria-label="Másik banki tétel" style="max-width:180px"><option value="">Másik…</option>${c.slice(1, 10).map(x => `<option value="${x.t.id}">${fdate(x.t.date)} ${fmt(hufOf(x.t))} ${h(dsc(x.t).slice(0, 30))}</option>`).join('')}</select>` : ''}` : '<span class="mute">Még nincs hozzá illő banki tétel. Importáld a kivonatot, vagy a Tranzakciók oldalon a 👥 gombbal is megadhatod.</span>'}
-        <a class="lnk" data-act="advPreEdit" data-a="${a.id}" style="margin-left:8px">Szerkesztés</a></div>
+        <a class="lnk" data-act="advPreEdit" data-a="${a.id}" style="margin-left:8px">Szerkesztés</a> <button type="button" class="ib del" data-act="preDel" data-a="${a.id}" title="Előre felvitt számla törlése" aria-label="Törlés" style="vertical-align:middle">${icon('trash')}</button></div>
       <table>${a.items.map(i => person(a, i)).join('')}</table></div>`; }).join('')}</div>` : ''}
   ${pend.length ? `<div class="card attn-card"><h2>Ellenőrizd: szabály szerint megelőlegezés (${pend.length})</h2><p class="small mute" style="margin-top:0">Ezeket egy szabály jelölte meg. Ha rendben van, hagyd jóvá, ha kell, írd át a neveket és összegeket, vagy jelöld, hogy nem az. Amit itt elutasítasz, azt a szabály nem jelöli meg újra.</p>
     <table>${pend.map(x => `<tr><td style="white-space:nowrap">${fdate(x.t.date)}</td><td>${h(dsc(x.t))}<div class="sub">${x.a.items.length ? x.a.items.map(i => `${h(i.name)} ${fmt(i.amount)}`).join(', ') : 'még nincs megadva, kinek'}</div></td><td class="n">${fmt(hufOf(x.t))}</td>
@@ -2118,8 +2164,20 @@ M.addEventListener('click', async e => {
     case 'utilMonth': { const y = +el.dataset.y, m = +el.dataset.m, c = utilCat(); ui.from = Parse.ymd(new Date(y, m, 1)); ui.to = Parse.ymd(new Date(y, m + 1, 0)); ui.catPath = c ? [(cat(c) || {}).grp, c] : []; ui.catPage = 0; go('categories'); return; }
     case 'trReset': S.settings.transfer = { ...TRANSFER_DEFAULTS }; await call('setSetting', 'transfer', S.settings.transfer); toast('Alapbeállítás visszaállítva.'); break;
     case 'advEdit': await advEdit(t); return;
-    case 'advPreNew': await advPreEdit(null); return;
-    case 'advPreEdit': { const a = advPres().find(x => x.id === el.dataset.a); if (a) await advPreEdit(a); return; }
+    case 'advPreNew': advPreEdit(null); return;
+    case 'preDel': await preRemove(el.dataset.a); break;
+    case 'preBack': ui.preEd = null; ui.advTab = 'bills'; go('advances'); return;
+    case 'peSave': await preSave(); return;
+    case 'peRemove': { const pid = ui.preEd && ui.preEd.id; ui.preEd = null; ui.advTab = 'bills'; go('advances'); if (pid) await preRemove(pid); break; }
+    case 'peAdd': ui.preEd.items.push({ id: uid(), name: '', amount: '', paid: null }); render(); { const x = document.querySelector(`[data-pe="${ui.preEd.items.length - 1}"][data-pef=name]`); if (x) x.focus(); } return;
+    case 'peDel': ui.preEd.items.splice(+el.dataset.k, 1); if (!ui.preEd.items.length) ui.preEd.items.push({ id: uid(), name: '', amount: '', paid: null }); render(); return;
+    case 'peEven': { const E = ui.preEd, n = E.items.length + 1; E.items.forEach(i => { if (!i.paid) i.amount = String(Math.round(preTotal() / n)); }); render(); return; }
+    case 'peFriend': case 'peGroup': {
+      const E = ui.preEd, names = act === 'peFriend' ? [el.dataset.name] : ((fgroups().find(g => g.id === el.dataset.id) || {}).members || []);
+      for (const n of names) { if (E.items.some(i => norm(i.name) === norm(n))) continue; const e = E.items.find(i => !i.name.trim()); if (e) e.name = n; else E.items.push({ id: uid(), name: n, amount: '', paid: null }); }
+      render(); return;
+    }
+    case 'advPreEdit': { const a = advPres().find(x => x.id === el.dataset.a); if (a) advPreEdit(a); return; }
     case 'preLink': await preLink(el.dataset.a, el.dataset.u); break;
     case 'advMatch': await advSet(el.dataset.a, el.dataset.i, { tx: el.dataset.u }); offerAlias(el.dataset.a, el.dataset.i, el.dataset.u); break;
     case 'aliasAdd': await aliasAdd(el.dataset.name, ''); return;
@@ -2358,6 +2416,7 @@ async function rememberTx(t) {
 }
 M.addEventListener('change', async e => {
   const el = e.target, id = el.dataset.id, act = el.dataset.act;
+  if (ui.page === 'advPre' && el.closest('.preform')) return; // the pre-entry page keeps its state from input events
   if (el.id === 'reCat' && ui.ruleEd) { ui.ruleEd.category = el.value; return; }
   if (el.id === 'reAdv' && ui.ruleEd) { ui.ruleEd.adv = el.value; return; }
   if (el.id === 'rInlAdv') { ui.rInl = null; await ruleUpdate(el.dataset.id, { adv: el.value }); render(); return; }
@@ -2441,6 +2500,11 @@ M.addEventListener('change', async e => {
 });
 let qTimer;
 M.addEventListener('input', e => {
+  if (ui.page === 'advPre' && ui.preEd) {
+    const x = e.target, E = ui.preEd, f = { peDesc: 'desc', peAmt: 'amount', peDate: 'date', pePayer: 'payer' }[x.id];
+    if (f) E[f] = x.value; else if (x.dataset.pe !== undefined) E.items[+x.dataset.pe][x.dataset.pef] = x.value; else return;
+    const sm = document.getElementById('peSum'); if (sm) sm.textContent = preSumTxt(); return;
+  }
   if (e.target.id === 'reNote' && ui.ruleEd) { ui.ruleEd.note = e.target.value; return; }
   if (e.target.id === 'reMatch' && ui.ruleEd) { ui.ruleEd.match = e.target.value; clearTimeout(qTimer); qTimer = setTimeout(() => { const p = document.getElementById('rePrev'); if (p) p.innerHTML = rulePreview(); }, 200); return; }
   if (e.target.id === 'ruleQ') { clearTimeout(qTimer); qTimer = setTimeout(() => { ui.ruleQ = e.target.value; render(); const q = document.getElementById('ruleQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); return; }
@@ -2510,7 +2574,7 @@ M.addEventListener('dragleave', e => { const z = document.getElementById('dropZo
 M.addEventListener('drop', e => { const z = document.getElementById('dropZone'); if (!z) return; e.preventDefault(); z.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) onFile(f); });
 
 // ---------- start: sign in, choose household ----------
-const EDIT_PAGES = ['trip', 'advances', 'tx', 'import', 'setPeople', 'setCats', 'accts'];
+const EDIT_PAGES = ['advPre', 'trip', 'advances', 'tx', 'import', 'setPeople', 'setCats', 'accts'];
 const ADMIN_PAGES = ['setPeople', 'setCats', 'welcome'];
 const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare', 'rInl', 'rUse', 'unitAdd', 'unitDel', 'unitToggle', 'cUseOpen', 'cUse', 'grpAdd', 'grpRename', 'grpMove', 'grpDel', 'ruleEdit', 'reSave', 'reShare'];
 const lc = x => String(x || '').toLowerCase();
@@ -2519,7 +2583,7 @@ function roleOf(S) {
   if (S.demo || S.ownedByMe) return 'admin';
   return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
 }
-const EDIT_ACTS = ['advPreNew', 'advPreEdit', 'preLink', 'prePick', 'noteEdit', 'bulkRestore', 'txSel', 'txSelPage', 'txSelAll', 'bulkCat', 'bulkPayer', 'bulkShare', 'bulkShareP', 'bulkShareGo', 'bulkIgnore', 'bulkInternal', 'remindOff', 'subsYes', 'subsNo', 'subsReset', 'tripNew', 'tripRename', 'tripHh', 'tripFriendAdd', 'tripGroup', 'tripFriendDel', 'tripAddTx', 'tripAddFriend', 'tripSplit', 'tripItemDel', 'tripMatch', 'tripCash', 'tripUnpay', 'tripDel', 'tripPick', 'internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
+const EDIT_ACTS = ['preDel', 'peSave', 'peRemove', 'peAdd', 'peDel', 'peEven', 'peFriend', 'peGroup', 'advPreNew', 'advPreEdit', 'preLink', 'prePick', 'noteEdit', 'bulkRestore', 'txSel', 'txSelPage', 'txSelAll', 'bulkCat', 'bulkPayer', 'bulkShare', 'bulkShareP', 'bulkShareGo', 'bulkIgnore', 'bulkInternal', 'remindOff', 'subsYes', 'subsNo', 'subsReset', 'tripNew', 'tripRename', 'tripHh', 'tripFriendAdd', 'tripGroup', 'tripFriendDel', 'tripAddTx', 'tripAddFriend', 'tripSplit', 'tripItemDel', 'tripMatch', 'tripCash', 'tripUnpay', 'tripDel', 'tripPick', 'internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');

@@ -447,3 +447,16 @@ button.inl.desc{background:none;border:0;padding:0;margin:0;font:inherit;color:i
 button.inl.desc:hover{border-bottom-color:#9aa6ac}
 .sub.orig{font-style:italic}
 @media (max-width:640px){table.owe th:nth-child(2),table.owe th:nth-child(3),table.owe td:nth-child(2),table.owe td:nth-child(3){display:none}}
+/* full-page pre-recorded split bill */
+.preform{max-width:640px}
+.preform .ql{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px;margin-bottom:12px}
+.preform .ql input,.preform .ql select{font-size:16px;padding:10px 12px;width:100%}
+.pegrid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px}
+.peamt{display:flex;align-items:center;gap:6px}
+.peamt input{text-align:right;font-variant-numeric:tabular-nums}
+.peamt span{color:var(--mute);font-weight:600}
+.perows{display:flex;flex-direction:column;gap:8px}
+.perow{display:grid;grid-template-columns:1fr 150px 36px;gap:8px;align-items:center}
+.perow input{font-size:16px;padding:10px 12px;width:100%}
+.pebar{max-width:640px;margin:8px 0 24px;gap:8px}
+@media (max-width:640px){.pegrid{grid-template-columns:1fr 1fr}.pegrid .ql:first-child{grid-column:1/-1}.perow{grid-template-columns:1fr 112px 36px}.pebar .b{flex:1}.pebar .spacer{display:none}}
