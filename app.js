@@ -26,7 +26,9 @@ const pname = id => (person(id) || { name: '?' }).name;
 const cat = id => S.categories.find(c => c.id === id);
 const catName = id => id ? (cat(id) || { name: id }).name : 'Kategória nélkül';
 const acct = id => S.accounts.find(a => a.id === id);
-const groups = () => [...new Set(S.categories.filter(c => c.id !== IGNORE).map(c => c.grp))];
+// Category groups: the saved order (settings.catGroups, which can also hold empty groups) first, then any other group a category names.
+const allGroups = () => { const used = S.categories.filter(c => c.id !== IGNORE).map(c => c.grp); return [...new Set([...(S.settings.catGroups || []), ...used])]; };
+const groups = () => { const used = new Set(S.categories.filter(c => c.id !== IGNORE).map(c => c.grp)); return allGroups().filter(g => used.has(g)); };
 const rates = () => S.settings.rates || {};
 // Exchange rate to HUF. Automatic mode: the ECB monthly average for the item's month (cached in the sheet);
 // manual mode, or when no ECB rate is known: the rate typed on the Háztartás page.
@@ -667,22 +669,58 @@ function vSetCats() {
     <textarea data-act="trSet" data-id="words" rows="10" style="width:100%;max-width:420px;font:inherit;padding:8px 10px;border:1px solid #cfd5d1;border-radius:8px">${h(C.words.join('\n'))}</textarea>
     <div class="row" style="margin-top:14px"><button class="b small" data-act="trReset">Alapbeállítás visszaállítása</button><button class="b small" data-act="reviewTransfers">Gyanús tételek megnézése (${transferCandidates().length})</button></div></div>`;
   }
-  if (tab === 'cats') return `<h1>Kategóriák és szabályok</h1>${tabs}
-  <div class="card"><p class="small mute" style="margin-top:0">A csoport dönti el, mi adódik össze a kimutatásokban (pl. minden „Otthon” csoportú együtt).</p>
-    <table><tr><th>Név</th><th>Csoport</th><th></th></tr>
-    ${S.categories.filter(c => c.id !== IGNORE).map(c => `<tr><td><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:100%;max-width:340px"></td><td><input type="text" data-act="cgroup" data-id="${c.id}" value="${h(c.grp)}" list="grpList" style="width:150px"></td><td><button class="x" data-act="delCat" data-id="${c.id}" title="Törlés">✕</button></td></tr>`).join('')}</table>
-    <datalist id="grpList">${groups().map(g => `<option value="${h(g)}">`).join('')}</datalist>
-    <div class="row" style="margin-top:12px"><input type="text" id="ncName" placeholder="Új kategória"><input type="text" id="ncGroup" placeholder="Csoport (pl. Otthon)" list="grpList"><button class="b" data-act="addCat">Hozzáadás</button></div></div>
+  if (tab === 'cats') return `<h1>Kategóriák és szabályok</h1>${tabs}${vCatGroups()}
   <div class="card sys"><h2>⊘ Kihagyva <span class="small mute" style="font-weight:400">rendszer-kategória, nem módosítható</span></h2>
     <p class="small" style="margin:0">Ami ide kerül, az <b>semmilyen kimutatásba és egyenlegbe nem számít bele</b>: se a költésekbe, se a „Ki következik?” számításba. Ide valók a nem valódi költések: saját számlák közötti átutalás, megtakarításba tett pénz, készpénzfelvétel, amit később tételesen rögzítesz. A Tranzakciók oldalon ezek áthúzva, halványan látszanak, és a „Kihagyott / bejövő” szűrővel találod meg őket.</p></div>`;
-  const q = lc(ui.ruleQ || '');
-  const rules = S.rules.filter(r => !q || lc(r.match).includes(q) || lc(catName(r.category)).includes(q));
-  return `<h1>Kategóriák és szabályok</h1>${tabs}
-  <div class="card"><p class="small mute" style="margin-top:0">Ha a tétel leírása tartalmazza a szöveget, ezt a kategóriát kapja (és ha be van jelölve, közös lesz ezekkel a személyekkel). A Tranzakciók oldalon a <b>Megjegyez</b> gomb is ide ment.</p>
-    <div class="row" style="margin-bottom:8px"><input type="search" id="ruleQ" placeholder="Keresés (szöveg vagy kategória)…" value="${h(ui.ruleQ || '')}" style="flex:1"><button class="b" data-act="addRule">+ Szabály</button></div>
-    <table><tr><th>A leírás tartalmazza</th><th>Kategória</th><th>Közös ezekkel</th><th></th></tr>
-    ${rules.map(r => `<tr><td><input type="text" data-act="rmatch" data-id="${r.id}" value="${h(r.match)}"></td><td><select data-act="rcat" data-id="${r.id}">${catOpts(r.category)}</select></td><td>${S.people.map(p => `<span class="chip ${(r.shared_by || []).includes(p.id) ? 'on' : ''}" data-act="rshare" data-id="${r.id}" data-p="${p.id}">${h(p.name.slice(0, 2))}</span>`).join('')}</td><td><button class="x" data-act="delRule" data-id="${r.id}" title="Törlés">✕</button></td></tr>`).join('') || '<tr><td class="mute">Nincs találat.</td></tr>'}</table></div>`;
+  return `<h1>Kategóriák és szabályok</h1>${tabs}${vRules()}`;
 }
+function vCatGroups() {
+  const gs = allGroups(), n = id => S.tx.filter(t => t.category === id && !isSummary(t)).length;
+  const grpSel = c => `<select data-act="cgroup" data-id="${c.id}" aria-label="Csoport" style="max-width:170px">${gs.map(g => `<option ${g === c.grp ? 'selected' : ''}>${h(g)}</option>`).join('')}</select>`;
+  const card = (g, k) => { const cs = S.categories.filter(c => c.grp === g && c.id !== IGNORE); return `<details class="card catgrp" open data-g="${h(g)}"><summary><span class="gname">${h(g)}</span> <span class="small mute">${cs.length} kategória</span><span class="spacer"></span>
+      <span class="gact"><button class="x" data-act="grpMove" data-g="${h(g)}" data-d="-1" ${k ? '' : 'disabled'} title="Feljebb" aria-label="Feljebb">↑</button><button class="x" data-act="grpMove" data-g="${h(g)}" data-d="1" ${k < gs.length - 1 ? '' : 'disabled'} title="Lejjebb" aria-label="Lejjebb">↓</button><button class="b small" data-act="grpRename" data-g="${h(g)}">Átnevezés</button><button class="x" data-act="grpDel" data-g="${h(g)}" title="Csoport törlése" aria-label="Csoport törlése">✕</button></span></summary>
+    ${cs.length ? `<table><tr><th>Kategória</th><th class="n">Tételek</th><th>Csoport</th><th></th></tr>${cs.map(c => `<tr><td><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:100%;max-width:300px" aria-label="Kategória neve"></td><td class="n small mute">${n(c.id) || ''}</td><td>${grpSel(c)}</td><td class="n"><button class="x" data-act="delCat" data-id="${c.id}" title="Kategória törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : '<p class="small mute">Még üres. Adj hozzá kategóriát, vagy egy meglévőnél válaszd ezt a csoportot.</p>'}
+    <div class="row" style="margin-top:8px"><input type="text" class="ncName" data-g="${h(g)}" placeholder="Új kategória ebbe a csoportba" style="flex:1;max-width:300px"><button class="b small" data-act="addCat" data-g="${h(g)}">Hozzáadás</button></div></details>`; };
+  return `<p class="lead" style="margin-top:0">A kategóriák csoportokba rendeződnek. A kimutatásokban a csoportok összesítve is látszanak (például minden „Otthon” csoportú költés együtt), és a kategóriaválasztóban is csoportonként jelennek meg. A sorrendet a nyilakkal állíthatod.</p>
+  ${gs.map(card).join('')}
+  <div class="row" style="margin-bottom:16px"><button class="b" data-act="grpAdd">+ Új csoport</button></div>`;
+}
+// ---------- RULES ----------
+const ruleHits = m => m ? S.tx.filter(t => t.amount < 0 && !isSummary(t) && lc(t.desc).includes(lc(m))) : [];
+const ruleOf = t => S.rules.find(r => r.match && r.category && lc(t.desc).includes(lc(r.match)));
+const sharedTxt = sb => !sb || !sb.length ? '' : sb.length === S.people.length ? 'közös, mindenki használja' : `közös: ${sb.map(pname).map(h).join(', ')}`;
+function ruleSentence(r) {
+  return `Ha a leírásban szerepel: <b class="kw">${h(r.match || '…')}</b> <span class="arrow">→</span> <b>${r.category ? h(catName(r.category)) : '<span class="warn">nincs kategória</span>'}</b>${r.shared_by && r.shared_by.length ? `<span class="small mute">, ${sharedTxt(r.shared_by)}</span>` : ''}`;
+}
+function rulePreview() {
+  const E = ui.ruleEd, hits = ruleHits(E.match.trim());
+  if (!E.match.trim()) return '<p class="small mute">Írj be egy szövegrészt, és megmutatom, mely meglévő tételekre illik.</p>';
+  if (!hits.length) return '<p class="note sun small">Egyik meglévő tételre sem illik. Nézd meg, hogyan szerepel a bolt neve a kivonatban (például „SPAR” vagy „SPAR MO”).</p>';
+  const pos = S.rules.findIndex(r => r.id === E.id), before = pos < 0 ? [] : S.rules.slice(0, pos).filter(r => r.match && r.category);
+  const other = hits.filter(t => before.some(r => lc(t.desc).includes(lc(r.match))));
+  return `<p class="small"><b>${hits.length} meglévő tételre illik.</b>${other.length ? ` <span class="warn">${other.length} tételre egy másik, előrébb álló szabály is illik, azoknál az nyer.</span>` : ''}</p>
+    <table class="small">${hits.slice(0, 8).map(t => `<tr><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(t.desc)}</td><td class="n">${fmt(hufOf(t))}</td><td class="mute">${t.category ? h(catName(t.category)) : 'besorolatlan'}</td></tr>`).join('')}</table>${hits.length > 8 ? `<p class="small mute">…és még ${hits.length - 8}.</p>` : ''}`;
+}
+function vRules() {
+  const E = ui.ruleEd, q = lc(ui.ruleQ || '');
+  const rules = S.rules.filter(r => !q || lc(r.match).includes(q) || lc(catName(r.category)).includes(q));
+  const editor = E ? `<div class="card ruleed"><h2>${E.id && S.rules.some(r => r.id === E.id) ? 'Szabály szerkesztése' : 'Új szabály'}</h2>
+    <div class="rsent"><label>Ha a leírásban szerepel<input type="text" id="reMatch" value="${h(E.match)}" placeholder="pl. SPAR" autocomplete="off"></label>
+      <label>akkor a kategória<select id="reCat">${catOpts(E.category)}</select></label></div>
+    <div style="margin:12px 0 4px" class="small">Közös ezekkel <span class="mute">(ha senkit nem jelölsz, annak a kiadása lesz, aki fizette)</span>:</div>
+    <div>${S.people.map(p => `<button type="button" class="chip ${(E.shared_by || []).includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" data-act="reShare" data-p="${p.id}">${h(p.name)}</button>`).join('')}</div>
+    <h3 style="margin:16px 0 6px">Próba a meglévő tételeken</h3><div id="rePrev">${rulePreview()}</div>
+    <div class="row end" style="margin-top:14px"><button class="b" data-act="reCancel">Mégse</button><button class="b p" data-act="reSave">Mentés</button></div></div>` : '';
+  return `<div class="card"><h2 style="margin-top:0">Hogyan működnek a szabályok?</h2>
+    <p class="small" style="margin:0">Amikor új tételek jönnek egy importból, az app a leírásuk alapján magától besorolja őket. Egy szabály egy mondat: <i>ha a leírásban szerepel ez a szöveg, akkor ez legyen a kategória</i>, és ha megadod, kik használják közösen. A kis- és nagybetű nem számít.</p>
+    <p class="small mute" style="margin:8px 0 0">Ha több szabály is illik, a listában előrébb álló nyer. Ha egy sem illik, a bank saját kategóriája dönt (Számlák oldal). A szabályok csak a még besorolatlan tételekre hatnak, amit kézzel beállítottál, azt nem írják felül. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p></div>
+  ${editor}
+  <div class="card"><div class="row" style="margin-bottom:8px"><input type="search" id="ruleQ" placeholder="Keresés (szöveg vagy kategória)…" value="${h(ui.ruleQ || '')}" style="flex:1">${E ? '' : '<button class="b p" data-act="addRule">+ Új szabály</button>'}</div>
+    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${E && E.id === r.id ? 'sel' : ''}"><td>${ruleSentence(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${r.id}">Szerkesztés</button> <button class="x" data-act="delRule" data-id="${r.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
+      : `<p class="small mute">${S.rules.length ? 'Nincs találat.' : 'Még nincs szabály.'}</p>`}
+    ${S.rules.length ? '<div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Szabályok alkalmazása a besorolatlan tételekre</button></div>' : ''}</div>`;
+}
+async function saveCatGroups(order) { S.settings.catGroups = order; await call('setSetting', 'catGroups', order); }
 
 // ---------- ACCOUNTS (own cards for Tags, all for admins) ----------
 const myAccounts = () => S.role === 'admin' ? S.accounts : S.accounts.filter(a => myPerson() && a.owner === myPerson().id);
@@ -928,7 +966,7 @@ async function advEdit(t) {
       <div style="height:10px"></div>
       <table>${items.map((i, k) => `<tr><td><input type="text" list="advFriends" data-k="${k}" data-f="name" value="${h(i.name)}" placeholder="Név (ahogy az utalásban szerepel)" style="width:100%"></td><td style="width:130px"><input type="number" data-k="${k}" data-f="amount" value="${h(i.amount)}" placeholder="Ft" style="width:120px"></td><td style="width:30px">${i.paid ? '<span class="pos" title="Már rendezte">✓</span>' : `<button class="x" data-del="${k}" aria-label="Törlés">✕</button>`}</td></tr>`).join('')}</table>
       <div class="row" style="margin-top:8px"><button class="b small" id="advAdd">+ Még valaki</button><button class="b small" id="advEven">Egyenlő részek</button><span class="small mute" id="advSum"></span></div>
-      <div class="row" style="margin-top:8px"><input type="text" id="grpName" list="grpList" placeholder="Csoport neve, pl. Foci után" style="flex:1;min-width:140px"><datalist id="grpList">${fgroups().map(g => `<option value="${h(g.name)}">`).join('')}</datalist><button class="b small" id="grpSave" title="A fenti nevek elmentése, hogy legközelebb egyben betölthesd">Mentés csoportként</button></div>
+      <div class="row" style="margin-top:8px"><input type="text" id="fgName" list="fgList" placeholder="Csoport neve, pl. Foci után" style="flex:1;min-width:140px"><datalist id="fgList">${fgroups().map(g => `<option value="${h(g.name)}">`).join('')}</datalist><button class="b small" id="grpSave" title="A fenti nevek elmentése, hogy legközelebb egyben betölthesd">Mentés csoportként</button></div>
       <div class="row end" style="margin-top:16px">${a ? '<button class="b d" id="advDel">Nem megelőlegezett</button><span class="spacer"></span>' : ''}<button class="b" id="mNo">Mégse</button><button class="b p" id="mYes">Mentés</button></div></div>`;
     const upd = () => { const tot = items.reduce((x, i) => x + (+i.amount || 0), 0); document.getElementById('advSum').textContent = `Másoké: ${fmt(tot)}, a tiétek: ${fmt(Math.max(0, hufOf(t) - tot))}`; };
     el.querySelectorAll('input[data-k]').forEach(inp => inp.oninput = () => { items[+inp.dataset.k][inp.dataset.f] = inp.value; upd(); });
@@ -936,8 +974,8 @@ async function advEdit(t) {
     document.getElementById('advAdd').onclick = () => { items.push({ id: uid(), name: '', amount: '', paid: null }); draw(); el.querySelector(`input[data-k="${items.length - 1}"]`).focus(); };
     el.querySelectorAll('[data-group]').forEach(c => c.onclick = () => { const g = fgroups().find(x => x.id === c.dataset.group); if (g) g.members.forEach(addName); draw(); });
     document.getElementById('grpSave').onclick = async () => {
-      const gn = document.getElementById('grpName').value.trim(), mem = [...new Set(items.map(i => i.name.trim()).filter(Boolean))];
-      if (!gn) { toast('Adj nevet a csoportnak.', true); document.getElementById('grpName').focus(); return; }
+      const gn = document.getElementById('fgName').value.trim(), mem = [...new Set(items.map(i => i.name.trim()).filter(Boolean))];
+      if (!gn) { toast('Adj nevet a csoportnak.', true); document.getElementById('fgName').focus(); return; }
       if (mem.length < 2) { toast('Egy csoportban legalább 2 név legyen.', true); return; }
       const ex = fgroups().find(g => norm(g.name) === norm(gn));
       await saveGroups(ex ? fgroups().map(g => g === ex ? { ...g, name: gn, members: mem } : g) : [...fgroups(), { id: uid(), name: gn, members: mem }]);
@@ -1262,8 +1300,33 @@ M.addEventListener('click', async e => {
       S.accounts = S.accounts.filter(a => a.id !== id); S.tx = S.tx.filter(x => x.accountId !== id); await call('deleteAccount', id, S.accounts); break;
     }
     case 'forgetMap': if (!canEditAcct(acct(id))) return; acct(id).mapping = null; await call('saveColl', 'accounts', S.accounts); break;
+    case 'grpAdd': {
+      const v = ((await modal('Új csoport', '<p class="small">Például: Otthon, Közművek, Élelmiszer, Autó, Szórakozás.</p><input type="text" placeholder="Csoport neve" style="width:100%">', 'Létrehozás')) || '').trim(); if (!v) return;
+      if (allGroups().some(g => lc(g) === lc(v))) { toast('Már van ilyen nevű csoport.', true); return; }
+      await saveCatGroups([...allGroups(), v]); toast(`${v}: csoport létrehozva. Adj hozzá kategóriát.`); break;
+    }
+    case 'grpRename': {
+      const g = el.dataset.g, v = ((await modal('Csoport átnevezése', `<input type="text" value="${h(g)}" style="width:100%">`, 'Átnevezés')) || '').trim(); if (!v || v === g) return;
+      const merge = allGroups().some(x => x !== g && lc(x) === lc(v)), target = merge ? allGroups().find(x => lc(x) === lc(v)) : v;
+      S.categories.forEach(c => { if (c.grp === g) c.grp = target; }); await call('saveColl', 'categories', S.categories);
+      await saveCatGroups([...new Set(allGroups().map(x => x === g ? target : x))].filter(x => x !== g)); toast(merge ? `Összevonva ezzel: ${target}` : `Átnevezve: ${v}`); break;
+    }
+    case 'grpMove': { const o = allGroups(), i = o.indexOf(el.dataset.g), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; await saveCatGroups(o); break; }
+    case 'grpDel': {
+      const g = el.dataset.g, cs = S.categories.filter(c => c.grp === g && c.id !== IGNORE), rest = allGroups().filter(x => x !== g);
+      if (cs.length) {
+        if (!rest.length) { toast('Ez az egyetlen csoport, nem törölhető.', true); return; }
+        const pr = modal('Csoport törlése', `<p>A(z) „${h(g)}” csoportban ${cs.length} kategória van. Ezek átkerülnek ide:</p><select id="grpTo" style="width:100%">${rest.map(x => `<option>${h(x)}</option>`).join('')}</select>`, 'Törlés', true);
+        const sel = document.getElementById('grpTo'); ui.grpTo = rest[0]; sel.onchange = () => { ui.grpTo = sel.value; };
+        if (!await pr) return;
+      }
+      const to = ui.grpTo || rest[0];
+      if (cs.length) { cs.forEach(c => c.grp = to); await call('saveColl', 'categories', S.categories); }
+      await saveCatGroups(rest); toast(cs.length ? `Csoport törölve, a kategóriák ide kerültek: ${to}` : 'Csoport törölve.'); ui.grpTo = null; break;
+    }
     case 'addCat': {
-      const name = document.getElementById('ncName').value.trim(), grp = document.getElementById('ncGroup').value.trim() || 'Egyéb';
+      const inp = el.dataset.g ? [...document.querySelectorAll('.ncName')].find(x => x.dataset.g === el.dataset.g) : document.getElementById('ncName');
+      const name = inp.value.trim(), grp = el.dataset.g || 'Egyéb';
       if (!name) { toast('Adj nevet a kategóriának.', true); return; } S.categories.push({ id: uid(), name, grp }); await call('saveColl', 'categories', S.categories); toast('Kategória hozzáadva.'); break;
     }
     case 'delCat': {
@@ -1272,7 +1335,20 @@ M.addEventListener('click', async e => {
       S.categories = S.categories.filter(c => c.id !== id); S.rules = S.rules.filter(r => r.category !== id); S.tx.forEach(x => { if (x.category === id) x.category = null; });
       await call('deleteCategory', id, S.categories, S.rules); break;
     }
-    case 'addRule': S.rules.unshift({ id: uid(), match: '', category: '', shared_by: null }); await call('saveColl', 'rules', S.rules); break;
+    case 'addRule': ui.ruleEd = { id: uid(), match: '', category: '', shared_by: null }; render(); document.getElementById('reMatch').focus(); return;
+    case 'ruleEdit': { const r = S.rules.find(x => x.id === id); ui.ruleEd = { ...r, shared_by: r.shared_by ? [...r.shared_by] : null }; render(); document.getElementById('reMatch').focus(); return; }
+    case 'reCancel': ui.ruleEd = null; break;
+    case 'reShare': { const E = ui.ruleEd, p = el.dataset.p; let x = E.shared_by || []; x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; E.shared_by = x.length ? x : null; el.classList.toggle('on'); return; }
+    case 'reSave': {
+      const E = ui.ruleEd; E.match = E.match.trim();
+      if (!E.match) { toast('Írd be, mit keressen a leírásban.', true); return; }
+      if (!E.category) { toast('Válaszd ki a kategóriát.', true); return; }
+      const i = S.rules.findIndex(r => r.id === E.id), rule = { id: E.id, match: E.match, category: E.category, shared_by: E.shared_by };
+      if (i >= 0) S.rules[i] = rule; else S.rules.unshift(rule);
+      await call('saveColl', 'rules', S.rules); ui.ruleEd = null;
+      const un = ruleHits(rule.match).filter(t => !t.category).length;
+      toast(i >= 0 ? 'Szabály mentve.' : 'Szabály létrehozva.', un ? { action: { label: `Alkalmazás ${un} besorolatlanra`, fn: async () => { const ch = applyRules(S.tx); if (ch.length) await call('updateTxMany', ch); toast(ch.length + ' tétel kapott kategóriát.'); render(); } } } : undefined); break;
+    }
     case 'delRule': {
       const old = [...S.rules]; S.rules = S.rules.filter(r => r.id !== id); await call('saveColl', 'rules', S.rules);
       toast('Szabály törölve.', { action: { label: 'Visszavonás', fn: async () => { S.rules = old; await call('saveColl', 'rules', S.rules); render(); } } }); break;
@@ -1336,6 +1412,7 @@ async function rememberTx(t) {
 }
 M.addEventListener('change', async e => {
   const el = e.target, id = el.dataset.id, act = el.dataset.act;
+  if (el.id === 'reCat' && ui.ruleEd) { ui.ruleEd.category = el.value; return; }
   if (el.id === 'impFile' && el.files[0]) { onFile(el.files[0]); return; }
   if (el.dataset.pf) { const P = el.dataset.pf === 'tx' ? ui.txF : ui; setPeriod(el.dataset.pf, el.dataset.w === 'from' ? el.value : P.from, el.dataset.w === 'to' ? el.value : P.to); render(); return; }
   if (el.dataset.f) { ui.txF[el.dataset.f] = el.value; ui.txF.page = 0; ui.keep.clear(); render(); return; }
@@ -1385,7 +1462,7 @@ M.addEventListener('change', async e => {
     case 'aowner': acct(id).owner = el.value; S.tx.forEach(x => { if (x.accountId === id) x.payer = el.value; }); await call('setAccountOwner', id, el.value, S.accounts); return;
     case 'cname': cat(id).name = el.value.trim() || '?'; await call('saveColl', 'categories', S.categories); return;
     case 'cgroup': cat(id).grp = el.value.trim() || 'Egyéb'; await call('saveColl', 'categories', S.categories); return;
-    case 'rmatch': S.rules.find(r => r.id === id).match = el.value.trim(); await call('saveColl', 'rules', S.rules); return;
+    case 'rmatch_': S.rules.find(r => r.id === id).match = el.value.trim(); await call('saveColl', 'rules', S.rules); return;
     case 'rcat': S.rules.find(r => r.id === id).category = el.value; await call('saveColl', 'rules', S.rules); return;
     case 'catmap': { const a = acct(ui.accSel); if (!canEditAcct(a)) return; a.catMap = { ...(a.catMap || {}), [id]: el.value }; await call('saveColl', 'accounts', S.accounts); return; }
     case 'advPick': if (!el.value) return; await advSet(el.dataset.a, el.dataset.i, { tx: el.value }); toast('Párosítva.'); render(); return;
@@ -1403,6 +1480,7 @@ M.addEventListener('change', async e => {
 });
 let qTimer;
 M.addEventListener('input', e => {
+  if (e.target.id === 'reMatch' && ui.ruleEd) { ui.ruleEd.match = e.target.value; clearTimeout(qTimer); qTimer = setTimeout(() => { const p = document.getElementById('rePrev'); if (p) p.innerHTML = rulePreview(); }, 200); return; }
   if (e.target.id === 'ruleQ') { clearTimeout(qTimer); qTimer = setTimeout(() => { ui.ruleQ = e.target.value; render(); const q = document.getElementById('ruleQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); return; }
   if (e.target.id !== 'txQ') return;
   clearTimeout(qTimer);
@@ -1468,7 +1546,7 @@ M.addEventListener('drop', e => { const z = document.getElementById('dropZone');
 // ---------- start: sign in, choose household ----------
 const EDIT_PAGES = ['advances', 'tx', 'import', 'setPeople', 'setCats', 'accts'];
 const ADMIN_PAGES = ['setPeople', 'setCats'];
-const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare'];
+const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare', 'grpAdd', 'grpRename', 'grpMove', 'grpDel', 'ruleEdit', 'reSave', 'reShare'];
 const lc = x => String(x || '').toLowerCase();
 function roleOf(S) {
   if (S.canEdit === false) return 'viewer';

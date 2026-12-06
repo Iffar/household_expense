@@ -272,3 +272,22 @@ tr.ign select{color:#6b7880;background:#f1f3f1}
 .fields label.chkrow{flex-direction:row;flex-basis:100%;gap:10px;align-items:flex-start;font-weight:400;color:var(--ink);font-size:14px;cursor:pointer}
 .fields label.chkrow input{margin-top:3px;width:18px;height:18px;flex:none}
 .fields label.chkrow b{font-size:14px}
+details.catgrp{padding:0}
+details.catgrp>summary{display:flex;align-items:center;gap:10px;padding:14px 18px;cursor:pointer;list-style:none}
+details.catgrp>summary::-webkit-details-marker{display:none}
+details.catgrp>summary::before{content:'▸';color:var(--mute);transition:transform .15s}
+details.catgrp[open]>summary::before{transform:rotate(90deg)}
+details.catgrp .gname{font-family:var(--display,inherit);font-weight:700;font-size:17px;color:var(--ink)}
+details.catgrp .gact{display:flex;gap:4px;align-items:center}
+details.catgrp>table,details.catgrp>p,details.catgrp>.row{margin-left:18px;margin-right:18px}
+details.catgrp>.row{margin-bottom:16px}
+details.catgrp[open]>summary{border-bottom:1px solid var(--line2)}
+.rsent{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end}
+.rsent label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+.rsent input,.rsent select{font-size:15px;min-width:220px}
+table.rules td{padding-top:10px;padding-bottom:10px}
+table.rules .kw{background:var(--sun-t);padding:1px 6px;border-radius:4px}
+table.rules .arrow{color:var(--mute);margin:0 4px}
+table.rules tr.sel{background:var(--lake-t)}
+.ruleed{border:2px solid var(--lake)}
+details.catgrp>table{width:calc(100% - 36px)}
