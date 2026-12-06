@@ -747,7 +747,7 @@ function bulkBar(list) {
     <div class="row">${out ? `<select data-act="bulkCat" aria-label="Kategória a kijelölteknek"><option value="">Kategória…</option>${catOpts('').replace('<option value="">– válassz –</option>', '')}</select>
       <span class="small mute">Kik használják:</span>${S.people.map(p => `<button type="button" class="chip" style="--pc:${pcolor(p.id)}" data-act="bulkShareP" data-p="${p.id}" title="${h(p.name)}">${h(initials(p.name))}</button>`).join('')}<button type="button" class="chip all" data-act="bulkShare" data-v="all">Mind</button><button type="button" class="chip payer" data-act="bulkShare" data-v="payer">Aki fizette</button>` : ''}
       <select data-act="bulkPayer" aria-label="Ki fizette"><option value="">Ki fizette…</option>${personOpts('')}</select>
-      ${out ? `<button class="b small" data-act="bulkIgnore">Kihagyva</button>` : ''}<button class="b small" data-act="bulkInternal">Belső átutalás</button></div>
+      ${out ? `<button class="b small" data-act="bulkIgnore">Kihagyva</button>` : ''}<button class="b small" data-act="bulkInternal">Belső átutalás</button>${sel.some(t => t.pair || (t.amount < 0 && t.category === IGNORE)) ? `<button class="b small" data-act="bulkRestore" title="A belső átutalás vagy Kihagyva jelölés megszüntetése">Mégsem belső átutalás / kihagyott</button>` : ''}</div>
     ${bulkPick ? `<div class="row small"><span class="mute">Kik használják:</span> ${bulkPick.map(id => `<span class="chip ro on" style="--pc:${pcolor(id)}">${h(pname(id))}</span>`).join('')}<button class="b small p" data-act="bulkShareGo">Beállítom ${out} tételre</button><a class="lnk small" data-act="bulkShareX">Mégse</a></div>` : ''}</div>`;
 }
 let bulkPick = null;
@@ -770,7 +770,7 @@ function txRow(t) {
     <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute"><a class="${t.huf == null ? 'warn' : ''}" data-act="setHuf" data-id="${t.id}" style="cursor:pointer" title="${t.huf == null ? 'Még nincs árfolyam ehhez a naphoz. Kattints, és add meg, hány forint volt.' : 'A tétel napjának árfolyamán rögzítve. Kattints, ha a bank más összeget terhelt.'}">≈ ${fmt(hufOf(t))}${t.huf == null ? ' (becsült)' : ''}</a></div>` : 'Ft'}</td>
     <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${t.id}" style="max-width:190px" aria-label="Kategória">${catOpts(t.category)}</select>`}</td>
     <td style="white-space:nowrap">${inc ? '' : t.category === IGNORE ? `<span class="small">${t.pair ? 'belső átutalás' : 'nem számít bele a költésekbe'}</span>` : chips + srcHint(t)}</td>
-    <td class="acts">${inc ? '' : `<button class="ib" data-act="remember" data-id="${t.id}" title="Megjegyzés szabályként: a hasonló tételek legközelebb maguktól ezt a kategóriát kapják" aria-label="Megjegyzés szabályként">${icon('rule')}</button>`}${inc || t.category === IGNORE || tripOf(t) ? '' : `<button class="ib" data-act="advEdit" data-id="${t.id}" title="Szétosztott számla: kifizetted másoknak is, és visszaadják" aria-label="Szétosztott számla">${icon('advances')}</button>`}${t.pair ? '' : `<button class="ib" data-act="internalEdit" data-id="${t.id}" title="Belső átutalás: pénzmozgás a saját számláitok között, nem költés" aria-label="Belső átutalás">${icon('swap')}</button>`}<button class="ib del" data-act="delTx" data-id="${t.id}" title="Törlés" aria-label="Törlés">${icon('trash')}</button></td></tr>`;
+    <td class="acts">${inc ? '' : `<button class="ib" data-act="remember" data-id="${t.id}" title="Megjegyzés szabályként: a hasonló tételek legközelebb maguktól ezt a kategóriát kapják" aria-label="Megjegyzés szabályként">${icon('rule')}</button>`}${inc || t.category === IGNORE || tripOf(t) ? '' : `<button class="ib" data-act="advEdit" data-id="${t.id}" title="Szétosztott számla: kifizetted másoknak is, és visszaadják" aria-label="Szétosztott számla">${icon('advances')}</button>`}${t.pair ? `<button class="ib on" data-act="internalOff" data-id="${t.id}" title="Belső átutalásként jelölve. Kattints, ha mégsem az (a párja is felszabadul)." aria-label="Belső átutalás megszüntetése">${icon('swap')}</button>` : `<button class="ib" data-act="internalEdit" data-id="${t.id}" title="Belső átutalás: pénzmozgás a saját számláitok között, nem költés" aria-label="Belső átutalás">${icon('swap')}</button>`}<button class="ib del" data-act="delTx" data-id="${t.id}" title="Törlés" aria-label="Törlés">${icon('trash')}</button></td></tr>`;
 }
 
 // ---------- IMPORT ----------
@@ -1335,6 +1335,8 @@ async function internalOff(t) {
   const o = t.pair && t.pair !== '-' ? S.tx.find(x => x.id === t.pair) : null, snap = snapTx([t, o]);
   const ch = [t, o].filter(Boolean).map(x => { x.pair = ''; const f = { id: x.id, pair: '' }; if (x.amount < 0 && x.category === IGNORE) { x.category = null; x.catSrc = ''; f.category = null; f.catSrc = ''; } return f; });
   await call('updateTxMany', ch);
+  // so that the suggestion list does not offer it again straight away
+  S.settings.notInternal = [...new Set([...(S.settings.notInternal || []), ...[t, o].filter(x => x && x.amount < 0).map(x => x.id)])].slice(-500); await call('setSetting', 'notInternal', S.settings.notInternal);
   toast(`Már nem belső átutalás.${t.amount < 0 ? ' Sorold be újra, ha költés.' : ''}`, { action: { label: 'Visszavonás', fn: () => restoreTx(snap) } });
   render();
 }
@@ -1947,6 +1949,10 @@ M.addEventListener('click', async e => {
     case 'bulkShareGo': { const ids = bulkPick; bulkPick = null; await bulkApply('Szétosztás beállítva', t => t.amount < 0 && t.category !== IGNORE ? { sharedBy: ids.length === 1 && ids[0] === t.payer ? null : [...ids], splitSrc: 'manual' } : null); return; }
     case 'bulkShare': { const all = el.dataset.v === 'all'; bulkPick = null; await bulkApply(all ? 'Mindenki használja' : 'Aki fizette', t => t.amount < 0 && t.category !== IGNORE ? { sharedBy: all ? S.people.map(p => p.id) : null, splitSrc: 'manual' } : null); return; }
     case 'bulkIgnore': await bulkApply('Kihagyva', t => t.amount < 0 ? { category: IGNORE, catSrc: 'manual', sharedBy: null, splitSrc: '' } : null); return;
+    case 'bulkRestore': { const ids = new Set(S.tx.filter(t => ui.txSel.has(t.id) && t.pair && t.pair !== '-').map(t => t.pair));
+      const partners = S.tx.filter(t => ids.has(t.id) && !ui.txSel.has(t.id)); partners.forEach(t => ui.txSel.add(t.id));
+      await bulkApply('Visszaállítva', t => { const f = {}; if (t.pair) f.pair = ''; if (t.amount < 0 && t.category === IGNORE) { f.category = null; f.catSrc = ''; } return Object.keys(f).length ? f : null; });
+      partners.forEach(t => ui.txSel.delete(t.id)); render(); return; }
     case 'bulkInternal': await bulkApply('Belső átutalásnak jelölve', t => t.pair ? null : t.amount < 0 ? { category: IGNORE, catSrc: 'manual', sharedBy: null, splitSrc: '', pair: '-' } : { pair: '-' }); return;
     case 'share': case 'shareAll': {
       if (act === 'shareAll') t.sharedBy = S.people.map(p => p.id);
@@ -2373,7 +2379,7 @@ function roleOf(S) {
   if (S.demo || S.ownedByMe) return 'admin';
   return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
 }
-const EDIT_ACTS = ['txSel', 'txSelPage', 'txSelAll', 'bulkCat', 'bulkPayer', 'bulkShare', 'bulkShareP', 'bulkShareGo', 'bulkIgnore', 'bulkInternal', 'remindOff', 'subsYes', 'subsNo', 'subsReset', 'tripNew', 'tripRename', 'tripHh', 'tripFriendAdd', 'tripGroup', 'tripFriendDel', 'tripAddTx', 'tripAddFriend', 'tripSplit', 'tripItemDel', 'tripMatch', 'tripCash', 'tripUnpay', 'tripDel', 'tripPick', 'internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
+const EDIT_ACTS = ['bulkRestore', 'txSel', 'txSelPage', 'txSelAll', 'bulkCat', 'bulkPayer', 'bulkShare', 'bulkShareP', 'bulkShareGo', 'bulkIgnore', 'bulkInternal', 'remindOff', 'subsYes', 'subsNo', 'subsReset', 'tripNew', 'tripRename', 'tripHh', 'tripFriendAdd', 'tripGroup', 'tripFriendDel', 'tripAddTx', 'tripAddFriend', 'tripSplit', 'tripItemDel', 'tripMatch', 'tripCash', 'tripUnpay', 'tripDel', 'tripPick', 'internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');
