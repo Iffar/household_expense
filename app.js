@@ -318,7 +318,7 @@ function render() {
   const fab = document.getElementById('fab'); if (fab) fab.hidden = S.canEdit === false || ui.page === 'welcome';
   document.getElementById('main').innerHTML = `<div class="wrap">${needsData ? (S.role === 'admin' && !obDone() ? vWizard() : vWelcome()) : (usesPeriod() ? periodBar() : '') + views[ui.page]()}</div>`;
   const on = document.querySelector('#side [data-page].on');
-  document.getElementById('topTitle').textContent = ui.page === 'balance' ? 'Ki következik?' : on ? on.firstChild.textContent.trim() : 'Háztartás';
+  document.getElementById('topTitle').textContent = ui.page === 'balance' ? 'Ki következik?' : on ? on.querySelector('.lb').textContent.trim() : 'Háztartás';
   saveUi();
 }
 const personOpts = (sel, blank) => (blank ? `<option value="">${blank}</option>` : '') + S.people.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${h(p.name)}</option>`).join('');
@@ -599,7 +599,7 @@ function staleAccounts() {
 function staleNote() {
   const l = staleAccounts(); if (!l.length) return '';
   return `<div class="note sun small remind"><b>Ideje importálni:</b> ${l.length === 1 ? 'ennél a számlánál' : 'ezeknél a számláknál'} régi a legutóbbi tétel.
-    <div class="rlist">${l.map(x => `<span class="rchip"><button class="lnk" data-act="importAcct" data-id="${x.a.id}">${h(x.a.name)} (${h(pname(x.a.owner))})</button> <span class="mute">${x.last ? `${fdate(x.last)}, ${x.days} napja` : 'még nincs tétel'}</span><button class="x" data-act="remindOff" data-id="${x.a.id}" title="Erről a számláról ne emlékeztess" aria-label="Ne emlékeztess">✕</button></span>`).join('')}</div></div>`;
+    <div class="rlist">${l.map(x => `<span class="rchip"><button class="lnk" data-act="importAcct" data-id="${x.a.id}">${h(x.a.name)}${norm(x.a.name).includes(norm(pname(x.a.owner))) ? '' : ` (${h(pname(x.a.owner))})`}</button> <span class="mute">${x.last ? `${fdate(x.last)}, ${x.days} napja` : 'még nincs tétel'}</span><button class="x" data-act="remindOff" data-id="${x.a.id}" title="Erről a számláról ne emlékeztess" aria-label="Ne emlékeztess">✕</button></span>`).join('')}</div></div>`;
 }
 // ---------- BALANCE ----------
 function vBalance() {
@@ -609,7 +609,7 @@ function vBalance() {
   const cre = [...B.order].reverse().filter(p => B.net[p.id] > 0.5).map(p => ({ id: p.id, v: B.net[p.id] }));
   const sug = []; let i = 0, j = 0;
   while (i < deb.length && j < cre.length) { const x = Math.min(deb[i].v, cre[j].v); sug.push({ from: deb[i].id, to: cre[j].id, v: Math.round(x) }); deb[i].v -= x; cre[j].v -= x; if (deb[i].v < 0.5) i++; if (cre[j].v < 0.5) j++; }
-  return `<p class="small" style="margin:0 0 6px"><a class="lnk" data-go="overview">‹ Áttekintés</a></p><h1>Ki következik? ${helpQ('balance')}</h1><p class="lead">Ki mennyit fizetett a közös dolgokból, és ehhez képest mennyi lett volna a része.</p>
+  return `<a class="back" data-go="overview">Áttekintés</a><h1>Ki következik? ${helpQ('balance')}</h1><p class="lead">Ki mennyit fizetett a közös dolgokból, és ehhez képest mennyi lett volna a része.</p>
   <div class="segs" style="margin-bottom:16px"><button class="seg ${ui.balAll ? 'on' : ''}" data-act="balAll" data-v="1">Kezdettől fogva</button><button class="seg ${!ui.balAll ? 'on' : ''}" data-act="balAll" data-v="0">Csak a választott időszak</button></div>
   <p class="small mute" style="margin:-6px 0 14px">${ui.balAll ? 'Az egyenleg a kezdetektől számít, az időszakválasztó itt nem számít.' : `Csak ${h(periodLabel(ui.from, ui.to))} közös költései és átutalásai számítanak. Az időszakot fent állíthatod.`}</p>
   ${nextPayerHero(B, false)}
@@ -1653,8 +1653,8 @@ function tripCandidates(tr) {
 function tripsCard() {
   const inP = tr => (!ui.to || tripStart(tr) <= ui.to) && (!ui.from || tripEnd(tr) >= ui.from);
   const l = [...trips()].filter(inP).sort((a, b) => tripStart(b).localeCompare(tripStart(a))), hid = trips().filter(tr => !inP(tr)), hidOpen = hid.filter(tr => tripStatus(tr).open.length).length;
-  return `<div class="card"><div class="row"><h2 style="margin:0">Közös programok</h2><span class="spacer"></span><button class="b small p" data-act="tripNew">+ Új program</button></div>
-    <p class="small mute">Utazás, szilveszter, hétvégi kirándulás: ha ti is és a barátok is fizettek (szállás, éttermek, benzin, belépők), és a végén számoltok el. A ti kiadásaitokat a kivonatból rendeled hozzá, a barátokét kézzel írod be, a végén pedig megmutatom, ki kinek mennyit utaljon.</p>
+  return `<h2 class="secth">Közös programok<button class="b small p" data-act="tripNew">+ Új program</button></h2><div class="card">
+    <p class="small mute" style="margin-top:0">Utazás, szilveszter, hétvégi kirándulás: ha ti is és a barátok is fizettek (szállás, éttermek, benzin, belépők), és a végén számoltok el. A ti kiadásaitokat a kivonatból rendeled hozzá, a barátokét kézzel írod be, a végén pedig megmutatom, ki kinek mennyit utaljon.</p>
     ${l.length ? `<table>${l.map(tr => { const s = tripStatus(tr), n = s.c.net.hh; return `<tr class="click" data-act="tripOpen" data-id="${tr.id}"><td><b>${h(tr.name)}</b><div class="sub">${tr.from ? (!tr.to || tr.to === tr.from ? fdate(tr.from) : `${fdate(tr.from)} – ${fdate(tr.to)}`) + ', ' : ''}${tr.friends.length + tr.hh.length} fő, ${tr.items.length} tétel</div></td><td class="n">${fmt(s.c.total)}</td><td class="n">${!s.mine.length ? '<span class="small mute">nincs teendő</span>' : !s.open.length ? '<span class="pos"><b>Elszámolva ✓</b></span>' : n > 0 ? `<span class="warn small"><b>${fmt(n)} jár nektek</b></span>` : `<span class="neg small"><b>${fmt(-n)}-tal tartoztok</b></span>`}</td></tr>`; }).join('')}</table>` : ''}
     ${hid.length ? `<p class="small mute" style="margin-bottom:0">${hid.length} program a választott időszakon kívül${hidOpen ? `, ebből <b class="warn">${hidOpen} még nincs elszámolva</b>` : ''}. <a class="lnk" data-act="preset" data-p="all">Mind mutatása</a></p>` : ''}</div>`;
 }
@@ -1678,7 +1678,7 @@ function vTrip() {
     return `<tr><td>${lbl}</td><td class="n">${fmt(x.v)}</td><td>${best ? `<span class="small">Ez lehet az: <b>${fdate(best.u.date)}</b> ${h(best.u.desc)}, ${inc ? '+' : '−'}${fmt(hufOf(best.u))}${best.name && best.amt ? '' : best.name ? ' <span class="mute">(név egyezik)</span>' : ' <span class="mute">(összeg egyezik)</span>'}</span>` : `<span class="small mute">${inc ? 'még nem jött meg' : 'még nem utaltátok el'}</span>`}</td>
       <td class="n" style="white-space:nowrap">${best ? `<button class="b small p" data-act="tripMatch" data-t="${tr.id}" data-n="${h(other)}" data-v="${x.v}" data-u="${best.u.id}">Ez az</button> ` : ''}${cs.length > 1 ? `<select data-act="tripPick" data-t="${tr.id}" data-n="${h(other)}" data-v="${x.v}" aria-label="Másik tétel" style="max-width:150px"><option value="">Másik…</option>${cs.slice(1, 12).map(y => `<option value="${y.u.id}">${fdate(y.u.date)} ${fmt(hufOf(y.u))} ${h(y.u.desc.slice(0, 30))}</option>`).join('')}</select> ` : ''}<button class="b small" data-act="tripCash" data-t="${tr.id}" data-n="${h(other)}" data-v="${x.v}">Készpénzben</button></td></tr>`;
   };
-  return `<p class="small" style="margin:0 0 6px"><a class="lnk" data-go="advances">‹ Baráti elszámolások</a></p>
+  return `<a class="back" data-go="advances">Baráti elszámolások</a>
   <h1>${h(tr.name)} <button class="b small" data-act="tripRename" data-t="${tr.id}">Átnevezés</button> ${helpQ('trips')}</h1>
   <div class="row" style="margin-bottom:14px"><label class="small">Kezdete <input type="date" data-trip="${tr.id}" data-w="from" value="${tr.from || ''}"></label><label class="small">Vége <input type="date" data-trip="${tr.id}" data-w="to" value="${tr.to || ''}"></label><span class="small mute">Egynapos programnál elég a kezdete.</span></div>
   <div class="stats"><div class="stat"><div class="l">Összes költés</div><div class="v">${fmt(c.total)}</div></div><div class="stat"><div class="l">Ti fizettetek</div><div class="v">${fmt(c.paid.hh)}</div></div><div class="stat"><div class="l">A ti részetek</div><div class="v">${fmt(c.share.hh)}</div></div>
