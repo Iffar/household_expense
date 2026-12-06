@@ -362,7 +362,7 @@ function vImport() {
     <p class="small">${I.known ? '<span class="ok">A számlához elmentett beállítást használom. Nézd meg az előnézetet, és importálj.</span>' : '<span class="mute">Add meg, melyik oszlop mit jelent. Ezt megjegyzem ehhez a számlához.</span>'}</p>
     <table style="width:auto">
       <tr><td>Fejléc sora</td><td><select id="mHr">${I.rows.slice(0, 25).map((r, i) => `<option value="${i}" ${i === I.hr ? 'selected' : ''}>${i + 1}. sor: ${h(r.slice(0, 4).join(' | ').slice(0, 60))}</option>`).join('')}</select></td></tr>
-      <tr><td>Dátum</td><td><select data-m="date">${colOpts(M.date)}</select></td></tr>
+      <tr><td>Dátum</td><td><select data-m="date">${colOpts(M.date)}</select> ha üres: <select data-m="date2">${colOpts(M.date2 ?? -1)}</select></td></tr>
       <tr><td>Összeg</td><td><button class="seg ${M.mode === 'single' ? 'on' : ''}" data-act="mMode" data-v="single">egy oszlopban</button><button class="seg ${M.mode === 'split' ? 'on' : ''}" data-act="mMode" data-v="split">külön terhelés / jóváírás</button></td></tr>
       ${M.mode === 'single' ? `<tr><td></td><td><select data-m="amount">${colOpts(M.amount)}</select> <label class="small"><input type="checkbox" id="mFlip" ${M.flip ? 'checked' : ''}> a kiadás pozitív számként szerepel</label></td></tr>`
         : `<tr><td>Terhelés (kiadás)</td><td><select data-m="debit">${colOpts(M.debit)}</select></td></tr><tr><td>Jóváírás (bevétel)</td><td><select data-m="credit">${colOpts(M.credit)}</select></td></tr>`}
@@ -389,7 +389,7 @@ function buildImport() {
   const stCol = (I.rows[I.hr] || []).findIndex(x => /^(state|állapot|status|státusz)$/i.test(String(x).trim()));
   for (const r of I.rows.slice(I.hr + 1)) {
     if (stCol >= 0 && /revert|declin|fail|pending|cancel|elutas|visszavon|függő/i.test(String(r[stCol]))) { bad++; continue; }
-    const date = Parse.date(r[M.date]);
+    const date = Parse.date(r[M.date]) || ((M.date2 ?? -1) >= 0 ? Parse.date(r[M.date2]) : null);
     let amt;
     if (M.mode === 'single') { amt = Parse.amount(r[M.amount]); if (amt != null && M.flip) amt = -amt; }
     else { const d = M.debit >= 0 ? Parse.amount(r[M.debit]) : null, c = M.credit >= 0 ? Parse.amount(r[M.credit]) : null; amt = d ? -Math.abs(d) : c ? Math.abs(c) : null; }
@@ -415,6 +415,9 @@ async function onFile(file) {
     if (!map) map = Parse.guessMap(rows[hr] || []);
     else if (map.bankCat === undefined) map.bankCat = Parse.guessMap(rows[hr] || []).bankCat;
     if (!known && ['Wise', 'Revolut'].includes(a.bank) && map.curCol < 0) map.cur = 'EUR';
+    if (map.date2 === undefined) map.date2 = Parse.guessMap(rows[hr] || []).date2;
+    // OTP / Erste: the amount is always in the account's currency (HUF); "Devizanem" is only the card's original currency
+    if (HUF_BANKS.includes(a.bank) && !map.curManual) { map.curCol = -1; map.cur = 'HUF'; }
     ui.imp = { acct: acctId, rows, hr, map, known, fileName: file.name };
   } catch (e) { toast('Nem sikerült beolvasni a fájlt: ' + e.message, true); }
   render();
@@ -631,7 +634,7 @@ M.addEventListener('change', async e => {
   if (ui.imp && ui.imp.rows) {
     const I = ui.imp;
     if (el.id === 'mHr') { I.hr = +el.value; I.map = Parse.guessMap(I.rows[I.hr] || []); I.known = false; render(); return; }
-    if (el.dataset.m) { I.map[el.dataset.m] = +el.value; render(); return; }
+    if (el.dataset.m) { I.map[el.dataset.m] = +el.value; if (el.dataset.m === 'curCol') I.map.curManual = true; render(); return; }
     if (el.id === 'mFlip') { I.map.flip = el.checked; render(); return; }
     if (el.id === 'mCur') { I.map.cur = el.value; render(); return; }
     if (el.id === 'mSkip') { I.map.skipIncoming = el.checked; render(); return; }
@@ -669,6 +672,20 @@ M.addEventListener('input', e => {
   qTimer = setTimeout(() => { ui.txF.q = e.target.value; ui.txF.page = 0; render(); const q = document.getElementById('txQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300);
 });
 
+const HUF_BANKS = ['OTP', 'Erste'];
+// One-time repair: earlier imports took OTP/Erste "Devizanem" as the amount's currency, although the amount is already in HUF.
+async function repairCurrencies() {
+  if (!S || S.role === 'viewer') return;
+  const ids = new Set(S.accounts.filter(a => HUF_BANKS.includes(a.bank)).map(a => a.id));
+  const bad = S.tx.filter(t => ids.has(t.accountId) && t.currency && t.currency !== 'HUF');
+  if (!bad.length) return;
+  bad.forEach(t => { t.currency = 'HUF'; });
+  S.accounts.forEach(a => { if (ids.has(a.id) && a.mapping && a.mapping.map && !a.mapping.map.curManual) { a.mapping.map.curCol = -1; a.mapping.map.cur = 'HUF'; } });
+  await call('updateTxMany', bad.map(t => ({ id: t.id, currency: 'HUF' })));
+  await call('saveColl', 'accounts', S.accounts);
+  toast(`${bad.length} OTP/Erste tétel összegét javítottam: ezek már eredetileg is forintban voltak.`);
+  render();
+}
 async function reload() {
   S = await call('loadAll');
   S.settings = S.settings || {}; if (!S.settings.rates) S.settings.rates = { EUR: 390, USD: 360, GBP: 460, CHF: 410 };
@@ -762,6 +779,7 @@ async function enter() {
   document.body.classList.remove('start');
   await reload();
   if (DB && DB.tag && !S.demo) DB.tag();
+  repairCurrencies().catch(() => {});
   if (!ui._init) { [ui.from, ui.to] = presetRange('thisM'); ui._init = 1; }
   if (!S.tx.length && !S.accounts.length) ui.page = 'overview';
   render();

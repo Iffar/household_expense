@@ -167,6 +167,14 @@ with sync_playwright() as p:
     nav('tx'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300)
     for d in ['Cinema City','Pizza Hut','Utalás saját']:
         r=pg.locator('tr',has_text=d); print('  ',d,'->', r.locator('select').evaluate('e=>e.options[e.selectedIndex].text'))
+    pg.click('[data-page=import]') if not mobile else nav('import'); pg.select_option('#impAcct',index=0); pg.set_input_files('#impFile',T+'otp3.csv'); pg.wait_for_timeout(500)
+    print('otp3 preview:', pg.inner_text('main').split('Előnézet')[1][:200].replace('\n',' | '))
+    pg.click('[data-act=doImport]'); pg.wait_for_timeout(500)
+    # simulate an old wrongly imported EUR row on the OTP account and reload -> repair
+    acc=json.loads(json.dumps(SHEETS['SS1']['tabs']['Számlák'][1][0]))
+    SHEETS['SS1']['tabs']['Tranzakciók'].append(['old1','2026-11-30','p1',acc,'PAYPAL OLD',-3929,'EUR','fun','','','',''])
+    pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(1500)
+    print('repaired:', [r[6] for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and r[0]=='old1'], '| toast:', pg.inner_text('#toast'))
     # admin promoted
     SHEETS['SS1']['tabs']['Beállítások'].append(['admins', json.dumps(['tag@example.com'])])
     pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(900)

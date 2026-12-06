@@ -68,6 +68,8 @@ const Parse = (() => {
   function guessMap(hdr) {
     const f = re => hdr.findIndex(x => re.test(String(x).toLowerCase()));
     const date = f(/könyvelés dátum|tranzakció dátum|completed date|^date|dátum|date|értéknap|started/);
+    let date2 = f(/tranzakció időpont|időpont|tranzakció dátum|könyvelés dátum|értéknap|started date|completed date/);
+    if (date2 === date) date2 = hdr.findIndex((x, i) => i !== date && /dátum|date|időpont|értéknap/i.test(String(x)));
     const amount = f(/^összeg|^amount|összeg|amount|terhelés/);
     const d1 = f(/közlemény|leírás|description|megnevezés|merchant|payee|kereskedő/);
     let d2 = f(/partner|ellenoldali név|ellenoldal neve|kedvezményezett|counterparty|név$|name/);
@@ -75,7 +77,7 @@ const Parse = (() => {
     const cur = f(/deviza|currency|pénznem/);
     const debit = f(/terhelés|debit|money out|kiadás/), credit = f(/jóváírás|credit|money in|bevétel/);
     const bankCat = f(/kategória|category/);
-    const base = { date, amount: -1, debit: -1, credit: -1, flip: false, desc1: d1, desc2: d2, curCol: cur, cur: 'HUF', skipIncoming: true, bankCat };
+    const base = { date, date2, amount: -1, debit: -1, credit: -1, flip: false, desc1: d1, desc2: d2, curCol: cur, cur: 'HUF', skipIncoming: true, bankCat };
     if (debit >= 0 && credit >= 0 && debit !== credit) return { ...base, mode: 'split', debit, credit };
     return { ...base, mode: 'single', amount };
   }
