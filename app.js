@@ -704,6 +704,26 @@ const sharedTxt = sb => !sb || !sb.length ? '' : sb.length === S.people.length ?
 function ruleSentence(r) {
   return `Ha a leírásban szerepel: <b class="kw">${h(r.match || '…')}</b> <span class="arrow">→</span> <b>${r.category ? h(catName(r.category)) : '<span class="warn">nincs kategória</span>'}</b> ${usePills(r.shared_by)}`;
 }
+// The same sentence, but every part can be clicked and changed in place.
+function ruleSentenceInl(r) {
+  const f = ui.rInl && ui.rInl.id === r.id ? ui.rInl.f : null;
+  const kw = f === 'match' ? `<input type="text" id="rInlMatch" data-id="${r.id}" value="${h(r.match)}" class="inlin" aria-label="A leírásban keresett szöveg">`
+    : `<button type="button" class="inl kw" data-act="rInl" data-f="match" data-id="${r.id}" title="Kattints a szöveg módosításához">${h(r.match || '…')}</button>`;
+  const ct = f === 'cat' ? `<select id="rInlCat" data-id="${r.id}" class="inlin" aria-label="Kategória">${catOpts(r.category)}</select>`
+    : `<button type="button" class="inl" data-act="rInl" data-f="cat" data-id="${r.id}" title="Kattints a kategória módosításához"><b>${r.category ? h(catName(r.category)) : '<span class="warn">nincs kategória</span>'}</b></button>`;
+  const sb = r.shared_by, allOn = isAll(sb);
+  const use = f === 'use' ? `<span class="pills inlpick">${useChips(sb, `data-act="rUse" data-id="${r.id}"`)}<button type="button" class="b small" data-act="rInlDone" style="margin-left:6px">Kész</button></span>`
+    : `<button type="button" class="inl" data-act="rInl" data-f="use" data-id="${r.id}" title="Kattints: ki használja">${usePills(sb)}</button>`;
+  return `<span class="rinl">Ha a leírásban szerepel: ${kw} <span class="arrow">→</span> ${ct} ${use}</span>`;
+}
+const useChips = (sb, attrs) => `<button type="button" class="chip payer ${!sb || !sb.length ? 'on' : ''}" ${attrs} data-p="payer">Aki fizette</button><button type="button" class="chip all ${isAll(sb) ? 'on' : ''}" ${attrs} data-p="all">Mindenki</button><span class="pillsep"></span>${S.people.map(p => { const on = !isAll(sb) && (sb || []).includes(p.id); return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" ${attrs} data-p="${p.id}" aria-pressed="${on}">${h(p.name)}</button>`; }).join('')}`;
+const nextUse = (sb, p) => { if (p === 'payer') return null; if (p === 'all') return S.people.map(x => x.id); let x = isAll(sb) ? [] : (sb || []); x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; return x.length ? x : null; };
+async function ruleUpdate(id, patch) {
+  const old = S.rules.map(r => ({ ...r })), st = stamp();
+  S.rules = S.rules.map(r => r.id !== id ? r : { ...r, ...patch, updated_by: st.by, updated_at: st.at });
+  await call('saveColl', 'rules', S.rules);
+  toast('Szabály mentve.', { action: { label: 'Visszavonás', fn: async () => { S.rules = old; await call('saveColl', 'rules', S.rules); render(); } } });
+}
 function rulePreview() {
   const E = ui.ruleEd, hits = ruleHits(E.match.trim());
   if (!E.match.trim()) return '<p class="small mute">Írj be egy szövegrészt, és megmutatom, mely meglévő tételekre illik.</p>';
@@ -721,15 +741,16 @@ function vRules() {
     <div class="rsent"><label>Ha a leírásban szerepel<input type="text" id="reMatch" value="${h(E.match)}" placeholder="pl. SPAR" autocomplete="off"></label>
       <label>akkor a kategória<select id="reCat">${catOpts(E.category)}</select></label></div>
     <div style="margin:12px 0 4px" class="small">Ki használja? <span class="mute">„Aki fizette”: annak a saját kiadása, akinek a kártyájáról ment. „Mindenki”: közös, egyenlően elosztva. Vagy jelöld ki, kik használják.</span></div>
-    <div class="pills"><button type="button" class="chip payer ${!E.shared_by || !E.shared_by.length ? 'on' : ''}" data-act="reShare" data-p="payer" aria-pressed="${!E.shared_by}">Aki fizette</button><button type="button" class="chip all ${isAll(E.shared_by) ? 'on' : ''}" data-act="reShare" data-p="all" aria-pressed="${isAll(E.shared_by)}">Mindenki</button><span class="pillsep"></span>${S.people.map(p => { const on = !isAll(E.shared_by) && (E.shared_by || []).includes(p.id); return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" data-act="reShare" data-p="${p.id}" aria-pressed="${on}">${h(p.name)}</button>`; }).join('')}</div>
+    <div class="pills">${useChips(E.shared_by, 'data-act="reShare"')}</div>
     <h3 style="margin:16px 0 6px">Próba a meglévő tételeken</h3><div id="rePrev">${rulePreview()}</div>
     <div class="row end" style="margin-top:14px"><button class="b" data-act="reCancel">Mégse</button><button class="b p" data-act="reSave">Mentés</button></div></div>` : '';
   return `<div class="card"><h2 style="margin-top:0">Hogyan működnek a szabályok?</h2>
     <p class="small" style="margin:0">Amikor új tételek jönnek egy importból, az app a leírásuk alapján magától besorolja őket. Egy szabály egy mondat: <i>ha a leírásban szerepel ez a szöveg, akkor ez legyen a kategória</i>, és ha megadod, kik használják közösen. A kis- és nagybetű nem számít.</p>
-    <p class="small mute" style="margin:8px 0 0">Ha több szabály is illik, a listában előrébb álló nyer. Ha egy sem illik, a bank saját kategóriája dönt (Számlák oldal). A szabályok csak a még besorolatlan tételekre hatnak, amit kézzel beállítottál, azt nem írják felül. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p></div>
+    <p class="small mute" style="margin:8px 0 0">Ha több szabály is illik, a listában előrébb álló nyer. Ha egy sem illik, a bank saját kategóriája dönt (Számlák oldal). A szabályok csak a még besorolatlan tételekre hatnak, amit kézzel beállítottál, azt nem írják felül. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p>
+    <p class="small" style="margin:8px 0 0">A listában egy szabály bármelyik részére (szöveg, kategória, ki használja) kattintva ott helyben módosíthatod. A <b>Próba</b> gomb megmutatja, mely tételekre illik.</p></div>
   ${editor}
   <div class="card"><div class="row" style="margin-bottom:8px"><input type="search" id="ruleQ" placeholder="Keresés (szöveg vagy kategória)…" value="${h(ui.ruleQ || '')}" style="flex:1">${creators.length > 1 ? `<select id="ruleBy" aria-label="Ki hozta létre"><option value="">Bárki hozta létre</option>${creators.map(c => `<option value="${h(c || '-')}" ${by === (c || '-') ? 'selected' : ''}>${h(whoName(c))} (${S.rules.filter(r => (r.created_by || '') === c).length})</option>`).join('')}</select>` : ''}${E ? '' : '<button class="b p" data-act="addRule">+ Új szabály</button>'}</div>
-    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${E && E.id === r.id ? 'sel' : ''}"><td>${ruleSentence(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${r.id}">Szerkesztés</button> <button class="x" data-act="delRule" data-id="${r.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
+    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${E && E.id === r.id ? 'sel' : ''}"><td>${ruleSentenceInl(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${r.id}" title="Megnyitja a szerkesztőt, ahol látod, mely tételekre illik">Próba</button> <button class="x" data-act="delRule" data-id="${r.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
       : `<p class="small mute">${S.rules.length ? 'Nincs találat.' : 'Még nincs szabály.'}</p>`}
     ${S.rules.length ? '<div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Szabályok alkalmazása a besorolatlan tételekre</button></div>' : ''}</div>`;
 }
@@ -1242,6 +1263,7 @@ const M = document.getElementById('main');
 M.addEventListener('pointerdown', e => { const g = e.target.closest('.grip[data-drag]'); if (g && e.button === 0 && S.role === 'admin') dragStart(e, g); });
 M.addEventListener('click', async e => {
   if (e.target.closest('.grip')) { e.preventDefault(); return; }
+  if (ui.rInl && !e.target.closest('.rinl')) { ui.rInl = null; if (!e.target.closest('[data-act]')) { render(); return; } }
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
   const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
   const id = el.dataset.id, act = el.dataset.act, t = S.tx.find(x => x.id === id);
@@ -1408,11 +1430,12 @@ M.addEventListener('click', async e => {
     case 'addRule': ui.ruleEd = { id: uid(), match: '', category: '', shared_by: null }; render(); document.getElementById('reMatch').focus(); return;
     case 'ruleEdit': { const r = S.rules.find(x => x.id === id); ui.ruleEd = { ...r, shared_by: r.shared_by ? [...r.shared_by] : null }; render(); document.getElementById('reMatch').focus(); return; }
     case 'reCancel': ui.ruleEd = null; break;
+    case 'rInl': ui.rInl = { id, f: el.dataset.f }; render(); { const x = document.getElementById(el.dataset.f === 'match' ? 'rInlMatch' : 'rInlCat'); if (x) { x.focus(); if (x.select) x.select(); } } return;
+    case 'rInlDone': ui.rInl = null; break;
+    case 'rUse': { const r = S.rules.find(x => x.id === id); if (!r) return; await ruleUpdate(id, { shared_by: nextUse(r.shared_by, el.dataset.p) }); break; }
     case 'reShare': {
       const E = ui.ruleEd, p = el.dataset.p;
-      if (p === 'payer') E.shared_by = null;
-      else if (p === 'all') E.shared_by = S.people.map(x => x.id);
-      else { let x = isAll(E.shared_by) ? [] : (E.shared_by || []); x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; E.shared_by = x.length ? x : null; }
+      E.shared_by = nextUse(E.shared_by, p);
       const m = document.getElementById('reMatch'); if (m) E.match = m.value; break;
     }
     case 'reSave': {
@@ -1489,6 +1512,8 @@ async function rememberTx(t) {
 M.addEventListener('change', async e => {
   const el = e.target, id = el.dataset.id, act = el.dataset.act;
   if (el.id === 'reCat' && ui.ruleEd) { ui.ruleEd.category = el.value; return; }
+  if (el.id === 'rInlCat') { ui.rInl = null; if (el.value) await ruleUpdate(el.dataset.id, { category: el.value }); render(); return; }
+  if (el.id === 'rInlMatch') { const v = el.value.trim(), r = S.rules.find(x => x.id === el.dataset.id); ui.rInl = null; if (v && r && v !== r.match) await ruleUpdate(r.id, { match: v }); render(); return; }
   if (el.id === 'ruleBy') { ui.ruleBy = el.value; render(); return; }
   if (el.id === 'impFile' && el.files[0]) { onFile(el.files[0]); return; }
   if (el.dataset.pf) { const P = el.dataset.pf === 'tx' ? ui.txF : ui; setPeriod(el.dataset.pf, el.dataset.w === 'from' ? el.value : P.from, el.dataset.w === 'to' ? el.value : P.to); render(); return; }
@@ -1610,6 +1635,10 @@ document.addEventListener('keydown', e => {
   if (document.body.classList.contains('start') || !document.getElementById('modal').hidden) return;
   const tag = (e.target.tagName || '').toLowerCase(), typing = ['input', 'select', 'textarea'].includes(tag);
   if ((e.key === 'Enter' || e.key === ' ') && e.target.getAttribute && e.target.getAttribute('role') === 'button') { e.preventDefault(); e.target.click(); return; }
+  if (e.target.id === 'rInlMatch' || e.target.id === 'rInlCat') {
+    if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); return; }
+    if (e.key === 'Escape') { const r = S.rules.find(x => x.id === e.target.dataset.id); if (r && e.target.id === 'rInlMatch') e.target.value = r.match; ui.rInl = null; render(); return; }
+  }
   if (e.key === 'Escape') { document.body.classList.remove('menu'); if (typing) e.target.blur(); return; }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === '/') { const q = document.getElementById('txQ') || document.getElementById('ruleQ'); if (q) { e.preventDefault(); q.focus(); } return; }
@@ -1623,7 +1652,7 @@ M.addEventListener('drop', e => { const z = document.getElementById('dropZone');
 // ---------- start: sign in, choose household ----------
 const EDIT_PAGES = ['advances', 'tx', 'import', 'setPeople', 'setCats', 'accts'];
 const ADMIN_PAGES = ['setPeople', 'setCats'];
-const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare', 'grpAdd', 'grpRename', 'grpMove', 'grpDel', 'ruleEdit', 'reSave', 'reShare'];
+const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare', 'rInl', 'rUse', 'grpAdd', 'grpRename', 'grpMove', 'grpDel', 'ruleEdit', 'reSave', 'reShare'];
 const lc = x => String(x || '').toLowerCase();
 function roleOf(S) {
   if (S.canEdit === false) return 'viewer';
