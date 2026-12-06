@@ -4,6 +4,7 @@
 
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SAPI = 'https://sheets.googleapis.com/v4/spreadsheets';
+const DAPI = 'https://www.googleapis.com/drive/v3/files';
 const APP_TAG = 'haztartasi-kiadasok';
 
 // Tabs in the spreadsheet. Column headers are Hungarian so the sheet is readable by people too.
@@ -94,11 +95,12 @@ async function gfetch(url, opts = {}) {
 function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Nem sikerült betölteni: ' + src)); document.head.appendChild(s); });
 }
-async function pickSheet() {
+async function pickSheet(fileId) {
   if (!window.gapi) await loadScript('https://apis.google.com/js/api.js');
   await new Promise(r => gapi.load('picker', r));
   return new Promise(res => {
-    const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST).setQuery('Háztartás');
+    let view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
+    if (fileId && view.setFileIds) view = view.setFileIds(fileId); else view = view.setQuery('Háztartás');
     const picker = new google.picker.PickerBuilder()
       .addView(view).addView(new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS))
       .setOAuthToken(Auth.token).setDeveloperKey(CONFIG.apiKey).setAppId(CONFIG.appId)
@@ -219,6 +221,17 @@ class SheetStore {
     await this._writeRows('settings', Object.entries(this.settings).map(([key, value]) => ({ key, value })));
   }
   replaceAll(d) { return this._writeAll(d); }
+
+  // ---- sharing (Drive permissions on this sheet) ----
+  async listAccess() {
+    const r = await gfetch(`${DAPI}/${this.id}/permissions?fields=permissions(id,emailAddress,displayName,role,type)&supportsAllDrives=true`);
+    return (r.permissions || []).filter(p => p.type === 'user');
+  }
+  share(email, role, message) {
+    return gfetch(`${DAPI}/${this.id}/permissions?sendNotificationEmail=true&emailMessage=${encodeURIComponent(message)}&supportsAllDrives=true`,
+      { method: 'POST', body: JSON.stringify({ type: 'user', role, emailAddress: email }) });
+  }
+  unshare(permId) { return gfetch(`${DAPI}/${this.id}/permissions/${encodeURIComponent(permId)}?supportsAllDrives=true`, { method: 'DELETE' }); }
 }
 
 // ---------------- Demo store (in this browser only, for trying the app) ----------------
@@ -236,22 +249,4 @@ class DemoStore {
   async deleteCategory(id, categories, rules) { this.d.categories = categories; this.d.rules = rules; this.d.tx.forEach(t => { if (t.category === id) t.category = null; }); this._save(); }
   async setSetting(k, v) { this.d.settings = { ...(this.d.settings || {}), [k]: v }; this._save(); }
   async replaceAll(d) { this.d = JSON.parse(JSON.stringify(d)); this.d.tx = this.d.tx || []; this._save(); }
-}
-
-// Converts a version-1 (browser file) backup into the current format
-function convertV1(d) {
-  if (!d || !d.v || !Array.isArray(d.tx)) throw new Error('Ez nem az 1. verzió mentésfájlja.');
-  const hu = makeDefaults();
-  const GROUPS = { Home: 'Otthon', Food: 'Étel', Extras: 'Extrák', Personal: 'Személyes', Other: 'Egyéb', Ignore: 'Kihagyva' };
-  const V1CAT = { util: 'Közművek (utilities)', homecost: 'Home costs (insurance, tax, fees)', repair: 'Repairs & maintenance', supplies: 'Household supplies', furn: 'Furniture & appliances', groc: 'Groceries', eatout: 'Restaurants & takeaway', fun: 'Entertainment & hobbies', shop: 'Clothes & shopping', travel: 'Travel', gift: 'Gifts', subs: 'Subscriptions', health: 'Health & pharmacy', transport: 'Transport & car', phone: 'Phone & internet', other: 'Other', ignore: 'Ignore (transfers, savings, own accounts)' };
-  const V1P = { Wife: 'Feleség', Mom: 'Anya', Grandma: 'Nagymama' };
-  return {
-    people: d.people.map(p => ({ id: p.id, name: V1P[p.name] || p.name })),
-    accounts: d.accounts || [],
-    categories: (d.categories || []).map(c => { const def = hu.categories.find(x => x.id === c.id); return { id: c.id, name: def && V1CAT[c.id] === c.name ? def.name : c.name, grp: GROUPS[c.group] || c.group }; }),
-    rules: (d.rules || []).map(r => ({ id: r.id, match: r.match, category: r.category, shared_by: r.sharedBy || null })),
-    settlements: (d.settlements || []).map(s => ({ id: s.id, date: s.date, from_id: s.from, to_id: s.to, amount: s.amount })),
-    tx: d.tx.map(t => ({ ...t, manual: !!t.manual, deleted: false })),
-    settings: { rates: Object.fromEntries(Object.entries(d.rates || {}).filter(([c]) => c !== 'HUF')) },
-  };
 }

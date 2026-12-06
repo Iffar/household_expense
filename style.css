@@ -19,9 +19,9 @@ h1{font-size:20px;margin:0 0 4px}
 .end{justify-content:flex-end}
 .mute{color:var(--mute)}.small{font-size:12px}
 input,select,button{font:inherit}
-input[type=text],input[type=number],input[type=date],input[type=search],select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
-button.b,label.b{padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer;display:inline-block}
-button.b:hover,label.b:hover{border-color:var(--acc)}
+input[type=text],input[type=email],input[type=number],input[type=date],input[type=search],select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+button.b,label.b,a.b{padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer;display:inline-block}
+button.b:hover,label.b:hover,a.b:hover{border-color:var(--acc)}
 button.p{background:var(--acc);color:#fff;border-color:var(--acc)}
 button.d{color:var(--warn)}
 button.b:disabled{opacity:.5;cursor:default}

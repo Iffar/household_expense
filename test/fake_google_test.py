@@ -63,6 +63,17 @@ def handle(route, request):
     if request.method=='GET': return ok({'values':[[r[0]] if r else [] for r in read(tab,s,e)]})
     raise Exception('unhandled '+request.method+' '+path)
 
+PERMS={}
+def drive(route, request):
+    u=urllib.parse.urlparse(request.url); parts=u.path.split('/'); fid=parts[4]
+    L=PERMS.setdefault(fid,[{'id':'own','emailAddress':'owner@example.com','displayName':'Tulaj','role':'owner','type':'user'}])
+    if request.method=='GET': return route.fulfill(status=200,content_type='application/json',body=json.dumps({'permissions':L}))
+    if request.method=='POST':
+        b=json.loads(request.post_data); q=urllib.parse.parse_qs(u.query)
+        assert 'emailMessage' in q and '?h=' in q['emailMessage'][0], q
+        L.append({'id':'p%d'%len(L),'emailAddress':b['emailAddress'],'role':b['role'],'type':'user'}); return route.fulfill(status=200,content_type='application/json',body='{}')
+    if request.method=='DELETE':
+        PERMS[fid]=[x for x in L if x['id']!=parts[6]]; return route.fulfill(status=204,body='')
 GOOGLE_STUB='''
 window.google={accounts:{oauth2:{initTokenClient:(o)=>({callback:null,requestAccessToken(){setTimeout(()=>this.callback({access_token:'TOKEN',expires_in:3600}),10)}}),revoke(){}}}};
 '''
@@ -72,6 +83,7 @@ with sync_playwright() as p:
     ctx=b.new_context(viewport={'width':390,'height':844} if mobile else {'width':1300,'height':900}, locale='hu-HU', is_mobile=mobile, has_touch=mobile)
     ctx.route('https://accounts.google.com/**',lambda r,q:r.fulfill(status=200,body='',content_type='text/javascript'))
     ctx.route('https://sheets.googleapis.com/**',handle)
+    ctx.route('https://www.googleapis.com/drive/**',drive)
     ctx.route('**/config.js',lambda r,q:r.fulfill(status=200,content_type='text/javascript',body="window.CONFIG={clientId:'test.apps.googleusercontent.com',apiKey:'k',appId:'1'};"))
     ctx.add_init_script(GOOGLE_STUB)
     pg=ctx.new_page(); errs=[]
@@ -114,4 +126,14 @@ with sync_playwright() as p:
     nav('overview'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'overview.png',full_page=True)
     nav('people'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'people.png',full_page=True)
     nav('setData'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'setdata.png',full_page=True)
+    pg.fill('#invEmail','csalad@example.com'); pg.select_option('#invRole','reader'); pg.click('[data-act=invite]'); pg.wait_for_timeout(600)
+    print('after invite:', [ (x['emailAddress'],x['role']) for x in PERMS['SS1']])
+    print('access list:', pg.inner_text('main table').replace('\n',' | ')[:200])
+    pg.click('[data-act=unshare]'); pg.click('#mYes'); pg.wait_for_timeout(600)
+    print('after unshare:', [x['emailAddress'] for x in PERMS['SS1']])
+    pg.screenshot(path=T+('m-' if mobile else 'w-')+'share.png',full_page=True)
+    # invite link opens the invite screen
+    pg2=ctx.new_page(); pg2.goto('http://127.0.0.1:8899/?h=SS1abcdefghijklmnopqrstuvwxyz'); pg2.wait_for_timeout(400)
+    pg2.click('[data-st=signin]'); pg2.wait_for_timeout(500)
+    print('invite screen:', pg2.inner_text('main')[:120].replace('\n',' | '), '| url:', pg2.url)
     print('ERRS',errs)

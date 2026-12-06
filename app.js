@@ -443,21 +443,29 @@ function vSetCats() {
     <table><tr><th>A leírás tartalmazza</th><th>Kategória</th><th>Közös ezekkel</th><th></th></tr>
     ${S.rules.map(r => `<tr><td><input type="text" data-act="rmatch" data-id="${r.id}" value="${h(r.match)}"></td><td><select data-act="rcat" data-id="${r.id}">${catOpts(r.category)}</select></td><td>${S.people.map(p => `<span class="chip ${(r.shared_by || []).includes(p.id) ? 'on' : ''}" data-act="rshare" data-id="${r.id}" data-p="${p.id}">${h(p.name.slice(0, 2))}</span>`).join('')}</td><td><button class="x" data-act="delRule" data-id="${r.id}" title="Törlés">✕</button></td></tr>`).join('')}</table></div>`;
 }
+let accessCache = null;
+function accessList() {
+  if (!accessCache) { DB.listAccess().then(a => { accessCache = a; if (ui.page === 'setData') render(); }).catch(e => { accessCache = { err: e.message }; if (ui.page === 'setData') render(); }); return '<p class="small mute">Betöltés…</p>'; }
+  if (accessCache.err) return `<p class="small warn">Nem sikerült lekérni: ${h(accessCache.err)}</p>`;
+  const role = { owner: 'tulajdonos', writer: 'szerkesztő', reader: 'megtekintő', commenter: 'megtekintő' };
+  return `<table>${accessCache.map(p => `<tr><td>${h(p.displayName || '')}<div class="small mute">${h(p.emailAddress || '')}</div></td><td class="small">${role[p.role] || p.role}</td><td style="width:40px">${p.role === 'owner' ? '' : `<button class="x" data-act="unshare" data-id="${h(p.id)}" title="Hozzáférés megszüntetése">✕</button>`}</td></tr>`).join('')}</table>`;
+}
 function vSetData() {
   const link = location.origin + location.pathname;
   return `<h1>Háztartás és megosztás</h1>
   ${S.demo ? `<div class="card"><h2>Próba mód</h2><p>Most bejelentkezés nélkül próbálod az appot: az adatok csak ebben a böngészőben vannak, és senki más nem látja őket.</p><button class="b p" data-act="exitDemo">Kilépés a próba módból</button></div>` : `
   <div class="card"><h2>${h(S.title)}</h2><p>Minden adat ebben a Google-táblázatban van, a saját Google Drive-odban. A Google minden módosítást megőriz (a táblázatban: Fájl → Verzióelőzmények), így bármikor vissza lehet állni egy korábbi állapotra. Kézzel ne rendezd át a sorokat.</p>
     <div class="row"><a class="b" href="${h(S.url)}" target="_blank" rel="noopener">Megnyitás a Google Táblázatokban</a><button class="b" data-act="switchHh">Másik háztartás</button><button class="b" data-act="signOut">Kijelentkezés</button></div></div>
-  <div class="card"><h2>Megosztás a családdal</h2><div class="steps">
-    <b>1.</b><span>Nyisd meg a táblázatot, kattints a <b>Megosztás</b> gombra, és add meg a családtagok Google-fiókját. <i>Szerkesztő</i>: ő is importálhat és besorolhat. <i>Megtekintő</i>: csak a kimutatásokat látja.</span>
-    <b>2.</b><span>Küldd el nekik az app linkjét. Bejelentkezés után válasszák a <b>Meglévő háztartás megnyitása</b> lehetőséget, és ezt a táblázatot.</span></div>
-    <div class="row" style="margin-top:10px"><code>${h(link)}</code><button class="b small" data-act="copyLink">Link másolása</button></div></div>`}
+  <div class="card"><h2>Családtagok meghívása</h2>
+    <p class="small mute">Add meg a családtag Google-fiókjának e-mail-címét. Kap egy e-mailt a Google-tól egy linkkel, amellyel egy kattintással megnyithatja ezt a háztartást.</p>
+    <div class="row"><input type="email" id="invEmail" placeholder="pelda@gmail.com" style="flex:1;min-width:200px">
+      <select id="invRole"><option value="writer">Szerkesztheti (importál, besorol)</option><option value="reader">Csak megnézheti</option></select>
+      <button class="b p" data-act="invite">Meghívás</button></div>
+    <h3 style="font-size:14px;margin:16px 0 6px">Akik hozzáférnek</h3>
+    ${accessList()}</div>`}
   <div class="card"><h2>Barátoknak</h2><p class="small">Az app linkjét bárkinek elküldheted. Ők a saját háztartásukat hozzák létre a saját Google Drive-jukban, a te adataidat nem látják.</p></div>
   <div class="card"><h2>Árfolyamok (forintra)</h2><p class="small mute">A Wise és Revolut nem forintos tételeihez. Állítsd nagyjából az aktuális árfolyamra.</p>
     <div class="row">${Object.entries(rates()).map(([c, v]) => `<label>${c} <input type="number" step="0.01" data-act="rate" data-id="${c}" value="${v}" style="width:100px"></label>`).join('')}</div></div>
-  <div class="card"><h2>Régi (1. verziós) adatok betöltése</h2><p class="small mute">Ha az első, böngészős verzióban már dolgoztál: ott kattints a „Download backup” linkre, majd az így kapott .json fájlt válaszd ki itt. Ez lecseréli a mostani adatokat.</p>
-    <label class="b">Régi mentés kiválasztása…<input type="file" id="v1File" accept=".json" hidden></label></div>
   <div class="card"><h2>Minden adat törlése</h2><p class="small mute">${S.demo ? '' : 'A Google verzióelőzményeiből visszaállítható.'}</p><button class="b d" data-act="reset">Minden adat törlése</button></div>`;
 }
 
@@ -550,8 +558,23 @@ M.addEventListener('click', async e => {
     case 'addRule': S.rules.unshift({ id: uid(), match: '', category: '', shared_by: null }); await call('saveColl', 'rules', S.rules); break;
     case 'delRule': S.rules = S.rules.filter(r => r.id !== id); await call('saveColl', 'rules', S.rules); break;
     case 'rshare': { const r = S.rules.find(r => r.id === id), p = el.dataset.p; let s = r.shared_by || []; s = s.includes(p) ? s.filter(x => x !== p) : [...s, p]; r.shared_by = s.length ? s : null; await call('saveColl', 'rules', S.rules); break; }
+    case 'invite': {
+      const email = document.getElementById('invEmail').value.trim(), role = document.getElementById('invRole').value;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Adj meg egy érvényes e-mail-címet.', true); return; }
+      const link = location.origin + location.pathname + '?h=' + encodeURIComponent(DB.id);
+      const msg = `Meghívtalak a „${S.title}” háztartásba a Háztartási kiadások appban. Nyisd meg ezt a linket, jelentkezz be a Google-fiókoddal, és kattints a Háztartás megnyitása gombra: ${link}`;
+      el.disabled = true;
+      try { await call('share', email, role, msg); toast('Meghívó elküldve: ' + email); accessCache = null; }
+      finally { el.disabled = false; }
+      break;
+    }
+    case 'unshare': {
+      const p = (accessCache || []).find(x => x.id === id);
+      if (!await modal('Hozzáférés megszüntetése', `<p>${h(p ? (p.displayName || p.emailAddress) : '')} többé nem látja ezt a háztartást.</p>`, 'Megszüntetés', true)) return;
+      await call('unshare', id); accessCache = null; break;
+    }
     case 'copyLink': navigator.clipboard.writeText(location.origin + location.pathname).then(() => toast('Link a vágólapon.')); return;
-    case 'switchHh': localStorage.removeItem('hz-sheet'); DB = null; showStart('household'); return;
+    case 'switchHh': localStorage.removeItem('hz-sheet'); DB = null; accessCache = null; showStart('household'); return;
     case 'signOut': Auth.signOut(); DB = null; showStart('login'); return;
     case 'exitDemo': localStorage.removeItem('hz-mode'); DB = null; showStart('login'); return;
     case 'reset': {
@@ -565,15 +588,6 @@ M.addEventListener('click', async e => {
 M.addEventListener('change', async e => {
   const el = e.target, id = el.dataset.id, act = el.dataset.act;
   if (el.id === 'impFile' && el.files[0]) { onFile(el.files[0]); return; }
-  if (el.id === 'v1File' && el.files[0]) {
-    const text = await el.files[0].text();
-    try {
-      const d = JSON.parse(text);
-      if (!await modal('Régi adatok betöltése', `<p>A mentésben ${(d.tx || []).length} tétel van. Lecseréled vele a mostani adatokat? (Előtte mentés készül.)</p>`, 'Betöltés')) return;
-      await call('replaceAll', convertV1(d)); await reload(); toast('A régi adatok betöltve.');
-    } catch (err) { toast('Nem sikerült betölteni: ' + err.message, true); }
-    return;
-  }
   if (el.dataset.pf) { const P = el.dataset.pf === 'tx' ? ui.txF : ui; setPeriod(el.dataset.pf, el.dataset.w === 'from' ? el.value : P.from, el.dataset.w === 'to' ? el.value : P.to); render(); return; }
   if (el.dataset.f) { ui.txF[el.dataset.f] = el.value; ui.txF.page = 0; ui.keep.clear(); render(); return; }
   if (ui.imp && ui.imp.rows) {
@@ -625,6 +639,8 @@ function showStart(step) {
   const demoBtn = `<p class="small mute" style="margin-top:22px">Csak körülnéznél? <a class="lnk" data-st="demo">Kipróbálom bejelentkezés nélkül</a> (az adatok csak ebben a böngészőben maradnak).</p>`;
   let body;
   if (!configured()) body = `<p>Az app Google-bejelentkezése még nincs beállítva, ezért most csak próba módban működik.</p><button class="b p" data-st="demo">Kipróbálom</button>`;
+  else if (step === 'household' && localStorage.getItem('hz-invite')) body = `<div class="card"><h2>Meghívtak egy háztartásba</h2><p class="small mute">Kattints a gombra, majd a felugró ablakban válaszd ki a táblázatot (már ki van jelölve), és kattints a Kiválasztás gombra.</p><button class="b p" data-st="pickInvite" style="font-size:16px;padding:10px 18px">Háztartás megnyitása</button></div>
+    <p class="small mute"><a class="lnk" data-st="skipInvite">Inkább saját háztartást hozok létre</a></p>`;
   else if (step === 'household') body = `<p>Hol legyenek az adataid?</p>
     <div class="card"><h2>Új háztartás</h2><p class="small mute">Létrehoz egy új Google-táblázatot a Drive-odban.</p><div class="row"><input type="text" id="hhNew" value="Háztartási kiadások" style="flex:1;min-width:200px"><button class="b p" data-st="create">Létrehozás</button></div></div>
     <div class="card"><h2>Meglévő háztartás megnyitása</h2><p class="small mute">Ha már van táblázatod, vagy egy családtag megosztotta veled.</p><button class="b p" data-st="pick">Táblázat kiválasztása…</button></div>`;
@@ -641,7 +657,7 @@ document.getElementById('main').addEventListener('click', async e => {
       case 'signin': {
         if (!Auth.ready()) { err('A Google-bejelentkezés nem töltődött be. Ellenőrizd az internetkapcsolatot, és frissítsd az oldalt.'); return; }
         await Auth.signIn(localStorage.getItem('hz-signed') ? '' : 'consent');
-        const id = localStorage.getItem('hz-sheet');
+        const id = localStorage.getItem('hz-invite') ? null : localStorage.getItem('hz-sheet');
         if (id) { DB = new SheetStore(id); await enter(); } else showStart('household');
         break;
       }
@@ -649,6 +665,11 @@ document.getElementById('main').addEventListener('click', async e => {
         b.disabled = true; b.textContent = 'Létrehozás…';
         const st = await SheetStore.create(document.getElementById('hhNew').value.trim() || 'Háztartási kiadások');
         localStorage.setItem('hz-sheet', st.id); DB = st; await enter(); break;
+      }
+      case 'skipInvite': localStorage.removeItem('hz-invite'); showStart('household'); return;
+      case 'pickInvite': {
+        const id = await pickSheet(localStorage.getItem('hz-invite')); if (!id) return;
+        DB = new SheetStore(id); await enter(); localStorage.setItem('hz-sheet', id); localStorage.removeItem('hz-invite'); break;
       }
       case 'pick': {
         const id = await pickSheet(); if (!id) return;
@@ -673,6 +694,8 @@ document.getElementById('menuBtn').onclick = () => document.body.classList.toggl
 document.getElementById('side').addEventListener('click', e => { if (e.target.closest('[data-page]')) document.body.classList.remove('menu'); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 (async () => {
+  const inv = new URLSearchParams(location.search).get('h');
+  if (inv && /^[\w-]{20,}$/.test(inv)) { localStorage.setItem('hz-invite', inv); localStorage.removeItem('hz-mode'); history.replaceState(null, '', location.pathname); }
   if (localStorage.getItem('hz-mode') === 'demo') { DB = new DemoStore(); await enter(); }
   else showStart('login');
 })();
