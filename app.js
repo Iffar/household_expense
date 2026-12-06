@@ -10,7 +10,7 @@ const ui = Object.assign({
   txF: { payer: '', status: 'all', q: '', page: 0 },
 }, JSON.parse(localStorage.getItem('hz-ui') || '{}'));
 ui.keep = new Set(); ui.imp = null; ui.showManual = false;
-const saveUi = () => localStorage.setItem('hz-ui', JSON.stringify({ page: ui.page, from: ui.from, to: ui.to, balAll: ui.balAll, scope: ui.scope, ppl: ui.ppl, _init: 1 }));
+const saveUi = () => localStorage.setItem('hz-ui', JSON.stringify({ trip: ui.trip, page: ui.page, from: ui.from, to: ui.to, balAll: ui.balAll, scope: ui.scope, ppl: ui.ppl, _init: 1 }));
 
 // ---------- helpers ----------
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -61,7 +61,7 @@ const advOf = t => advMap().byTx.get(t.id);
 const advTotal = a => a ? a.items.reduce((x, i) => x + (+i.amount || 0), 0) : 0;
 const advOpen = a => a.items.filter(i => !i.paid);
 // Only the household's own part of an advanced expense counts in the reports.
-const val = t => t.amount < 0 ? Math.max(0, hufOf(t) - advTotal(advOf(t))) : 0;
+const val = t => t.amount < 0 ? (tripOf(t) ? tripVal(t) : Math.max(0, hufOf(t) - advTotal(advOf(t)))) : 0;
 const incOff = t => t.amount > 0 && (S.settings.noIncoming || []).includes(t.accountId);
 const counted = t => t.amount < 0 && t.category !== IGNORE;
 const shareOf = t => (t.sharedBy && t.sharedBy.length) ? t.sharedBy : [t.payer];
@@ -308,11 +308,11 @@ function go(page, opts = {}) {
   document.getElementById('main').scrollTop = 0;
 }
 function render() {
-  document.querySelectorAll('#side [data-page]').forEach(a => a.classList.toggle('on', a.dataset.page === ui.page));
+  document.querySelectorAll('#side [data-page]').forEach(a => a.classList.toggle('on', a.dataset.page === (ui.page === 'trip' ? 'advances' : ui.page)));
   const n = S.tx.filter(t => t.amount < 0 && !t.category).length;
   const b = document.getElementById('untagBadge'); b.hidden = !n; b.textContent = n;
-  const na = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length).length, ab = document.getElementById('advBadge'); ab.hidden = !na; ab.textContent = na;
-  const views = { advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
+  const na = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length).length + trips().filter(tr => tripStatus(tr).open.length).length, ab = document.getElementById('advBadge'); ab.hidden = !na; ab.textContent = na;
+  const views = { trip: vTrip, advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
   const needsData = ['overview', 'balance', 'categories', 'people', 'regular'].includes(ui.page) && !S.tx.length;
   const wn = document.getElementById('wizNav'); if (wn) wn.hidden = !(S.role === 'admin' && !obDone());
   const fab = document.getElementById('fab'); if (fab) fab.hidden = S.canEdit === false || ui.page === 'welcome';
@@ -670,7 +670,7 @@ function txRow(t) {
     <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute"><a class="${t.huf == null ? 'warn' : ''}" data-act="setHuf" data-id="${t.id}" style="cursor:pointer" title="${t.huf == null ? 'Még nincs árfolyam ehhez a naphoz. Kattints, és add meg, hány forint volt.' : 'A tétel napjának árfolyamán rögzítve. Kattints, ha a bank más összeget terhelt.'}">≈ ${fmt(hufOf(t))}${t.huf == null ? ' (becsült)' : ''}</a></div>` : 'Ft'}</td>
     <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${t.id}" style="max-width:190px" aria-label="Kategória">${catOpts(t.category)}</select>`}</td>
     <td style="white-space:nowrap">${inc ? '' : t.category === IGNORE ? `<span class="small">${t.pair ? 'belső átutalás' : 'nem számít bele a költésekbe'}</span>` : chips + srcHint(t)}</td>
-    <td style="white-space:nowrap">${t.pair ? '' : `<button class="x" data-act="internalEdit" data-id="${t.id}" title="Belső átutalás: pénzmozgás a saját számláitok között, nem költés" aria-label="Belső átutalás">⇄</button>`}${inc ? '' : `<button class="b small" data-act="remember" data-id="${t.id}" title="Szabály készítése: a hasonló tételek legközelebb maguktól ezt kapják">Megjegyez</button>${t.category === IGNORE ? '' : `<button class="x" data-act="advEdit" data-id="${t.id}" title="Megelőlegezted? (pl. a barátok később visszafizetik a részüket)" aria-label="Megelőlegezés">👥</button>`}`}<button class="x" data-act="delTx" data-id="${t.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`;
+    <td style="white-space:nowrap">${t.pair ? '' : `<button class="x" data-act="internalEdit" data-id="${t.id}" title="Belső átutalás: pénzmozgás a saját számláitok között, nem költés" aria-label="Belső átutalás">⇄</button>`}${inc ? '' : `<button class="b small" data-act="remember" data-id="${t.id}" title="Szabály készítése: a hasonló tételek legközelebb maguktól ezt kapják">Megjegyez</button>${t.category === IGNORE || tripOf(t) ? '' : `<button class="x" data-act="advEdit" data-id="${t.id}" title="Megelőlegezted? (pl. a barátok később visszafizetik a részüket)" aria-label="Megelőlegezés">👥</button>`}`}<button class="x" data-act="delTx" data-id="${t.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`;
 }
 
 // ---------- IMPORT ----------
@@ -1170,7 +1170,7 @@ const trCfg = () => ({ ...TRANSFER_DEFAULTS, ...(S.settings.transfer || {}) });
 function transferCandidates() {
   const no = new Set(S.settings.notInternal || []), C = trCfg();
   const banks = [...new Set(S.accounts.map(a => a.bank).filter(b => b && b !== 'Egyéb'))];
-  const incoming = S.tx.filter(t => t.amount > 0 && !isSummary(t) && !incOff(t) && !t.pair && !advMap().repaid.has(t.id));
+  const incoming = S.tx.filter(t => t.amount > 0 && !isSummary(t) && !incOff(t) && !t.pair && !usedRepay(t.id));
   const out = [];
   for (const t of S.tx) {
     if (!counted(t) || isSummary(t) || no.has(t.id) || t.accountId === 'manual') continue;
@@ -1203,7 +1203,7 @@ async function restoreTx(snap) { snap.forEach(c => Object.assign(S.tx.find(x => 
 // Other side of a transfer: opposite sign, another of the household's accounts, within 7 days, similar amount first.
 function pairCands(t) {
   return S.tx.filter(u => u.id !== t.id && !u.deleted && !isSummary(u) && (u.amount > 0) !== (t.amount > 0) && u.accountId !== t.accountId && acct(u.accountId) && (!u.pair || u.pair === t.id)
-    && !advMap().repaid.has(u.id) && Math.abs(new Date(u.date) - new Date(t.date)) <= 7 * 864e5)
+    && !usedRepay(u.id) && Math.abs(new Date(u.date) - new Date(t.date)) <= 7 * 864e5)
     .map(u => ({ u, d: Math.abs(hufOf(u) - hufOf(t)) / Math.max(1, hufOf(t)) })).filter(x => x.d <= 0.2).sort((x, y) => x.d - y.d).slice(0, 8);
 }
 async function internalEdit(t) {
@@ -1309,8 +1309,7 @@ const ADV_DAYS = 60;
 const inWindow = (a, d) => { const t = S.tx.find(x => x.id === a.tx); return t && d >= t.date && (new Date(d) - new Date(t.date)) / 864e5 <= ADV_DAYS; };
 // Incoming items that might be this person's repayment: name in the description and/or the same amount, within 60 days.
 function repayCands(a, i) {
-  const used = advMap().repaid;
-  return S.tx.filter(u => u.amount > 0 && !u.pair && !isSummary(u) && !incOff(u) && !used.has(u.id) && inWindow(a, u.date))
+  return S.tx.filter(u => u.amount > 0 && !u.pair && !isSummary(u) && !incOff(u) && !usedRepay(u.id) && inWindow(a, u.date))
     .map(u => ({ u, name: friendHit(u.desc, i.name), amt: Math.abs(hufOf(u) - i.amount) <= 1 }))
     .filter(c => c.name || c.amt).sort((x, y) => (y.name + y.amt) - (x.name + x.amt) || x.u.date.localeCompare(y.u.date));
 }
@@ -1319,6 +1318,7 @@ function friends() {
   const hid = new Set((S.settings.friendsHidden || []).map(norm)), m = new Map();
   for (const a of S.settings.advances || []) { const t = S.tx.find(x => x.id === a.tx); for (const i of a.items) { const k = norm(i.name); if (hid.has(k)) continue; const f = m.get(k) || { name: i.name, n: 0, last: '' }; f.n++; if (t && t.date >= f.last) { f.last = t.date; f.name = i.name; } m.set(k, f); } }
   for (const g of S.settings.friendGroups || []) for (const n of g.members) { const k = norm(n); if (!hid.has(k) && !m.has(k)) m.set(k, { name: n, n: 0, last: '' }); }
+  for (const tr of S.settings.trips || []) for (const n of tr.friends) { const k = norm(n); if (hid.has(k)) continue; const f = m.get(k) || { name: n, n: 0, last: '' }; f.n++; m.set(k, f); }
   return [...m.values()].sort((x, y) => y.n - x.n || y.last.localeCompare(x.last));
 }
 const fgroups = () => S.settings.friendGroups || [];
@@ -1329,6 +1329,8 @@ function lastCrew(skipTx) {
   return l && l.a.items.length > 1 ? l.a.items.map(i => i.name) : null;
 }
 function advLine(t) {
+  const tu = tripMap().used.get(t.id); if (tu) return `<div class="sub"><a class="lnk" data-act="tripOpen" data-id="${tu.tr.id}">Utazás elszámolása: ${h(tu.tr.name)}</a></div>`;
+  const tt = tripOf(t); if (tt) return `<div class="sub"><a class="lnk" data-act="tripOpen" data-id="${tt.id}">Utazás: ${h(tt.name)}</a>, a tiétek ebből ${fmt(val(t))}</div>`;
   if (t.amount >= 0) { const r = advMap().repaid.get(t.id); return r ? `<div class="sub pos">visszafizetés: ${h(r.i.name)}</div>` : ''; }
   const a = advOf(t); if (!a) return '';
   if (a.auto) return `<div class="sub"><a class="lnk warn" data-act="advEdit" data-id="${t.id}">Szabály szerint megelőlegezés${a.items.length ? ` (${a.items.length} fő)` : ''}, ellenőrizd</a></div>`;
@@ -1410,6 +1412,7 @@ function vAdvances() {
     <table>${x.a.items.map(i => person(x.a, i)).join('')}</table></div>`;
   return `<h1>Megelőlegezések ${helpQ('advances')}</h1><p class="lead">Amikor ti fizettek ki valamit másoknak is (például egy közös ebédet a barátokkal), és később visszaadják. A kimutatásokban csak a ti részetek számít. Egy tételt a Tranzakciók oldalon a 👥 gombbal jelölhetsz megelőlegezettnek.</p>
   ${all.length ? `<div class="stats"><div class="stat ${open.length ? 'attn' : ''}"><div class="l">Még tartoznak nektek</div><div class="v">${fmt(owed)}</div></div><div class="stat"><div class="l">Nyitott</div><div class="v">${open.length}</div></div><div class="stat"><div class="l">Rendezve</div><div class="v">${done.length}</div></div></div>` : ''}
+  ${tripsCard()}
   ${pend.length ? `<div class="card attn-card"><h2>Ellenőrizd: szabály szerint megelőlegezés (${pend.length})</h2><p class="small mute" style="margin-top:0">Ezeket egy szabály jelölte meg. Ha rendben van, hagyd jóvá, ha kell, írd át a neveket és összegeket, vagy jelöld, hogy nem az. Amit itt elutasítasz, azt a szabály nem jelöli meg újra.</p>
     <table>${pend.map(x => `<tr><td style="white-space:nowrap">${fdate(x.t.date)}</td><td>${h(x.t.desc)}<div class="sub">${x.a.items.length ? x.a.items.map(i => `${h(i.name)} ${fmt(i.amount)}`).join(', ') : 'még nincs megadva, kinek'}</div></td><td class="n">${fmt(hufOf(x.t))}</td>
       <td class="n" style="white-space:nowrap">${x.a.items.length ? `<button class="b small p" data-act="advOk" data-id="${x.t.id}">Rendben</button> ` : ''}<button class="b small ${x.a.items.length ? '' : 'p'}" data-act="advEdit" data-id="${x.t.id}">${x.a.items.length ? 'Módosítás' : 'Megadom'}</button> <button class="b small" data-act="advNotOne" data-id="${x.t.id}">Nem az</button></td></tr>`).join('')}</table></div>` : ''}
@@ -1460,10 +1463,166 @@ async function aliasAdd(name, suggest) {
 }
 // After a match is confirmed: if the bank line did not contain the friend's name, offer to remember it.
 function offerAlias(advId, itemId, txId) {
-  const a = (S.settings.advances || []).find(x => x.id === advId), i = a && a.items.find(x => x.id === itemId), u = S.tx.find(x => x.id === txId);
-  if (!i || !u || friendHit(u.desc, i.name)) { toast('Párosítva.'); return; }
+  const a = (S.settings.advances || []).find(x => x.id === advId), i = a && a.items.find(x => x.id === itemId);
+  offerAliasName(i && i.name, S.tx.find(x => x.id === txId));
+}
+function offerAliasName(name, u) {
+  if (!name || !u || friendHit(u.desc, name)) { toast('Párosítva.'); return; }
   const sug = bankName(u.desc);
-  toast(`Párosítva. A banki tételben nem „${i.name}” szerepel.`, { action: { label: `Megjegyzem: ${sug.slice(0, 24)}`, fn: () => aliasAdd(i.name, sug) } });
+  toast(`Párosítva. A banki tételben nem „${name}” szerepel.`, { action: { label: `Megjegyzem: ${sug.slice(0, 24)}`, fn: () => aliasAdd(name, sug) } });
+}
+// ---------- TRIPS (Közös utazások): several expenses with friends, paid by you or by them, settled at the end ----------
+// S.settings.trips = [{ id, name, from, to, hh: [person ids], friends: [names],
+//   items: [{ id, tx } | { id, by: friend name, desc, amount, date }, each with split: null (equal among everyone) | { who: [keys] } | { amt: { key: Ft } }],
+//   paid: { normName: { tx } | { cash: date }, with amount } }]
+// Participant keys: 'p:<person id>' for the household, 'f:<name>' for friends. The household settles as one party ('hh').
+const trips = () => S.settings.trips || [];
+const tripById = id => trips().find(x => x.id === id);
+async function saveTrips(l) { S.settings.trips = l; await call('setSetting', 'trips', l); }
+async function tripUpd(id, fn) { await saveTrips(trips().map(x => x.id === id ? fn(JSON.parse(JSON.stringify(x))) : x)); }
+let tripCache = null, tripSrc = null, tripLen = -1;
+function tripMap() {
+  const l = trips();
+  if (tripSrc !== l || tripLen !== S.tx.length) {
+    tripSrc = l; tripLen = S.tx.length; tripCache = { byTx: new Map(), used: new Map(), calc: new Map() };
+    l.forEach(tr => { tr.items.forEach(it => { if (it.tx) tripCache.byTx.set(it.tx, tr); }); Object.entries(tr.paid || {}).forEach(([k, p]) => { if (p.tx) tripCache.used.set(p.tx, { tr, k }); }); });
+  }
+  return tripCache;
+}
+const tripOf = t => tripMap().byTx.get(t.id);
+const usedRepay = id => advMap().repaid.has(id) || tripMap().used.has(id);
+const tripParts = tr => [...tr.hh.map(id => ({ key: 'p:' + id, name: pname(id), hh: true })), ...tr.friends.map(n => ({ key: 'f:' + n, name: n }))];
+const tripItemAmt = it => it.tx ? (S.tx.find(x => x.id === it.tx) ? hufOf(S.tx.find(x => x.id === it.tx)) : 0) : (+it.amount || 0);
+function tripShares(tr, it) {
+  const amt = tripItemAmt(it), keys = tripParts(tr).map(p => p.key), out = {};
+  if (it.split && it.split.amt) { for (const [k, v] of Object.entries(it.split.amt)) if (keys.includes(k)) out[k] = +v || 0; return out; }
+  const who = (it.split && it.split.who || keys).filter(k => keys.includes(k));
+  who.forEach(k => { out[k] = amt / (who.length || 1); });
+  return out;
+}
+const partyKey = k => k.startsWith('p:') ? 'hh' : k;
+function tripCalc(tr) {
+  const C = tripMap().calc; if (C.has(tr.id)) return C.get(tr.id);
+  const paid = { hh: 0 }, share = { hh: 0 }; tr.friends.forEach(n => { paid['f:' + n] = 0; share['f:' + n] = 0; });
+  let total = 0, unsplit = 0;
+  for (const it of tr.items) {
+    const a = tripItemAmt(it); total += a;
+    const pk = it.tx ? 'hh' : 'f:' + it.by; if (paid[pk] != null) paid[pk] += a;
+    const sh = tripShares(tr, it); let s = 0;
+    for (const [k, v] of Object.entries(sh)) { const q = partyKey(k); if (share[q] != null) share[q] += v; s += v; }
+    unsplit += Math.max(0, a - s);
+  }
+  const net = {}; Object.keys(paid).forEach(k => { net[k] = paid[k] - share[k]; });
+  const deb = Object.keys(net).filter(k => net[k] < -0.5).map(k => ({ k, v: -net[k] })).sort((a, b) => b.v - a.v);
+  const cre = Object.keys(net).filter(k => net[k] > 0.5).map(k => ({ k, v: net[k] })).sort((a, b) => b.v - a.v);
+  const tr2 = []; let i = 0, j = 0;
+  while (i < deb.length && j < cre.length) { const x = Math.min(deb[i].v, cre[j].v); tr2.push({ from: deb[i].k, to: cre[j].k, v: Math.round(x) }); deb[i].v -= x; cre[j].v -= x; if (deb[i].v < 0.5) i++; if (cre[j].v < 0.5) j++; }
+  const r = { paid, share, net, total, unsplit, transfers: tr2.filter(x => x.v > 0) };
+  C.set(tr.id, r); return r;
+}
+// In the reports a trip expense counts as the household's share: when friends owe you, your own items are reduced in proportion;
+// when you owe them, your items count in full and the transfer you send them is a normal expense.
+function tripVal(t) {
+  const tr = tripOf(t), c = tripCalc(tr), P = c.paid.hh;
+  return P > 0 && c.net.hh > 0 ? hufOf(t) * c.share.hh / P : hufOf(t);
+}
+const tripEnd = tr => tr.to || tr.items.map(it => it.tx ? (S.tx.find(x => x.id === it.tx) || {}).date : it.date).filter(Boolean).sort().pop() || today();
+const tripStart = tr => tr.from || tr.items.map(it => it.tx ? (S.tx.find(x => x.id === it.tx) || {}).date : it.date).filter(Boolean).sort()[0] || today();
+// Bank items that might settle a transfer with a friend: incoming when they owe you, outgoing when you owe them.
+function tripCands(tr, name, amount, incoming) {
+  const from = tripStart(tr), until = Parse.ymd(new Date(new Date(tripEnd(tr)).getTime() + ADV_DAYS * 864e5));
+  return S.tx.filter(u => (incoming ? u.amount > 0 && !incOff(u) : u.amount < 0 && !tripOf(u) && !advOf(u)) && !u.pair && !isSummary(u) && !usedRepay(u.id) && u.date >= from && u.date <= until)
+    .map(u => ({ u, name: friendHit(u.desc, name), amt: Math.abs(hufOf(u) - amount) <= 1 }))
+    .filter(c => c.name || c.amt).sort((x, y) => (y.name + y.amt) - (x.name + x.amt) || x.u.date.localeCompare(y.u.date));
+}
+const tripPName = k => k === 'hh' ? 'Ti' : k.slice(2);
+function tripStatus(tr) {
+  const c = tripCalc(tr), mine = c.transfers.filter(x => x.from === 'hh' || x.to === 'hh');
+  const open = mine.filter(x => { const p = (tr.paid || {})[norm(tripPName(x.from === 'hh' ? x.to : x.from))]; return !p || Math.abs((p.amount || 0) - x.v) > 1; });
+  return { c, mine, open };
+}
+function tripCandidates(tr) {
+  const f = tr.from ? Parse.ymd(new Date(new Date(tr.from).getTime() - 3 * 864e5)) : Parse.ymd(new Date(Date.now() - 60 * 864e5));
+  const to = tr.to ? Parse.ymd(new Date(new Date(tr.to).getTime() + 3 * 864e5)) : today();
+  return S.tx.filter(t => counted(t) && !isSummary(t) && !tripOf(t) && !advOf(t) && t.date >= f && t.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+}
+function tripsCard() {
+  const l = [...trips()].sort((a, b) => tripStart(b).localeCompare(tripStart(a)));
+  return `<div class="card"><div class="row"><h2 style="margin:0">Közös utazások</h2><span class="spacer"></span><button class="b small p" data-act="tripNew">+ Új utazás</button></div>
+    <p class="small mute">Ha több napon át többen fizettek (szállás, éttermek, benzin), és a végén számoltok el. A ti kiadásaitokat a kivonatból rendeled hozzá, a barátokét kézzel írod be, a végén pedig megmutatom, ki kinek mennyit utaljon.</p>
+    ${l.length ? `<table>${l.map(tr => { const s = tripStatus(tr), n = s.c.net.hh; return `<tr class="click" data-act="tripOpen" data-id="${tr.id}"><td><b>${h(tr.name)}</b><div class="sub">${tr.from ? `${fdate(tr.from)} – ${fdate(tr.to || tr.from)}, ` : ''}${tr.friends.length + tr.hh.length} fő, ${tr.items.length} tétel</div></td><td class="n">${fmt(s.c.total)}</td><td class="n">${!s.mine.length ? '<span class="small mute">nincs teendő</span>' : !s.open.length ? '<span class="pos"><b>Elszámolva ✓</b></span>' : n > 0 ? `<span class="warn small"><b>${fmt(n)} jár nektek</b></span>` : `<span class="neg small"><b>${fmt(-n)}-tal tartoztok</b></span>`}</td></tr>`; }).join('')}</table>` : ''}</div>`;
+}
+function vTrip() {
+  const tr = tripById(ui.trip); if (!tr) { ui.page = 'advances'; return vAdvances(); }
+  const parts = tripParts(tr), c = tripCalc(tr), fr = friends().filter(f => !tr.friends.some(n => norm(n) === norm(f.name)));
+  const keyName = k => k.startsWith('p:') ? pname(k.slice(2)) : k.slice(2);
+  const splitTxt = it => { if (it.split && it.split.amt) return 'tételesen'; const who = it.split && it.split.who; return !who || who.length === parts.length ? `egyenlően, ${parts.length} fő` : `egyenlően: ${who.map(keyName).join(', ')}`; };
+  const rows = tr.items.map(it => { const t = it.tx && S.tx.find(x => x.id === it.tx); const date = t ? t.date : it.date, desc = t ? t.desc : it.desc;
+    return { it, date: date || '', html: `<tr><td style="white-space:nowrap">${fdate(date)}</td><td>${h(desc || '')}<div class="sub">${t ? `${pdot(t.payer)}${h(pname(t.payer))} fizette (kivonatból)` : `<b>${h(it.by)}</b> fizette`}</div></td><td class="n">${fmt(tripItemAmt(it))}</td>
+      <td><button class="b small" data-act="tripSplit" data-t="${tr.id}" data-i="${it.id}" title="Kik között oszlik meg">${h(splitTxt(it))}</button></td><td class="n" style="width:30px"><button class="x" data-act="tripItemDel" data-t="${tr.id}" data-i="${it.id}" title="Kivétel az utazásból" aria-label="Kivétel">✕</button></td></tr>` }; }).sort((a, b) => a.date.localeCompare(b.date));
+  const cand = ui.tripAdd ? tripCandidates(tr) : [];
+  const n = c.net.hh;
+  const xfer = x => {
+    const mine = x.from === 'hh' || x.to === 'hh', other = tripPName(x.from === 'hh' ? x.to : x.from), inc = x.to === 'hh';
+    if (!mine) return `<tr class="mute"><td>${h(tripPName(x.from))} → ${h(tripPName(x.to))}</td><td class="n">${fmt(x.v)}</td><td colspan="2" class="small">egymás között rendezik</td></tr>`;
+    const p = (tr.paid || {})[norm(other)], lbl = inc ? `<b>${h(other)}</b> utal nektek` : `<b>Ti</b> utaltok <b>${h(other)}</b> részére`;
+    if (p) { const u = p.tx && S.tx.find(y => y.id === p.tx), diff = Math.round(x.v - (p.amount || 0));
+      return `<tr><td>${lbl}</td><td class="n">${fmt(x.v)}</td><td><span class="pos">✓ ${u ? `${inc ? 'megjött' : 'elküldve'} ${fdate(u.date)}` : `készpénzben, ${fdate(p.cash)}`}</span>${Math.abs(diff) > 1 ? `<div class="sub warn">azóta változott: még ${fmt(Math.abs(diff))} ${diff > 0 ? (inc ? 'jár nektek' : 'kell utalni') : 'túlfizetés'}</div>` : ''}</td><td class="n"><button class="x" data-act="tripUnpay" data-t="${tr.id}" data-n="${h(other)}" title="Mégsem rendezett" aria-label="Visszavonás">↺</button></td></tr>`; }
+    const cs = tripCands(tr, other, x.v, inc), best = cs[0];
+    return `<tr><td>${lbl}</td><td class="n">${fmt(x.v)}</td><td>${best ? `<span class="small">Ez lehet az: <b>${fdate(best.u.date)}</b> ${h(best.u.desc)}, ${inc ? '+' : '−'}${fmt(hufOf(best.u))}${best.name && best.amt ? '' : best.name ? ' <span class="mute">(név egyezik)</span>' : ' <span class="mute">(összeg egyezik)</span>'}</span>` : `<span class="small mute">${inc ? 'még nem jött meg' : 'még nem utaltátok el'}</span>`}</td>
+      <td class="n" style="white-space:nowrap">${best ? `<button class="b small p" data-act="tripMatch" data-t="${tr.id}" data-n="${h(other)}" data-v="${x.v}" data-u="${best.u.id}">Ez az</button> ` : ''}${cs.length > 1 ? `<select data-act="tripPick" data-t="${tr.id}" data-n="${h(other)}" data-v="${x.v}" aria-label="Másik tétel" style="max-width:150px"><option value="">Másik…</option>${cs.slice(1, 12).map(y => `<option value="${y.u.id}">${fdate(y.u.date)} ${fmt(hufOf(y.u))} ${h(y.u.desc.slice(0, 30))}</option>`).join('')}</select> ` : ''}<button class="b small" data-act="tripCash" data-t="${tr.id}" data-n="${h(other)}" data-v="${x.v}">Készpénzben</button></td></tr>`;
+  };
+  return `<p class="small" style="margin:0 0 6px"><a class="lnk" data-go="advances">‹ Megelőlegezések</a></p>
+  <h1>${h(tr.name)} <button class="b small" data-act="tripRename" data-t="${tr.id}">Átnevezés</button></h1>
+  <div class="row" style="margin-bottom:14px"><label class="small">Kezdete <input type="date" data-trip="${tr.id}" data-w="from" value="${tr.from || ''}"></label><label class="small">Vége <input type="date" data-trip="${tr.id}" data-w="to" value="${tr.to || ''}"></label></div>
+  <div class="stats"><div class="stat"><div class="l">Összes költés</div><div class="v">${fmt(c.total)}</div></div><div class="stat"><div class="l">Ti fizettetek</div><div class="v">${fmt(c.paid.hh)}</div></div><div class="stat"><div class="l">A ti részetek</div><div class="v">${fmt(c.share.hh)}</div></div>
+    <div class="stat ${Math.abs(n) > 0.5 ? 'attn' : ''}"><div class="l">${n > 0.5 ? 'Jár nektek' : n < -0.5 ? 'Tartoztok' : 'Egyenleg'}</div><div class="v">${fmt(Math.abs(n))}</div></div></div>
+  <div class="card"><h2>Résztvevők</h2>
+    <div class="small mute" style="margin-bottom:4px">A háztartásból (a ti részeteket egy összegként számolom el a barátokkal):</div>
+    <div>${S.people.map(p => `<button type="button" class="chip ${tr.hh.includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" data-act="tripHh" data-t="${tr.id}" data-p="${p.id}" aria-pressed="${tr.hh.includes(p.id)}">${h(p.name)}</button>`).join('')}</div>
+    <div class="small mute" style="margin:10px 0 4px">Barátok:</div>
+    <div class="pills">${tr.friends.map(f => `<span class="chip ro">${h(f)}<button type="button" class="aliasx" data-act="tripFriendDel" data-t="${tr.id}" data-n="${h(f)}" aria-label="Eltávolítás">✕</button></span>`).join('') || '<span class="small mute">még senki</span>'}</div>
+    <div class="row" style="margin-top:8px"><input type="text" id="tripFriend" list="tripFr" placeholder="Név" style="min-width:160px"><datalist id="tripFr">${fr.map(f => `<option value="${h(f.name)}">`).join('')}</datalist><button class="b small" data-act="tripFriendAdd" data-t="${tr.id}">Hozzáadás</button>
+      ${fgroups().map(g => `<button type="button" class="chip on" data-act="tripGroup" data-t="${tr.id}" data-g="${g.id}" title="${h(g.members.join(', '))}">👥 ${h(g.name)}</button>`).join('')}</div></div>
+  <div class="card"><div class="row"><h2 style="margin:0">Kiadások</h2><span class="spacer"></span><button class="b small ${ui.tripAdd ? 'on' : ''}" data-act="tripAddOpen">+ Saját kiadás a kivonatból</button><button class="b small" data-act="tripAddFriend" data-t="${tr.id}" ${tr.friends.length ? '' : 'disabled title="Előbb add meg a barátokat"'}>+ Barát fizette</button></div>
+    ${ui.tripAdd ? `<div class="note small" style="margin-top:10px">${cand.length ? `A ti kiadásaitok ${tr.from ? 'az utazás idején (±3 nap)' : 'az elmúlt 60 napból (add meg az utazás dátumát a pontosabb listához)'}. Kattints a + jelre, ami az utazáshoz tartozik.
+      <table style="margin-top:6px">${cand.map(t => `<tr><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(t.desc)}<div class="sub">${pdot(t.payer)}${h(pname(t.payer))}, ${h(catName(t.category))}</div></td><td class="n">${fmt(hufOf(t))}</td><td class="n"><button class="b small p" data-act="tripAddTx" data-t="${tr.id}" data-id="${t.id}">+</button></td></tr>`).join('')}</table>` : 'Nincs több saját kiadás ebben az időszakban.'}</div>` : ''}
+    ${rows.length ? `<table style="margin-top:10px">${rows.map(r => r.html).join('')}</table>` : `<p class="small mute">Még nincs tétel. Add hozzá a saját kiadásaitokat a kivonatból, és írd be, mit fizettek a barátok.</p>`}
+    ${c.unsplit > 1 ? `<p class="note warn small">${fmt(c.unsplit)} még nincs szétosztva (tételes elosztásnál a részek összege kevesebb, mint a tétel).</p>` : ''}</div>
+  <div class="card"><h2>Elszámolás</h2>${c.transfers.length ? `<p class="small mute" style="margin-top:0">A lehető legkevesebb utalással. A visszautalásokat ugyanúgy keresem a kivonatban, mint a megelőlegezéseknél (név, más név vagy összeg alapján).</p><table>${c.transfers.map(xfer).join('')}</table>` : `<p class="small mute">${tr.items.length ? 'Mindenki annyit fizetett, amennyi a része. Nincs teendő.' : 'Ha már vannak tételek, itt látod, ki kinek mennyit utaljon.'}</p>`}
+    <p class="small mute" style="margin-bottom:0">A kimutatásokban csak a ti részetek számít: ha nektek jár pénz, a saját tételeitek arányosan kisebb összeggel szerepelnek, ha ti tartoztok, a barátoknak küldött utalás számít költésnek.</p></div>
+  <p><button class="b d small" data-act="tripDel" data-t="${tr.id}">Utazás törlése</button></p>`;
+}
+async function tripSplit(tr, it) {
+  const parts = tripParts(tr), amt = tripItemAmt(it), cur = tripShares(tr, it), item = !!(it.split && it.split.amt);
+  const el = document.getElementById('modal'); let mode = item ? 'item' : 'eq', who = new Set(it.split && it.split.who ? it.split.who : parts.map(p => p.key)), amts = { ...(item ? it.split.amt : {}) };
+  const draw = () => {
+    const tot = Object.values(amts).reduce((a, b) => a + (+b || 0), 0);
+    el.innerHTML = `<div class="mbox" role="dialog" aria-modal="true"><h3>Elosztás</h3><p class="small">${fmt(amt)} összesen.</p>
+      <div class="segs" style="margin-bottom:10px"><button class="seg ${mode === 'eq' ? 'on' : ''}" data-m="eq">Egyenlően</button><button class="seg ${mode === 'item' ? 'on' : ''}" data-m="item">Tételesen</button></div>
+      ${mode === 'eq' ? `<div class="small mute" style="margin-bottom:4px">Kik között (kattints, aki nem kért belőle):</div><div>${parts.map(p => `<button type="button" class="chip ${who.has(p.key) ? 'on' : ''}" data-k="${h(p.key)}">${h(p.name)}</button>`).join('')}</div><p class="small">${who.size ? `${fmt(amt / who.size)} / fő` : 'Válassz legalább egy embert.'}</p>`
+      : `<table>${parts.map(p => `<tr><td>${h(p.name)}</td><td style="width:140px"><input type="number" data-a="${h(p.key)}" value="${amts[p.key] ?? ''}" placeholder="Ft" style="width:120px"></td></tr>`).join('')}</table><p class="small" id="tsRem">${Math.abs(amt - tot) <= 1 ? '<span class="pos">Pont kijön ✓</span>' : `Még ${fmt(amt - tot)} nincs szétosztva.`}</p>`}
+      <div class="row end" style="margin-top:16px"><button class="b" id="mNo">Mégse</button><button class="b p" id="mYes">Mentés</button></div></div>`;
+    el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; if (mode === 'item' && !Object.keys(amts).length) Object.entries(cur).forEach(([k, v]) => { amts[k] = Math.round(v); }); draw(); });
+    el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { who.has(b.dataset.k) ? who.delete(b.dataset.k) : who.add(b.dataset.k); draw(); });
+    el.querySelectorAll('[data-a]').forEach(i => i.oninput = () => { amts[i.dataset.a] = i.value; const t2 = Object.values(amts).reduce((a, b) => a + (+b || 0), 0); document.getElementById('tsRem').innerHTML = Math.abs(amt - t2) <= 1 ? '<span class="pos">Pont kijön ✓</span>' : `Még ${fmt(amt - t2)} nincs szétosztva.`; });
+  };
+  draw(); el.hidden = false;
+  const ok = await new Promise(res => { el.onclick = e => { if (e.target.id === 'mNo' || e.target === el) res(false); if (e.target.id === 'mYes') res(true); }; });
+  el.hidden = true; el.innerHTML = ''; el.onclick = null; if (!ok) return;
+  let split = null;
+  if (mode === 'eq') { if (!who.size) { toast('Válassz legalább egy embert.', true); return; } split = who.size === parts.length ? null : { who: [...who] }; }
+  else { const a = {}; Object.entries(amts).forEach(([k, v]) => { if (+v > 0) a[k] = Math.round(+v); }); if (Object.values(a).reduce((x, y) => x + y, 0) > amt + 1) { toast('A részek összege több, mint a tétel.', true); return; } split = { amt: a }; }
+  await tripUpd(tr.id, x => { x.items = x.items.map(i => i.id === it.id ? { ...i, split } : i); return x; });
+}
+async function tripAddFriend(tr) {
+  const p = modal('Barát fizette', `<div class="fields"><label>Ki fizette<select id="tfBy">${tr.friends.map(f => `<option>${h(f)}</option>`).join('')}</select></label><label>Mire<input type="text" id="tfDesc" placeholder="pl. szállás, vacsora"></label><label>Összeg (Ft)<input type="number" id="tfAmt"></label><label>Dátum<input type="date" id="tfDate" value="${tr.from || today()}"></label></div><p class="small mute">Alapból mindenki között egyenlően oszlik meg, ezt utána a tételnél átállíthatod.</p>`, 'Hozzáadás');
+  const f = { by: tr.friends[0], desc: '', amount: '', date: tr.from || today() };
+  [['tfBy', 'by'], ['tfDesc', 'desc'], ['tfAmt', 'amount'], ['tfDate', 'date']].forEach(([id, k]) => { const e = document.getElementById(id); e.oninput = e.onchange = () => { f[k] = e.value; }; });
+  if (!(await p)) return;
+  if (!(+f.amount > 0)) { toast('Add meg az összeget.', true); return; }
+  await tripUpd(tr.id, x => { x.items.push({ id: uid(), by: f.by, desc: f.desc.trim() || 'Kiadás', amount: Math.round(+f.amount), date: f.date || today(), split: null }); return x; });
+  toast(`${f.by} kiadása hozzáadva.`);
 }
 async function friendRename(name) {
   const v = await modal('Átnevezés', `<p class="small">Minden megelőlegezésben átírom, ahol <b>${h(name)}</b> szerepel.</p><input type="text" value="${h(name)}" style="width:100%">`, 'Átnevezés');
@@ -1471,6 +1630,12 @@ async function friendRename(name) {
   S.settings.advances = (S.settings.advances || []).map(a => ({ ...a, items: a.items.map(i => norm(i.name) === norm(name) ? { ...i, name: nn } : i) }));
   await call('setSetting', 'advances', S.settings.advances);
   if (fgroups().some(g => g.members.some(m => norm(m) === norm(name)))) await saveGroups(fgroups().map(g => ({ ...g, members: [...new Map(g.members.map(m => norm(m) === norm(name) ? nn : m).map(m => [norm(m), m])).values()] })));
+  if (trips().some(tr => tr.friends.some(f => norm(f) === norm(name)))) {
+    const rk = k => k === 'f:' + name || norm(k) === norm('f:' + name) ? 'f:' + nn : k;
+    await saveTrips(trips().map(tr => ({ ...tr, friends: tr.friends.map(f => norm(f) === norm(name) ? nn : f),
+      items: tr.items.map(it => ({ ...it, by: it.by && norm(it.by) === norm(name) ? nn : it.by, split: !it.split ? null : it.split.who ? { who: it.split.who.map(rk) } : { amt: Object.fromEntries(Object.entries(it.split.amt).map(([k, v]) => [rk(k), v])) } })),
+      paid: Object.fromEntries(Object.entries(tr.paid || {}).map(([k, v]) => [k === norm(name) ? norm(nn) : k, v])) })));
+  }
   const al = aliasesOf(name); if (al.length) { await saveAliases(name, []); await saveAliases(nn, [...aliasesOf(nn), ...al, ...(norm(nn) !== norm(name) ? [name] : [])]); }
   toast(`Átnevezve: ${nn}`); render();
 }
@@ -1661,6 +1826,31 @@ M.addEventListener('click', async e => {
     case 'advMatch': await advSet(el.dataset.a, el.dataset.i, { tx: el.dataset.u }); offerAlias(el.dataset.a, el.dataset.i, el.dataset.u); break;
     case 'aliasAdd': await aliasAdd(el.dataset.name, ''); return;
     case 'aliasDel': { const n = el.dataset.name, old = aliasesOf(n); await saveAliases(n, old.filter(x => x !== el.dataset.a)); toast('Más név törölve.', { action: { label: 'Visszavonás', fn: async () => { await saveAliases(n, old); render(); } } }); break; }
+    case 'tripNew': { const v = await modal('Új utazás', '<p class="small">Adj nevet az utazásnak, például „Balaton 2026”. A résztvevőket és a dátumot a következő oldalon adod meg.</p><input type="text" placeholder="Az utazás neve" style="width:100%">', 'Létrehozás'); const nm = (v || '').trim(); if (!nm) return;
+      const me = myPerson(), u = me && (S.settings.units || []).find(x => x.members.includes(me.id));
+      const tr = { id: uid(), name: nm, from: '', to: '', hh: u ? [...u.members] : me ? [me.id] : S.people.map(p => p.id), friends: [], items: [], paid: {} };
+      await saveTrips([...trips(), tr]); ui.trip = tr.id; ui.tripAdd = false; go('trip'); return; }
+    case 'tripOpen': ui.trip = el.dataset.id; ui.tripAdd = false; go('trip'); return;
+    case 'tripRename': { const tr = tripById(el.dataset.t), v = await modal('Átnevezés', `<input type="text" value="${h(tr.name)}" style="width:100%">`, 'Mentés'); if (v && v.trim()) await tripUpd(tr.id, x => { x.name = v.trim(); return x; }); break; }
+    case 'tripHh': { const p = el.dataset.p; await tripUpd(el.dataset.t, x => { x.hh = x.hh.includes(p) ? x.hh.filter(i => i !== p) : [...x.hh, p]; if (!x.hh.includes(p)) x.items.forEach(it => { if (it.split && it.split.who) it.split.who = it.split.who.filter(k => k !== 'p:' + p); }); return x; }); break; }
+    case 'tripFriendAdd': { const inp = document.getElementById('tripFriend'), n = inp.value.trim(); if (!n) { inp.focus(); return; }
+      const known = friends().find(f => norm(f.name) === norm(n));
+      await tripUpd(el.dataset.t, x => { if (!x.friends.some(f => norm(f) === norm(n))) x.friends.push(known ? known.name : n); return x; }); break; }
+    case 'tripGroup': { const g = fgroups().find(x => x.id === el.dataset.g); if (g) await tripUpd(el.dataset.t, x => { g.members.forEach(n => { if (!x.friends.some(f => norm(f) === norm(n))) x.friends.push(n); }); return x; }); break; }
+    case 'tripFriendDel': { const n = el.dataset.n, tr = tripById(el.dataset.t);
+      if (tr.items.some(it => it.by && norm(it.by) === norm(n))) { toast(`${n} fizetett is valamit az utazáson. Előbb vedd ki azt a tételt.`, true); return; }
+      const before = trips(); await tripUpd(tr.id, x => { x.friends = x.friends.filter(f => f !== n); x.items.forEach(it => { if (it.split && it.split.who) it.split.who = it.split.who.filter(k => k !== 'f:' + n); if (it.split && it.split.amt) delete it.split.amt['f:' + n]; }); return x; });
+      toast(`${n} kivéve.`, { action: { label: 'Visszavonás', fn: () => saveTrips(before).then(render) } }); break; }
+    case 'tripAddOpen': ui.tripAdd = !ui.tripAdd; break;
+    case 'tripAddTx': await tripUpd(el.dataset.t, x => { if (!x.items.some(i => i.tx === id)) x.items.push({ id: uid(), tx: id, split: null }); return x; }); break;
+    case 'tripAddFriend': await tripAddFriend(tripById(el.dataset.t)); break;
+    case 'tripSplit': { const tr = tripById(el.dataset.t); await tripSplit(tr, tr.items.find(i => i.id === el.dataset.i)); break; }
+    case 'tripItemDel': { const before = trips(); await tripUpd(el.dataset.t, x => { x.items = x.items.filter(i => i.id !== el.dataset.i); return x; }); toast('Kivéve az utazásból.', { action: { label: 'Visszavonás', fn: () => saveTrips(before).then(render) } }); break; }
+    case 'tripMatch': { const n = el.dataset.n; await tripUpd(el.dataset.t, x => { x.paid = { ...(x.paid || {}), [norm(n)]: { tx: el.dataset.u, amount: +el.dataset.v } }; return x; }); offerAliasName(n, S.tx.find(x => x.id === el.dataset.u)); break; }
+    case 'tripCash': { const n = el.dataset.n; await tripUpd(el.dataset.t, x => { x.paid = { ...(x.paid || {}), [norm(n)]: { cash: today(), amount: +el.dataset.v } }; return x; }); toast('Készpénzben rendezve.'); break; }
+    case 'tripUnpay': { const n = el.dataset.n; await tripUpd(el.dataset.t, x => { const p = { ...(x.paid || {}) }; delete p[norm(n)]; x.paid = p; return x; }); break; }
+    case 'tripDel': { const tr = tripById(el.dataset.t); if (!(await modal('Utazás törlése', `<p>Törlöd a(z) <b>${h(tr.name)}</b> utazást? A banki tételek megmaradnak, csak az utazáshoz rendelés és az elszámolás tűnik el.</p>`, 'Törlés', true))) return;
+      const before = trips(); await saveTrips(before.filter(x => x.id !== tr.id)); toast('Utazás törölve.', { action: { label: 'Visszavonás', fn: () => saveTrips(before).then(() => { ui.trip = tr.id; go('trip'); }) } }); go('advances'); return; }
     case 'advCash': await advSet(el.dataset.a, el.dataset.i, { cash: today() }); toast('Készpénzben rendezve.'); break;
     case 'advUnpay': await advSet(el.dataset.a, el.dataset.i, null); break;
     case 'groupRename': await groupRename(el.dataset.id); return;
@@ -1866,6 +2056,8 @@ M.addEventListener('change', async e => {
   if (el.id === 'rInlMatch') { const v = el.value.trim(), r = S.rules.find(x => x.id === el.dataset.id); ui.rInl = null; if (v && r && v !== r.match) await ruleUpdate(r.id, { match: v }); render(); return; }
   if (el.id === 'ruleBy') { ui.ruleBy = el.value; render(); return; }
   if (el.id === 'impFile' && el.files[0]) { onFile(el.files[0]); return; }
+  if (el.dataset.trip) { const w = el.dataset.w; await tripUpd(el.dataset.trip, x => { x[w] = el.value; if (w === 'from' && x.to && x.to < el.value) x.to = el.value; return x; }); render(); return; }
+  if (act === 'tripPick') { if (!el.value) return; const n = el.dataset.n, u = el.value; await tripUpd(el.dataset.t, x => { x.paid = { ...(x.paid || {}), [norm(n)]: { tx: u, amount: +el.dataset.v } }; return x; }); offerAliasName(n, S.tx.find(x => x.id === u)); render(); return; }
   if (el.dataset.pf) { const P = ui; setPeriod(el.dataset.pf, el.dataset.w === 'from' ? el.value : P.from, el.dataset.w === 'to' ? el.value : P.to); render(); return; }
   if (el.dataset.f) { ui.txF[el.dataset.f] = el.value; ui.txF.page = 0; ui.keep.clear(); render(); return; }
   if (ui.imp && ui.imp.rows) {
@@ -2001,7 +2193,7 @@ M.addEventListener('dragleave', e => { const z = document.getElementById('dropZo
 M.addEventListener('drop', e => { const z = document.getElementById('dropZone'); if (!z) return; e.preventDefault(); z.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) onFile(f); });
 
 // ---------- start: sign in, choose household ----------
-const EDIT_PAGES = ['advances', 'tx', 'import', 'setPeople', 'setCats', 'accts'];
+const EDIT_PAGES = ['trip', 'advances', 'tx', 'import', 'setPeople', 'setCats', 'accts'];
 const ADMIN_PAGES = ['setPeople', 'setCats', 'welcome'];
 const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare', 'rInl', 'rUse', 'unitAdd', 'unitDel', 'unitToggle', 'cUseOpen', 'cUse', 'grpAdd', 'grpRename', 'grpMove', 'grpDel', 'ruleEdit', 'reSave', 'reShare'];
 const lc = x => String(x || '').toLowerCase();
@@ -2010,7 +2202,7 @@ function roleOf(S) {
   if (S.demo || S.ownedByMe) return 'admin';
   return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
 }
-const EDIT_ACTS = ['internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
+const EDIT_ACTS = ['tripNew', 'tripRename', 'tripHh', 'tripFriendAdd', 'tripGroup', 'tripFriendDel', 'tripAddTx', 'tripAddFriend', 'tripSplit', 'tripItemDel', 'tripMatch', 'tripCash', 'tripUnpay', 'tripDel', 'tripPick', 'internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');
