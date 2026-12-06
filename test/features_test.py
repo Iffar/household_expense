@@ -2,6 +2,8 @@
 import os, json, datetime
 src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'fake_google_test.py')).read()
 exec(src.split('with sync_playwright() as p:')[0])
+def fmt_ok(pg, v):
+    return pg.evaluate(f"document.querySelector('main .stats').innerText.includes(fmt({v}))")
 def mago(n,day):
     d=datetime.date.today().replace(day=1)
     y,m=d.year,d.month-n
@@ -57,6 +59,33 @@ with sync_playwright() as p:
     pg.click('[data-page=import]'); pg.wait_for_timeout(250)
     check(pg.locator('main .gperiod').count()==0, 'no period picker on Importálás')
     pg.click('[data-page=regular]'); pg.wait_for_timeout(250); pg.click('main [data-act=preset][data-p=all]'); pg.wait_for_timeout(300)
+    # year summary: this year against the same part of last year, by topic, expandable to categories
+    pg.evaluate("S.tx.push(...[['ly1','2025-03-10','eat',-20000],['ly2','2025-07-02','util',-15000],['ly3','2025-11-20','eat',-8000]].map(([id,date,category,amount])=>({id,date,payer:'p1',accountId:'otp',desc:'TAVALYI '+id,amount,currency:'HUF',category,sharedBy:null,deleted:false})))")
+    pg.click('[data-page=year]'); pg.wait_for_timeout(300)
+    yt=pg.inner_text('main'); print('year page:', yt[:300].replace('\n',' | '))
+    check('Éves összefoglaló' in yt and 'Témák szerint' in yt and 'Hónapról hónapra' in yt, 'year summary page renders')
+    n0=pg.locator('main table.yeart tr.sub-row').count(); pg.click('main table.yeart tr.grp >> nth=0'); pg.wait_for_timeout(250)
+    check(pg.locator('main table.yeart tr.sub-row').count()>n0, 'a topic expands into categories')
+    check('(ugyanígy)' in pg.inner_text('main') and pg.evaluate("document.querySelector('main .stats').innerText.includes(fmt(43000))"), 'this year is compared with the same part of last year')
+    y0=pg.inner_text('main .period .lbl'); pg.click('main [data-act=yearStep] >> nth=0'); pg.wait_for_timeout(250)
+    check(pg.inner_text('main .period .lbl')==str(int(y0)-1), 'previous year can be opened')
+    tot=pg.evaluate("(()=>{const y=document.querySelector('main .period .lbl').textContent;return Math.round(sum(S.tx.filter(t=>counted(t)&&t.date.startsWith(y))))})()")
+    check(fmt_ok(pg, tot), 'previous full year total matches the data')
+    pg.screenshot(path=T+'year.png', full_page=True)
+    # import reminder on Áttekintés
+    pg.evaluate("S.accounts.push({id:'oldacc',name:'Régi Revolut',owner:'p1',bank:'Revolut'});S.tx.push({id:'old1',date:'2026-01-05',payer:'p1',accountId:'oldacc',desc:'x',amount:-100,currency:'HUF',category:'eat',deleted:false})")
+    pg.click('[data-page=overview]'); pg.wait_for_timeout(300)
+    check('Ideje importálni' in pg.inner_text('main') and 'Régi Revolut' in pg.inner_text('main .remind'), 'stale account is listed on Áttekintés')
+    pg.click('main .remind [data-act=remindOff][data-id=oldacc]'); pg.wait_for_timeout(400)
+    check('Régi Revolut' not in pg.inner_text('main'), 'reminder can be turned off per account')
+    pg.click('#toast button'); pg.wait_for_timeout(400)
+    pg.click('main .remind [data-act=importAcct][data-id=oldacc]'); pg.wait_for_timeout(300)
+    check(pg.evaluate("document.getElementById('impAcct') && document.getElementById('impAcct').value")=='oldacc', 'clicking the account opens Importálás with it selected')
+    pg.evaluate("S.accounts=S.accounts.filter(a=>a.id!=='oldacc');S.tx=S.tx.filter(t=>t.id!=='old1'&&!/^ly/.test(t.id));S.settings.noRemind=S.accounts.map(a=>a.id)")
+    pg.click('[data-page=overview]'); pg.wait_for_timeout(300)
+    check(pg.locator('main .remind').count()==0, 'no reminder when nothing is stale')
+    pg.evaluate("S.settings.noRemind=[]")
+    pg.click('[data-page=regular]'); pg.wait_for_timeout(300)
     # subscriptions: the list holds the Előfizetések category; other recurring items are suggestions to accept or dismiss
     txt=pg.inner_text('main'); print('subs page:', txt[txt.find('Előfizetések'):][:400].replace('\n',' | '))
     check('NETFLIX' in txt.split('Ezek előfizetések?')[0], 'Netflix (Előfizetések category) is in the subscription list')

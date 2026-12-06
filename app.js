@@ -312,7 +312,7 @@ function render() {
   const n = S.tx.filter(t => t.amount < 0 && !t.category).length;
   const b = document.getElementById('untagBadge'); b.hidden = !n; b.textContent = n;
   const na = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length).length + trips().filter(tr => tripStatus(tr).open.length).length, ab = document.getElementById('advBadge'); ab.hidden = !na; ab.textContent = na;
-  const views = { trip: vTrip, advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
+  const views = { year: vYear, trip: vTrip, advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
   const needsData = ['overview', 'balance', 'categories', 'people', 'regular'].includes(ui.page) && !S.tx.length;
   const wn = document.getElementById('wizNav'); if (wn) wn.hidden = !(S.role === 'admin' && !obDone());
   const fab = document.getElementById('fab'); if (fab) fab.hidden = S.canEdit === false || ui.page === 'welcome';
@@ -527,6 +527,7 @@ function vOverview() {
   const short = v => v >= 1e6 ? (v / 1e6).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' M' : v >= 1000 ? Math.round(v / 1000) + ' e' : Math.round(v) + '';
   const selMonth = monthOf(ui.from, ui.to);
   return `<h1>Áttekintés</h1><p class="lead">A közös kassza állása és a kiválasztott időszak legfontosabb számai.</p>
+  ${staleNote()}
   ${B.P.length > 1 ? nextPayerHero(B, true) : ''}
   ${(() => { const sp = utilMonths().slice(-2).filter(m => m.spike).pop(); return sp ? `<p class="note warn">A közművek ${sp.y}. ${MONTHS[sp.m]} hónapban szokatlanul magasak: ${fmt(sp.v)}, ${Math.round((sp.v / sp.avg - 1) * 100)}%-kal több a szokásosnál. <a class="lnk" data-go="regular">Részletek</a></p>` : ''; })()}
   <div class="stats">
@@ -541,6 +542,65 @@ function vOverview() {
   ${list.length ? `<div class="card"><h2>Legnagyobb tételek</h2>${archiveNote(list)}<table>${expand(list).filter(t => !isSummary(t)).sort((a, b) => val(b) - val(a)).slice(0, 8).map(t => `<tr class="${S.canEdit === false || !S.tx.includes(t) ? '' : 'click'}" ${S.tx.includes(t) ? 'data-act="findTx"' : ''} data-q="${h((t.desc || '').slice(0, 40))}"><td class="small" style="white-space:nowrap">${fdate(t.date)}</td><td>${h(t.desc)}<div class="sub">${pdot(t.payer)}${h(pname(t.payer))}, ${h(catName(t.category))}</div></td><td class="n">${fmt(val(t))}${t.currency && t.currency !== 'HUF' ? `<div class="small mute">${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}</div>` : ''}</td></tr>`).join('')}</table></div>` : ''}`;
 }
 
+// ---------- YEAR SUMMARY (Éves összefoglaló): a year against the one before, by topic and category ----------
+function vYear() {
+  const ys = [...new Set(S.tx.filter(counted).map(t => t.date.slice(0, 4)))].sort();
+  const now = today(), cy = now.slice(0, 4);
+  const y = ui.year && ys.includes(ui.year) ? ui.year : (ys.includes(cy) ? cy : ys[ys.length - 1] || cy), py = String(+y - 1);
+  // The running year is compared with the same part of last year, so the numbers are fair.
+  const cut = y === cy ? now.slice(5) : '12-31';
+  const inY = (t, yy) => t.date.startsWith(yy) && t.date.slice(5) <= cut;
+  const cur = S.tx.filter(t => counted(t) && inY(t, y)), prev = S.tx.filter(t => counted(t) && inY(t, py));
+  const T = sum(cur), P = sum(prev), hasP = prev.length > 0;
+  const pct = (a, b) => b > 0 ? Math.round((a / b - 1) * 100) : null;
+  const delta = (a, b) => { if (!hasP) return '<span class="mute">–</span>'; const d = a - b, q = pct(a, b); return `<span class="${d > 0.5 ? 'neg' : d < -0.5 ? 'pos' : 'mute'}">${d > 0.5 ? '+' : d < -0.5 ? '−' : ''}${fmt(Math.abs(d))}${q != null && Math.abs(d) > 0.5 ? ` <span class="small">(${q > 0 ? '+' : ''}${q}%)</span>` : b <= 0 && a > 0 ? ' <span class="small">(új)</span>' : ''}</span>`; };
+  const byC = (l) => { const m = {}; l.forEach(t => { const k = t.category || ''; m[k] = (m[k] || 0) + val(t); }); return m; };
+  const cC = byC(cur), cP = byC(prev);
+  const grpOf = k => k ? (cat(k) || {}).grp || 'Egyéb' : 'Kategória nélkül';
+  const G = {}; new Set([...Object.keys(cC), ...Object.keys(cP)]).forEach(k => { const g = grpOf(k); (G[g] = G[g] || { c: 0, p: 0, cats: [] }); G[g].c += cC[k] || 0; G[g].p += cP[k] || 0; G[g].cats.push({ k, c: cC[k] || 0, p: cP[k] || 0 }); });
+  const gl = Object.entries(G).sort((a, b) => b[1].c - a[1].c), gmax = Math.max(1, ...gl.map(([, v]) => Math.max(v.c, v.p)));
+  const ms = MONTHS.map((_, i) => { const k = String(i + 1).padStart(2, '0'); return { i, c: sum(cur.filter(t => t.date.slice(5, 7) === k)), p: sum(prev.filter(t => t.date.slice(5, 7) === k)) }; });
+  const mmax = Math.max(1, ...ms.map(m => Math.max(m.c, m.p))), nM = y === cy ? +now.slice(5, 7) : 12;
+  const top = ms.slice(0, nM).reduce((a, m) => m.c > a.c ? m : a, { c: -1 });
+  const moves = hasP ? Object.keys({ ...cC, ...cP }).map(k => ({ k, d: (cC[k] || 0) - (cP[k] || 0) })).filter(x => Math.abs(x.d) >= 1000).sort((a, b) => b.d - a.d) : [];
+  const ppl = S.people.map(p => ({ p, c: sum(cur, t => portion(t, p.id)), pr: sum(prev, t => portion(t, p.id)) })).filter(x => x.c || x.pr);
+  const short = v => v >= 1e6 ? (v / 1e6).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' M' : v >= 1000 ? Math.round(v / 1000) + ' e' : Math.round(v) + '';
+  const yi = ys.indexOf(y);
+  return `<h1>Éves összefoglaló</h1><p class="lead">Mire ment el a pénz egy év alatt, és mennyiben más, mint az előző évben.</p>
+  <div class="period"><div class="step"><button data-act="yearStep" data-y="${ys[yi - 1] || ''}" ${yi > 0 ? '' : 'disabled'} aria-label="Előző év">◀</button><span class="lbl">${y}</span><button data-act="yearStep" data-y="${ys[yi + 1] || ''}" ${yi >= 0 && yi < ys.length - 1 ? '' : 'disabled'} aria-label="Következő év">▶</button></div>
+    ${y === cy ? `<span class="small mute">Az idei év január 1. és ${fdate(now)} között, a tavalyi év ugyanezen időszakával összevetve.</span>` : ''}</div>
+  ${archiveNote(cur.concat(prev))}
+  <div class="stats"><div class="stat"><div class="l">Összes kiadás ${y}</div><div class="v">${fmt(T)}</div>${hasP ? `<div class="small">${delta(T, P)} ${py}-hoz képest</div>` : ''}</div>
+    <div class="stat"><div class="l">${py}${y === cy ? ' (ugyanígy)' : ''}</div><div class="v">${hasP ? fmt(P) : '–'}</div></div>
+    <div class="stat"><div class="l">Havi átlag</div><div class="v">${fmt(T / nM)}</div></div>
+    <div class="stat"><div class="l">Legtöbb</div><div class="v">${top.c > 0 ? MONTHS[top.i] : '–'}</div>${top.c > 0 ? `<div class="small">${fmt(top.c)}</div>` : ''}</div></div>
+  ${!cur.length ? `<div class="card">${empty(`${y}-ben még nincs kiadás.`)}</div>` : `
+  <div class="card"><h2>Hónapról hónapra</h2><div class="months yearm">${ms.map(m => `<div class="m" title="${MONTHS[m.i]}: ${y}: ${fmt(m.c)}${hasP ? `, ${py}: ${fmt(m.p)}` : ''}"><span class="tip">${short(m.c)}</span><div class="pair">${hasP ? `<div class="col prev" style="height:${m.p / mmax * 100}%"></div>` : ''}<div class="col" style="height:${m.c / mmax * 100}%"></div></div><div class="ml">${MSHORT[m.i]}</div></div>`).join('')}</div>
+    ${hasP ? `<p class="small mute" style="margin:10px 0 0"><span class="lg prev"></span> ${py} <span class="lg"></span> ${y}</p>` : ''}</div>
+  <div class="card"><h2>Témák szerint</h2><p class="small mute" style="margin-top:0">Kattints egy témára a kategóriákért.</p>
+    <table class="yeart"><tr><th>Téma</th><th class="n">${py}</th><th class="n">${y}</th><th class="n">Változás</th></tr>
+    ${gl.map(([g, v], gi) => `<tr class="click grp" data-act="yearGrp" data-g="${gi}"><td><b>${h(g)}</b><div class="ybars">${hasP ? `<div class="bar prev" style="width:${v.p / gmax * 100}%"></div>` : ''}<div class="bar" style="width:${v.c / gmax * 100}%"></div></div></td><td class="n mute">${hasP ? fmt(v.p) : '–'}</td><td class="n"><b>${fmt(v.c)}</b></td><td class="n">${delta(v.c, v.p)}</td></tr>
+      ${(ui.yearOpen || []).includes(gi) ? v.cats.sort((a, b) => b.c - a.c).map(c => `<tr class="sub-row"><td style="padding-left:22px">${h(c.k ? catName(c.k) : 'Kategória nélkül')}</td><td class="n mute">${hasP ? fmt(c.p) : '–'}</td><td class="n">${fmt(c.c)}</td><td class="n">${delta(c.c, c.p)}</td></tr>`).join('') : ''}`).join('')}
+    <tr class="tot"><td><b>Összesen</b></td><td class="n mute">${hasP ? fmt(P) : '–'}</td><td class="n"><b>${fmt(T)}</b></td><td class="n">${delta(T, P)}</td></tr></table></div>
+  ${moves.length ? `<div class="card"><h2>A legnagyobb változások</h2><div class="cols2"><div><h3 class="small">Többet költöttetek</h3><table>${moves.filter(x => x.d > 0).slice(0, 5).map(x => `<tr><td>${h(x.k ? catName(x.k) : 'Kategória nélkül')}</td><td class="n neg">+${fmt(x.d)}</td></tr>`).join('') || '<tr><td class="mute small">semmire</td></tr>'}</table></div>
+    <div><h3 class="small">Kevesebbet költöttetek</h3><table>${moves.filter(x => x.d < 0).reverse().slice(0, 5).map(x => `<tr><td>${h(x.k ? catName(x.k) : 'Kategória nélkül')}</td><td class="n pos">−${fmt(-x.d)}</td></tr>`).join('') || '<tr><td class="mute small">semmire</td></tr>'}</table></div></div></div>` : ''}
+  ${ppl.length > 1 ? `<div class="card"><h2>Személyenként</h2><p class="small mute" style="margin-top:0">A saját vásárlás az övé, a közösből a ráeső rész.</p><table><tr><th>Személy</th><th class="n">${py}</th><th class="n">${y}</th><th class="n">Változás</th></tr>${ppl.map(x => `<tr><td>${pdot(x.p.id)}${h(x.p.name)}</td><td class="n mute">${hasP ? fmt(x.pr) : '–'}</td><td class="n">${fmt(x.c)}</td><td class="n">${delta(x.c, x.pr)}</td></tr>`).join('')}</table></div>` : ''}`}`;
+}
+// ---------- import reminder: accounts whose latest item is old ----------
+const STALE_DAYS = 14;
+function staleAccounts() {
+  if (S.canEdit === false) return [];
+  const off = new Set(S.settings.noRemind || []), mine = S.role === 'member' ? new Set(myAccounts().map(a => a.id)) : null;
+  return S.accounts.filter(a => !off.has(a.id) && (!mine || mine.has(a.id))).map(a => {
+    const last = S.tx.filter(t => t.accountId === a.id && !isSummary(t)).reduce((m, t) => t.date > m ? t.date : m, '');
+    return { a, last, days: last ? Math.floor((new Date(today()) - new Date(last)) / 864e5) : null };
+  }).filter(x => x.days == null || x.days > STALE_DAYS).sort((x, y) => (y.days ?? 1e9) - (x.days ?? 1e9));
+}
+function staleNote() {
+  const l = staleAccounts(); if (!l.length) return '';
+  return `<div class="note sun small remind"><b>Ideje importálni:</b> ${l.length === 1 ? 'ennél a számlánál' : 'ezeknél a számláknál'} régi a legutóbbi tétel.
+    <div class="rlist">${l.map(x => `<span class="rchip"><button class="lnk" data-act="importAcct" data-id="${x.a.id}">${h(x.a.name)} (${h(pname(x.a.owner))})</button> <span class="mute">${x.last ? `${fdate(x.last)}, ${x.days} napja` : 'még nincs tétel'}</span><button class="x" data-act="remindOff" data-id="${x.a.id}" title="Erről a számláról ne emlékeztess" aria-label="Ne emlékeztess">✕</button></span>`).join('')}</div></div>`;
+}
 // ---------- BALANCE ----------
 function vBalance() {
   const f = ui.balAll ? '' : ui.from, to = ui.balAll ? '' : ui.to;
@@ -1078,6 +1138,7 @@ function vAccts() {
     ${S.role === 'admin' ? `<label>Kié<select data-act="aowner" data-id="${a.id}">${personOpts(a.owner)}</select></label>` : `<div><span class="fl">Kié</span><b>${h(pname(a.owner))}</b></div>`}
     <div><span class="fl">Tételek</span><b>${S.tx.filter(t => t.accountId === a.id).length}</b></div>
     <label class="chkrow"><input type="checkbox" data-act="aincoming" data-id="${a.id}" ${(S.settings.noIncoming || []).includes(a.id) ? '' : 'checked'} ${canEditAcct(a) ? '' : 'disabled'} style="margin-top:3px"><span><b>Bejövő pénz használata</b><br><span class="small mute">A bejövő tételeket (fizetés, visszautalás, feltöltés) importáláskor mindig elmentem. Ha ez be van kapcsolva, látszanak a tranzakciók között, és felhasználom őket a megelőlegezések visszafizetéséhez és a saját számlák közötti átvezetések felismeréséhez. Kikapcsolva rejtve maradnak. Költésként sosem számítanak.</span></span></label>
+    <label class="chkrow"><input type="checkbox" data-act="aremind" data-id="${a.id}" ${(S.settings.noRemind || []).includes(a.id) ? '' : 'checked'} ${canEditAcct(a) ? '' : 'disabled'} style="margin-top:3px"><span><b>Emlékeztető importáláshoz</b><br><span class="small mute">Az Áttekintésen szólok, ha ennek a számlának a legutóbbi tétele ${STALE_DAYS} napnál régebbi.</span></span></label>
     ${a.mapping && a.mapping.map && a.mapping.map.skipIncoming && !S.tx.some(t => t.accountId === a.id && t.amount > 0) ? `<p class="note sun small" style="flex-basis:100%;margin:0">Korábban ennél a számlánál a bejövő tételek kimaradtak az importból. Ha kellenek, importáld újra a kivonatokat: a már meglévő tételeket nem duplázom, csak a hiányzókat veszem fel.</p>` : ''}
     <div class="act">${a.mapping ? `<button class="b small" data-act="forgetMap" data-id="${a.id}" title="Az oszlopok párosítását a következő importnál újra megkérdezi">Oszlopbeállítás törlése</button>` : ''}<button class="b small d" data-act="delAcct" data-id="${a.id}">Számla törlése</button></div></div></div>
   <div class="card"><h2>Banki kategóriák párosítása</h2>
@@ -1900,6 +1961,11 @@ M.addEventListener('click', async e => {
     case 'subsYes': await subsYes(el.dataset.k); break;
     case 'subsNo': { const k = el.dataset.k; await subsNo(k, true); toast('Nem ajánlom többé.', { action: { label: 'Visszavonás', fn: async () => { await subsNo(k, false); render(); } } }); break; }
     case 'subsReset': { const old = S.settings.subsNo || []; S.settings.subsNo = []; await call('setSetting', 'subsNo', []); toast(`${old.length} javaslat visszahozva.`); break; }
+    case 'yearStep': if (el.dataset.y) { ui.year = el.dataset.y; ui.yearOpen = []; } break;
+    case 'yearGrp': { const g = +el.dataset.g, o = ui.yearOpen || []; ui.yearOpen = o.includes(g) ? o.filter(x => x !== g) : [...o, g]; break; }
+    case 'importAcct': ui.impAcct = id; go('import'); return;
+    case 'remindOff': { const a = acct(id); S.settings.noRemind = [...new Set([...(S.settings.noRemind || []), id])]; await call('setSetting', 'noRemind', S.settings.noRemind);
+      toast(`${a.name}: nem emlékeztetlek többé. A Számlák oldalon visszakapcsolhatod.`, { action: { label: 'Visszavonás', fn: async () => { S.settings.noRemind = S.settings.noRemind.filter(x => x !== id); await call('setSetting', 'noRemind', S.settings.noRemind); render(); } } }); break; }
     case 'advCash': await advSet(el.dataset.a, el.dataset.i, { cash: today() }); toast('Készpénzben rendezve.'); break;
     case 'advUnpay': await advSet(el.dataset.a, el.dataset.i, null); break;
     case 'groupRename': await groupRename(el.dataset.id); return;
@@ -2151,6 +2217,7 @@ M.addEventListener('change', async e => {
       return;
     case 'unitName': await saveUnits((S.settings.units || []).map(u => u.id === id ? { ...u, name: el.value.trim() } : u)); render(); return;
     case 'pname': person(id).name = el.value.trim() || '?'; await call('saveColl', 'people', S.people); return;
+    case 'aremind': { if (!canEditAcct(acct(id))) return; const cur = (S.settings.noRemind || []).filter(x => x !== id); S.settings.noRemind = el.checked ? cur : [...cur, id]; await call('setSetting', 'noRemind', S.settings.noRemind); render(); return; }
     case 'aincoming': { if (!canEditAcct(acct(id))) return; const cur = (S.settings.noIncoming || []).filter(x => x !== id); S.settings.noIncoming = el.checked ? cur : [...cur, id]; await call('setSetting', 'noIncoming', S.settings.noIncoming); toast(el.checked ? 'A bejövő pénz ennél a számlánál újra látszik.' : 'A bejövő pénz ennél a számlánál rejtve marad.'); render(); return; }
     case 'aname': if (!canEditAcct(acct(id))) return; acct(id).name = el.value.trim() || 'Számla'; await call('saveColl', 'accounts', S.accounts); return;
     case 'aowner': acct(id).owner = el.value; S.tx.forEach(x => { if (x.accountId === id) x.payer = el.value; }); await call('setAccountOwner', id, el.value, S.accounts); return;
@@ -2251,7 +2318,7 @@ function roleOf(S) {
   if (S.demo || S.ownedByMe) return 'admin';
   return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
 }
-const EDIT_ACTS = ['subsYes', 'subsNo', 'subsReset', 'tripNew', 'tripRename', 'tripHh', 'tripFriendAdd', 'tripGroup', 'tripFriendDel', 'tripAddTx', 'tripAddFriend', 'tripSplit', 'tripItemDel', 'tripMatch', 'tripCash', 'tripUnpay', 'tripDel', 'tripPick', 'internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
+const EDIT_ACTS = ['remindOff', 'subsYes', 'subsNo', 'subsReset', 'tripNew', 'tripRename', 'tripHh', 'tripFriendAdd', 'tripGroup', 'tripFriendDel', 'tripAddTx', 'tripAddFriend', 'tripSplit', 'tripItemDel', 'tripMatch', 'tripCash', 'tripUnpay', 'tripDel', 'tripPick', 'internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');

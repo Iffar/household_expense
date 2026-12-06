@@ -367,3 +367,18 @@ tr.ign td .intrl a{color:var(--ink2)}
 .gperiod{position:sticky;top:0;z-index:5;background:var(--paper);padding:10px 0;margin:-10px 0 18px;border-bottom:1px solid var(--line2)}
 .months .m.outp{opacity:.4}
 h2.secth{font-size:20px;margin:26px 0 12px}
+/* year summary */
+.yearm .pair{display:flex;align-items:flex-end;gap:2px;width:100%;height:100%;justify-content:center}
+.yearm .pair .col{width:44%;flex:none}
+.yearm .col.prev,.bar.prev,.lg.prev{background:#cfd8dc}
+.lg{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--lake);vertical-align:-1px;margin:0 2px 0 8px}
+.ybars{display:flex;flex-direction:column;gap:3px;margin-top:5px;max-width:320px}
+.ybars .bar{height:6px}
+table.yeart tr.tot td{border-top:2px solid var(--line)}
+table.yeart tr.sub-row td{font-size:14px;color:var(--ink2)}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:640px){.cols2{grid-template-columns:1fr}}
+/* import reminder */
+.remind .rlist{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.remind .rchip{display:inline-flex;align-items:center;gap:6px}
+.remind button.lnk{background:none;border:0;padding:0;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;color:inherit}
