@@ -63,15 +63,17 @@ def handle(route, request):
     if request.method=='GET': return ok({'values':[[r[0]] if r else [] for r in read(tab,s,e)]})
     raise Exception('unhandled '+request.method+' '+path)
 
-PERMS={}; VIEWER=[False]
+PERMS={}; VIEWER=[False]; OWNED=[True]; ME=['owner@example.com']
 def drive(route, request):
     u=urllib.parse.urlparse(request.url); parts=u.path.split('/')
+    if parts[-1]=='about':
+        return route.fulfill(status=200,content_type='application/json',body=json.dumps({'user':{'emailAddress':ME[0],'displayName':'Teszt'}}))
     if len(parts)==4:  # files.list
         files=[{'id':k,'name':v['title'],'ownedByMe':True,'owners':[{'displayName':'Én'}]} for k,v in SHEETS.items()]
         return route.fulfill(status=200,content_type='application/json',body=json.dumps({'files':files}))
     fid=parts[4]
     if len(parts)==5 and request.method=='GET':
-        return route.fulfill(status=200,content_type='application/json',body=json.dumps({'capabilities':{'canEdit':not VIEWER[0],'canShare':not VIEWER[0]}}))
+        return route.fulfill(status=200,content_type='application/json',body=json.dumps({'ownedByMe':OWNED[0],'capabilities':{'canEdit':not VIEWER[0],'canShare':not VIEWER[0]}}))
     if len(parts)==5:  # PATCH tag
         SHEETS[fid]['tag']=json.loads(request.post_data); return route.fulfill(status=200,content_type='application/json',body='{}')
     L=PERMS.setdefault(fid,[{'id':'own','emailAddress':'owner@example.com','displayName':'Tulaj','role':'owner','type':'user'}])
@@ -134,7 +136,7 @@ with sync_playwright() as p:
     nav('overview'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'overview.png',full_page=True)
     nav('people'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'people.png',full_page=True)
     nav('setData'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'setdata.png',full_page=True)
-    pg.fill('#invEmail','csalad@example.com'); pg.select_option('#invRole','reader'); pg.click('[data-act=invite]'); pg.wait_for_timeout(600)
+    pg.fill('#invEmail','csalad@example.com'); pg.select_option('#invRole','viewer'); pg.click('[data-act=invite]'); pg.wait_for_timeout(600)
     print('invite dialog:', pg.inner_text('#modal').replace('\n',' | ')[:200], '| gmail link ok:', '%3Fh%3DSS1' in pg.get_attribute('#modal a.p','href'))
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'invite-modal.png'); pg.click('#mYes'); pg.wait_for_timeout(300)
     print('after invite:', [ (x['emailAddress'],x['role']) for x in PERMS['SS1']])
@@ -156,6 +158,20 @@ with sync_playwright() as p:
     pg.click('tr[data-st=open] >> nth=0'); pg.wait_for_timeout(800)
     print('opened:', pg.inner_text('#hhName'), '| tagged:', [k for k,v in SHEETS.items() if 'tag' in v])
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'after-switch.png')
+    # member mode: editor, not owner, not admin
+    OWNED[0]=False; ME[0]='tag@example.com'; pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(900)
+    print('member menu:', [a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()])
+    nav('import'); pg.select_option('#impAcct',index=0); pg.set_input_files('#impFile',T+'otp2.csv'); pg.wait_for_timeout(500)
+    print('member import preview:', pg.inner_text('main').split('Előnézet')[1][:260].replace('\n',' | '))
+    pg.click('[data-act=doImport]'); pg.wait_for_timeout(600)
+    nav('tx'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300)
+    for d in ['Cinema City','Pizza Hut','Utalás saját']:
+        r=pg.locator('tr',has_text=d); print('  ',d,'->', r.locator('select').evaluate('e=>e.options[e.selectedIndex].text'))
+    # admin promoted
+    SHEETS['SS1']['tabs']['Beállítások'].append(['admins', json.dumps(['tag@example.com'])])
+    pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(900)
+    print('promoted admin menu:', [a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()])
+    OWNED[0]=True; ME[0]='owner@example.com'
     # viewer mode
     VIEWER[0]=True; pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(800)
     vis=[a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()]

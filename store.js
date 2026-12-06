@@ -9,7 +9,7 @@ const APP_TAG = 'haztartasi-kiadasok';
 
 // Tabs in the spreadsheet. Column headers are Hungarian so the sheet is readable by people too.
 const TABS = {
-  tx: { tab: 'Tranzakciók', cols: [['id', 'Azonosító'], ['date', 'Dátum'], ['payer', 'Fizette'], ['accountId', 'Számla'], ['desc', 'Leírás'], ['amount', 'Összeg'], ['currency', 'Pénznem'], ['category', 'Kategória'], ['sharedBy', 'Közös ezekkel'], ['manual', 'Kézi'], ['deleted', 'Törölve']] },
+  tx: { tab: 'Tranzakciók', cols: [['id', 'Azonosító'], ['date', 'Dátum'], ['payer', 'Fizette'], ['accountId', 'Számla'], ['desc', 'Leírás'], ['amount', 'Összeg'], ['currency', 'Pénznem'], ['category', 'Kategória'], ['sharedBy', 'Közös ezekkel'], ['manual', 'Kézi'], ['deleted', 'Törölve'], ['bankCat', 'Bank kategória']] },
   people: { tab: 'Személyek', cols: [['id', 'Azonosító'], ['name', 'Név']] },
   accounts: { tab: 'Számlák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['bank', 'Bank'], ['owner', 'Tulajdonos'], ['mapping', 'Oszlopbeállítás (JSON)']] },
   categories: { tab: 'Kategóriák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['grp', 'Csoport']] },
@@ -139,8 +139,9 @@ class SheetStore {
     const [res, meta, caps] = await Promise.all([
       gfetch(`${SAPI}/${this.id}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE`),
       gfetch(`${SAPI}/${this.id}?fields=properties.title,spreadsheetUrl`),
-      gfetch(`${DAPI}/${this.id}?fields=capabilities(canEdit,canShare)&supportsAllDrives=true`).catch(() => ({ capabilities: { canEdit: true, canShare: true } })),
+      gfetch(`${DAPI}/${this.id}?fields=ownedByMe,capabilities(canEdit,canShare)&supportsAllDrives=true`).catch(() => ({ ownedByMe: false, capabilities: { canEdit: true, canShare: true } })),
     ]);
+    if (!SheetStore.me) SheetStore.me = await gfetch(`https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)`).then(r => r.user).catch(() => ({}));
     this.meta = { title: meta.properties.title, url: meta.spreadsheetUrl };
     const out = { settings: {} };
     kinds.forEach((k, i) => {
@@ -161,6 +162,8 @@ class SheetStore {
     out.title = this.meta.title; out.url = this.meta.url;
     const c = (caps && caps.capabilities) || {};
     out.canEdit = c.canEdit !== false; out.canShare = c.canShare !== false;
+    out.ownedByMe = !!caps.ownedByMe; out.me = SheetStore.me || {};
+    if (out.canEdit) gfetch(`${SAPI}/${this.id}/values/${encodeURIComponent(q(TABS.tx.tab) + '!A1')}?valueInputOption=RAW`, { method: 'PUT', body: JSON.stringify({ values: [TABS.tx.cols.map(c => c[1])] }) }).catch(() => {});
     this.settings = out.settings;
     return out;
   }
@@ -252,6 +255,7 @@ class SheetStore {
       return { googleMail: true };
     }
   }
+  setPermRole(permId, role) { return gfetch(`${DAPI}/${this.id}/permissions/${encodeURIComponent(permId)}?supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ role }) }); }
   unshare(permId) { return gfetch(`${DAPI}/${this.id}/permissions/${encodeURIComponent(permId)}?supportsAllDrives=true`, { method: 'DELETE' }); }
 }
 
@@ -259,7 +263,7 @@ class SheetStore {
 class DemoStore {
   constructor() { this.key = 'hz-demo'; this.d = JSON.parse(localStorage.getItem(this.key) || 'null') || makeDefaults(); this.d.tx = this.d.tx || []; }
   _save() { localStorage.setItem(this.key, JSON.stringify(this.d)); }
-  async loadAll() { return { ...JSON.parse(JSON.stringify(this.d)), tx: this.d.tx.filter(t => !t.deleted), title: 'Próba háztartás', url: null, demo: true, canEdit: true, canShare: false }; }
+  async loadAll() { return { ...JSON.parse(JSON.stringify(this.d)), tx: this.d.tx.filter(t => !t.deleted), title: 'Próba háztartás', url: null, demo: true, canEdit: true, canShare: false, ownedByMe: true, me: {} }; }
   async saveColl(name, list) { this.d[name] = JSON.parse(JSON.stringify(list)); this._save(); }
   async addTx(list) { this.d.tx.push(...JSON.parse(JSON.stringify(list))); this._save(); }
   async updateTxMany(ch) { ch.forEach(c => { const t = this.d.tx.find(x => x.id === c.id); if (t) Object.assign(t, c); }); this._save(); }

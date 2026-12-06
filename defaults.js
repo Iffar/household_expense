@@ -1,4 +1,11 @@
 "use strict";
+// Bank's own transaction categories (e.g. OTP "Tranzakció kategória") -> app categories, used when no rule matches.
+// Empty string = leave for review (e.g. transfers can be anything).
+const DEFAULT_BANKCAT_MAP = {
+  'Bevásárlás': 'groc', 'Élelmiszer': 'groc', 'Vendéglátás': 'eatout', 'Szórakozás': 'fun', 'Egészség, szépség': 'health',
+  'Otthon': 'supplies', 'Közlekedés': 'transport', 'Utazás': 'travel', 'Ruházat': 'shop', 'Rezsi': 'util', 'Közüzem': 'util',
+  'Telekommunikáció': 'phone', 'Előfizetések': 'subs', 'Utalás': '', 'Készpénzfelvétel': '',
+};
 // Starting data for a new household
 
 // Starting data for a new database: people, Hungarian categories and merchant rules.
@@ -32,6 +39,6 @@ function makeDefaults() {
   add('health', null, 'patika', 'gyógyszertár', 'gyogyszertar', 'benu');
   return {
     people, accounts: [], categories, rules, settlements: [], tx: [],
-    settings: { rates: { EUR: 390, USD: 360, GBP: 460, CHF: 410 } },
+    settings: { rates: { EUR: 390, USD: 360, GBP: 460, CHF: 410 }, bankCatMap: { ...DEFAULT_BANKCAT_MAP }, admins: [] },
   };
 }

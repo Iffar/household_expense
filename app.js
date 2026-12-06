@@ -81,10 +81,14 @@ function applyRules(list) {
       t.category = r.category;
       if (r.shared_by && r.shared_by.length && !t.sharedBy) t.sharedBy = [...r.shared_by];
       changed.push({ id: t.id, category: t.category, sharedBy: t.sharedBy });
+    } else if (t.bankCat && bankMap()[t.bankCat] && cat(bankMap()[t.bankCat])) {
+      t.category = bankMap()[t.bankCat];
+      changed.push({ id: t.id, category: t.category, sharedBy: t.sharedBy });
     }
   }
   return changed;
 }
+const bankMap = () => S.settings.bankCatMap || DEFAULT_BANKCAT_MAP;
 const suggestKey = desc => (desc || '').toLowerCase().split('·').pop().replace(/[0-9*#/\\_:;,.()\[\]-]+/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ');
 
 // ---------- period ----------
@@ -129,7 +133,7 @@ document.getElementById('side').addEventListener('click', e => {
   const a = e.target.closest('[data-page]'); if (a) go(a.dataset.page);
 });
 function go(page, opts = {}) {
-  if (S && S.canEdit === false && EDIT_PAGES.includes(page)) page = 'overview';
+  if (S && ((S.role === 'viewer' && EDIT_PAGES.includes(page)) || (S.role === 'member' && ADMIN_PAGES.includes(page)))) page = 'overview';
   ui.page = page; Object.assign(ui, opts);
   if (page !== 'tx') ui.keep.clear();
   render();
@@ -334,7 +338,7 @@ function txRow(t) {
   const chips = S.people.map(p => { const on = s.includes(p.id); return `<span class="chip ${on && !shared ? 'own' : on ? 'on' : ''}" data-act="share" data-id="${t.id}" data-p="${p.id}" title="${h(p.name)}">${h(p.name.slice(0, 2))}</span>`; }).join('') + `<span class="chip" data-act="shareAll" data-id="${t.id}" title="Mindenki">Mind</span>`;
   const a = acct(t.accountId);
   const cls = ui.keep.has(t.id) ? 'done' : (!inc && !t.category ? 'untag' : '');
-  return `<tr class="${cls}"><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(pname(t.payer))}</td><td>${h(t.desc)}<div class="small mute">${h(a ? a.name : 'Készpénz / kézi')}</div></td>
+  return `<tr class="${cls}"><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(pname(t.payer))}</td><td>${h(t.desc)}<div class="small mute">${h(a ? a.name : 'Készpénz / kézi')}${t.bankCat ? ' · bank: ' + h(t.bankCat) : ''}</div></td>
     <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute">≈ ${fmt(Math.abs(t.amount) * rate(t.currency))}</div>` : 'Ft'}</td>
     <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${t.id}" style="max-width:190px">${catOpts(t.category)}</select>`}</td>
     <td style="white-space:nowrap">${inc || t.category === IGNORE ? '' : chips}</td>
@@ -344,6 +348,7 @@ function txRow(t) {
 // ---------- IMPORT ----------
 function vImport() {
   const head = `<h1>Importálás</h1><p class="lead">Töltsd le a bank appjából vagy netbankjából a számlakivonatot CSV vagy Excel formában, és válaszd ki itt. A fájlt csak ez a program olvassa, sehova nem küldi. Ha ugyanazt az időszakot kétszer töltöd be, a már meglévő tételeket kihagyja.</p>`;
+  if (!S.accounts.length && S.role === 'member') return head + `<div class="card">Még nincs felvéve bankszámla. Kérd meg az admint, hogy vegye fel a kártyádat.</div>`;
   if (!S.accounts.length) return head + `<div class="card">Előbb vegyél fel legalább egy bankszámlát vagy kártyát a <a class="lnk" data-go="setPeople">Személyek és számlák</a> oldalon.</div>`;
   const I = ui.imp;
   let out = head + `<div class="card"><div class="row"><span>Számla:</span><select id="impAcct">${S.accounts.map(a => `<option value="${a.id}" ${I && I.acct === a.id ? 'selected' : ''}>${h(a.name)} (${h(pname(a.owner))})</option>`).join('')}</select>
@@ -362,6 +367,7 @@ function vImport() {
       ${M.mode === 'single' ? `<tr><td></td><td><select data-m="amount">${colOpts(M.amount)}</select> <label class="small"><input type="checkbox" id="mFlip" ${M.flip ? 'checked' : ''}> a kiadás pozitív számként szerepel</label></td></tr>`
         : `<tr><td>Terhelés (kiadás)</td><td><select data-m="debit">${colOpts(M.debit)}</select></td></tr><tr><td>Jóváírás (bevétel)</td><td><select data-m="credit">${colOpts(M.credit)}</select></td></tr>`}
       <tr><td>Leírás</td><td><select data-m="desc1">${colOpts(M.desc1)}</select> + <select data-m="desc2">${colOpts(M.desc2)}</select></td></tr>
+      <tr><td>Bank kategóriája</td><td><select data-m="bankCat">${colOpts(M.bankCat ?? -1)}</select> <span class="small mute">(ha a kivonatban van ilyen oszlop)</span></td></tr>
       <tr><td>Pénznem</td><td><select data-m="curCol">${colOpts(M.curCol)}</select> vagy mindig <select id="mCur">${['HUF', ...Object.keys(rates())].map(c => `<option ${c === M.cur ? 'selected' : ''}>${c}</option>`).join('')}</select></td></tr>
       <tr><td></td><td><label><input type="checkbox" id="mSkip" ${M.skipIncoming ? 'checked' : ''}> Bejövő pénz kihagyása (fizetés, visszatérítés, feltöltés)</label></td></tr>
     </table>
@@ -391,7 +397,7 @@ function buildImport() {
     if (amt > 0 && M.skipIncoming) { skipped++; continue; }
     const cur = (M.curCol >= 0 && String(r[M.curCol]).trim()) ? String(r[M.curCol]).trim().toUpperCase() : M.cur;
     const desc = [M.desc1, M.desc2].filter(i => i >= 0).map(i => String(r[i] ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
-    const t = { id: uid(), accountId: I.acct, payer: a.owner, date, amount: Math.round(amt * 100) / 100, currency: cur, desc, category: null, sharedBy: null };
+    const t = { id: uid(), accountId: I.acct, payer: a.owner, date, amount: Math.round(amt * 100) / 100, currency: cur, desc, category: null, sharedBy: null, bankCat: (M.bankCat ?? -1) >= 0 ? String(r[M.bankCat] ?? '').trim() : '' };
     const k = key(t); seen[k] = (seen[k] || 0) + 1;
     if (seen[k] <= (have[k] || 0)) { dup++; continue; }
     add.push(t);
@@ -407,6 +413,7 @@ async function onFile(file) {
     let hr = Parse.headerRow(rows), map = null, known = false;
     if (a.mapping) { const i = rows.slice(0, 25).findIndex(r => r.join('|') === a.mapping.sig); if (i >= 0) { hr = i; map = { ...a.mapping.map }; known = true; } }
     if (!map) map = Parse.guessMap(rows[hr] || []);
+    else if (map.bankCat === undefined) map.bankCat = Parse.guessMap(rows[hr] || []).bankCat;
     if (!known && ['Wise', 'Revolut'].includes(a.bank) && map.curCol < 0) map.cur = 'EUR';
     ui.imp = { acct: acctId, rows, hr, map, known, fileName: file.name };
   } catch (e) { toast('Nem sikerült beolvasni a fájlt: ' + e.message, true); }
@@ -440,17 +447,26 @@ function vSetCats() {
     ${S.categories.map(c => `<tr><td><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:340px"></td><td><input type="text" data-act="cgroup" data-id="${c.id}" value="${h(c.grp)}" ${c.id === IGNORE ? 'disabled' : ''} list="grpList" style="width:150px"></td><td>${c.id === IGNORE ? '' : `<button class="x" data-act="delCat" data-id="${c.id}" title="Törlés">✕</button>`}</td></tr>`).join('')}</table>
     <datalist id="grpList">${groups().map(g => `<option value="${h(g)}">`).join('')}</datalist>
     <div class="row" style="margin-top:12px"><input type="text" id="ncName" placeholder="Új kategória"><input type="text" id="ncGroup" placeholder="Csoport (pl. Otthon)" list="grpList"><button class="b" data-act="addCat">Hozzáadás</button></div></div>
+  <div class="card"><h2>Banki kategóriák párosítása</h2><p class="small mute">Ha a kivonatban van a bank saját kategóriája (pl. OTP „Tranzakció kategória”), és egyik szabály sem illik a tételre, ez alapján kap kategóriát. Üresen hagyva átnézésre vár.</p>
+    <table>${[...new Set([...Object.keys(bankMap()), ...S.tx.map(t => t.bankCat).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'hu')).map(b => `<tr><td>${h(b)} <span class="small mute">(${S.tx.filter(t => t.bankCat === b).length})</span></td><td><select data-act="bankmap" data-id="${h(b)}">${catOpts(bankMap()[b] || '')}</select></td></tr>`).join('')}</table></div>
   <div class="card"><h2>Szabályok</h2><p class="small mute">Ha a tétel leírása tartalmazza a szöveget, ezt a kategóriát kapja (és ha be van jelölve, közös lesz ezekkel a személyekkel). Új importnál automatikusan működik.</p>
     <div class="row" style="margin-bottom:8px"><button class="b" data-act="addRule">+ Szabály</button></div>
     <table><tr><th>A leírás tartalmazza</th><th>Kategória</th><th>Közös ezekkel</th><th></th></tr>
     ${S.rules.map(r => `<tr><td><input type="text" data-act="rmatch" data-id="${r.id}" value="${h(r.match)}"></td><td><select data-act="rcat" data-id="${r.id}">${catOpts(r.category)}</select></td><td>${S.people.map(p => `<span class="chip ${(r.shared_by || []).includes(p.id) ? 'on' : ''}" data-act="rshare" data-id="${r.id}" data-p="${p.id}">${h(p.name.slice(0, 2))}</span>`).join('')}</td><td><button class="x" data-act="delRule" data-id="${r.id}" title="Törlés">✕</button></td></tr>`).join('')}</table></div>`;
 }
 let accessCache = null;
+const roleOpts = sel => [['member', 'Tag'], ['admin', 'Admin'], ['viewer', 'Megtekintő']].map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`).join('');
+async function setAdmin(email, on) {
+  const a = (S.settings.admins || []).filter(x => lc(x) !== lc(email));
+  if (on) a.push(email);
+  S.settings.admins = a; await call('setSetting', 'admins', a);
+}
 function accessList() {
   if (!accessCache) { DB.listAccess().then(a => { accessCache = a; if (ui.page === 'setData') render(); }).catch(e => { accessCache = { err: e.message }; if (ui.page === 'setData') render(); }); return '<p class="small mute">Betöltés…</p>'; }
   if (accessCache.err) return `<p class="small warn">Nem sikerült lekérni: ${h(accessCache.err)}</p>`;
-  const role = { owner: 'tulajdonos', writer: 'szerkesztő', reader: 'megtekintő', commenter: 'megtekintő' };
-  return `<table>${accessCache.map(p => `<tr><td>${h(p.displayName || '')}<div class="small mute">${h(p.emailAddress || '')}</div></td><td class="small">${role[p.role] || p.role}</td><td style="width:40px">${p.role === 'owner' ? '' : `<button class="x" data-act="unshare" data-id="${h(p.id)}" title="Hozzáférés megszüntetése">✕</button>`}</td></tr>`).join('')}</table>`;
+  const admins = (S.settings.admins || []).map(lc);
+  const appRole = p => p.role === 'owner' ? 'owner' : (p.role === 'writer' ? (admins.includes(lc(p.emailAddress)) ? 'admin' : 'member') : 'viewer');
+  return `<table>${accessCache.map(p => `<tr><td>${h(p.displayName || '')}<div class="small mute">${h(p.emailAddress || '')}</div></td><td class="small">${p.role === 'owner' ? 'tulajdonos (admin)' : `<select data-act="setRole" data-id="${h(p.id)}">${roleOpts(appRole(p))}</select>`}</td><td style="width:40px">${p.role === 'owner' ? '' : `<button class="x" data-act="unshare" data-id="${h(p.id)}" title="Hozzáférés megszüntetése">✕</button>`}</td></tr>`).join('')}</table>`;
 }
 function vSetData() {
   const link = location.origin + location.pathname;
@@ -458,18 +474,21 @@ function vSetData() {
   ${S.demo ? `<div class="card"><h2>Próba mód</h2><p>Most bejelentkezés nélkül próbálod az appot: az adatok csak ebben a böngészőben vannak, és senki más nem látja őket.</p><button class="b p" data-act="exitDemo">Kilépés a próba módból</button></div>` : `
   <div class="card"><h2>${h(S.title)}</h2><p>Minden adat ebben a Google-táblázatban van. A Google minden módosítást megőriz (a táblázatban: Fájl → Verzióelőzmények), így bármikor vissza lehet állni egy korábbi állapotra. Kézzel ne rendezd át a sorokat.</p>
     <div class="row"><a class="b" href="${h(S.url)}" target="_blank" rel="noopener">Megnyitás a Google Táblázatokban</a><button class="b" data-act="switchHh">Másik háztartás</button><button class="b" data-act="signOut">Kijelentkezés</button></div></div>
-  ${S.canShare === false || S.canEdit === false ? '' : `<div class="card"><h2>Családtagok meghívása</h2>
+  ${S.role !== 'admin' || S.canShare === false ? '' : `<div class="card"><h2>Családtagok meghívása</h2>
     <p class="small mute">Add meg a családtag Google-fiókjának e-mail-címét. Kap egy e-mailt a Google-tól egy linkkel, amellyel egy kattintással megnyithatja ezt a háztartást.</p>
     <div class="row"><input type="email" id="invEmail" placeholder="pelda@gmail.com" style="flex:1;min-width:200px">
-      <select id="invRole"><option value="writer">Szerkesztheti (importál, besorol)</option><option value="reader">Csak megnézheti</option></select>
+      <select id="invRole">${roleOpts('member')}</select>
       <button class="b p" data-act="invite">Meghívás</button></div>
+    <p class="small mute" style="margin-top:8px"><b>Tag:</b> importálhat, besorolhat, szabályt menthet, de a beállításokat nem látja. <b>Admin:</b> mindent kezelhet. <b>Megtekintő:</b> csak a kimutatásokat látja.
+      Megjegyzés: a tagok és adminok Google-szerkesztők, így a táblázatot közvetlenül a Google Táblázatokban is módosíthatnák. Az app csak elrejti előlük a beállításokat.</p>
     <h3 style="font-size:14px;margin:16px 0 6px">Akik hozzáférnek</h3>
     ${accessList()}</div>`}`}
+  ${S.role === 'member' ? `<div class="card"><h2>Tag vagy</h2><p class="small">Importálhatsz, besorolhatsz és szabályt menthetsz. A beállításokat az admin kezeli.</p></div>` : ''}
   ${S.canEdit === false ? `<div class="card"><h2>Megtekintő vagy</h2><p class="small">Ebben a háztartásban csak a kimutatásokat látod. Ha szerkesztenéd, kérd meg a tulajdonost, hogy adjon szerkesztési jogot.</p></div>` : ''}
   <div class="card"><h2>Barátoknak</h2><p class="small">Az app linkjét bárkinek elküldheted. Ők a saját háztartásukat hozzák létre a saját Google Drive-jukban, a te adataidat nem látják.</p></div>
-  <div class="card edit-only"><h2>Árfolyamok (forintra)</h2><p class="small mute">A Wise és Revolut nem forintos tételeihez. Állítsd nagyjából az aktuális árfolyamra.</p>
+  <div class="card edit-only admin-only"><h2>Árfolyamok (forintra)</h2><p class="small mute">A Wise és Revolut nem forintos tételeihez. Állítsd nagyjából az aktuális árfolyamra.</p>
     <div class="row">${Object.entries(rates()).map(([c, v]) => `<label>${c} <input type="number" step="0.01" data-act="rate" data-id="${c}" value="${v}" style="width:100px"></label>`).join('')}</div></div>
-  <div class="card edit-only"><h2>Minden adat törlése</h2><p class="small mute">${S.demo ? '' : 'A Google verzióelőzményeiből visszaállítható.'}</p><button class="b d" data-act="reset">Minden adat törlése</button></div>`;
+  <div class="card edit-only admin-only"><h2>Minden adat törlése</h2><p class="small mute">${S.demo ? '' : 'A Google verzióelőzményeiből visszaállítható.'}</p><button class="b d" data-act="reset">Minden adat törlése</button></div>`;
 }
 
 // ---------- events ----------
@@ -478,7 +497,8 @@ M.addEventListener('click', async e => {
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
   const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
   const id = el.dataset.id, act = el.dataset.act, t = S.tx.find(x => x.id === id);
-  if (S.canEdit === false && EDIT_ACTS.includes(act)) return;
+  if (S.role === 'viewer' && EDIT_ACTS.includes(act)) return;
+  if (S.role === 'member' && ADMIN_ACTS.includes(act)) return;
   switch (act) {
     case 'preset': { const [f, to] = presetRange(el.dataset.p); setPeriod(el.dataset.k, f, to); break; }
     case 'mstep': {
@@ -564,13 +584,14 @@ M.addEventListener('click', async e => {
     case 'delRule': S.rules = S.rules.filter(r => r.id !== id); await call('saveColl', 'rules', S.rules); break;
     case 'rshare': { const r = S.rules.find(r => r.id === id), p = el.dataset.p; let s = r.shared_by || []; s = s.includes(p) ? s.filter(x => x !== p) : [...s, p]; r.shared_by = s.length ? s : null; await call('saveColl', 'rules', S.rules); break; }
     case 'invite': {
-      const email = document.getElementById('invEmail').value.trim(), role = document.getElementById('invRole').value;
+      const email = document.getElementById('invEmail').value.trim(), appRole = document.getElementById('invRole').value;
+      const role = appRole === 'viewer' ? 'reader' : 'writer';
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Adj meg egy érvényes e-mail-címet.', true); return; }
       const link = location.origin + location.pathname + '?h=' + encodeURIComponent(DB.id);
       const msg = `Meghívtalak a „${S.title}” háztartásba a Háztartási kiadások appban. Nyisd meg ezt a linket, jelentkezz be a Google-fiókoddal, és kattints a Háztartás megnyitása gombra: ${link}`;
       el.disabled = true;
       let r;
-      try { r = await call('share', email, role, msg); accessCache = null; }
+      try { r = await call('share', email, role, msg); await setAdmin(email, appRole === 'admin'); accessCache = null; }
       finally { el.disabled = false; }
       if (r && r.googleMail) { toast('Meghívó elküldve: ' + email); break; }
       const subj = `Meghívó: ${S.title} – Háztartási kiadások`;
@@ -618,6 +639,14 @@ M.addEventListener('change', async e => {
   if (el.id === 'impAcct') { ui.imp = null; return; }
   const t = S.tx.find(x => x.id === id);
   switch (act) {
+    case 'setRole': {
+      if (S.role !== 'admin') return;
+      const p = (accessCache || []).find(x => x.id === id); if (!p) return;
+      const want = el.value, drive = want === 'viewer' ? 'reader' : 'writer';
+      if (p.role !== drive) await call('setPermRole', id, drive);
+      await setAdmin(p.emailAddress, want === 'admin');
+      accessCache = null; toast('Szerepkör módosítva.'); render(); return;
+    }
     case 'cat':
       t.category = el.value || null; if (t.category === IGNORE) t.sharedBy = null;
       if (ui.txF.status !== 'all') ui.keep.add(t.id);
@@ -629,6 +658,7 @@ M.addEventListener('change', async e => {
     case 'cgroup': cat(id).grp = el.value.trim() || 'Egyéb'; await call('saveColl', 'categories', S.categories); return;
     case 'rmatch': S.rules.find(r => r.id === id).match = el.value.trim(); await call('saveColl', 'rules', S.rules); return;
     case 'rcat': S.rules.find(r => r.id === id).category = el.value; await call('saveColl', 'rules', S.rules); return;
+    case 'bankmap': S.settings.bankCatMap = { ...bankMap(), [id]: el.value }; await call('setSetting', 'bankCatMap', S.settings.bankCatMap); return;
     case 'rate': S.settings.rates = { ...rates(), [id]: parseFloat(el.value) || 0 }; await call('setSetting', 'rates', S.settings.rates); return;
   }
 });
@@ -646,13 +676,23 @@ async function reload() {
   if (ui.ppl) ui.ppl = ui.ppl.filter(person);
   document.getElementById('hhName').textContent = S.title || '';
   document.getElementById('hhSwitch').hidden = !!S.demo;
-  document.body.classList.toggle('ro', S.canEdit === false);
-  if (S.canEdit === false && EDIT_PAGES.includes(ui.page)) ui.page = 'overview';
+  S.role = roleOf(S);
+  document.body.classList.toggle('ro', S.role === 'viewer');
+  document.body.classList.toggle('member', S.role === 'member');
+  if ((S.role === 'viewer' && EDIT_PAGES.includes(ui.page)) || (S.role === 'member' && ADMIN_PAGES.includes(ui.page))) ui.page = 'overview';
   render();
 }
 
 // ---------- start: sign in, choose household ----------
 const EDIT_PAGES = ['tx', 'import', 'setPeople', 'setCats'];
+const ADMIN_PAGES = ['setPeople', 'setCats'];
+const ADMIN_ACTS = ['invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addAcct', 'delAcct', 'forgetMap', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare'];
+const lc = x => String(x || '').toLowerCase();
+function roleOf(S) {
+  if (S.canEdit === false) return 'viewer';
+  if (S.demo || S.ownedByMe) return 'admin';
+  return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
+}
 const EDIT_ACTS = ['reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
