@@ -15,3 +15,6 @@ Files: `index.html`, `style.css`, `app.js` (UI), `store.js` (Google sign-in, She
 3. Put the client ID, API key and project number into `config.js`.
 
 Test: `test/fake_google_test.py` runs the app against a fake Google Sheets API with Playwright.
+
+## Lezárt évek (archívum)
+A tulajdonos a Háztartás és megosztás oldalon lezárhat egy régi évet: a tételei egy új „<háztartás> – <év> archívum” táblázatba kerülnek a Drive-jában (ugyanazokkal megosztva), a fő táblázatban havi összesítés marad, így a kimutatások és az egyenlegek nem változnak. A tételek csak ellenőrzés után kerülnek ki a fő táblázatból, és az év újranyitható. Teszt: `python3 test/archive_test.py` (csak kitalált adatokkal).

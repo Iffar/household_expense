@@ -36,6 +36,26 @@ const isShared = t => { const s = shareOf(t); return !(s.length === 1 && s[0] ==
 const inRange = (d, f, to) => (!f || d >= f) && (!to || d <= to);
 const portion = (t, p) => { const s = shareOf(t); return s.includes(p) ? val(t) / s.length : 0; };
 const sum = (list, fn = val) => list.reduce((a, t) => a + fn(t), 0);
+// ---- closed years: the main sheet keeps monthly summary rows, the items live in a separate archive sheet ----
+const isSummary = t => String(t.accountId || '').startsWith('archive:');
+const archives = () => (S.settings.archives || []);
+const archiveOf = y => archives().find(a => a.year === String(y));
+const ARC = {};   // year -> transactions loaded from that year's archive sheet
+const shareKey = t => [...(t.sharedBy || [])].sort().join(',');
+const sumKey = t => [t.date.slice(0, 7), t.payer, t.category || '', shareKey(t)].join('|');
+function expand(items) {
+  const out = [];
+  for (const t of items) {
+    const y = t.date.slice(0, 4);
+    if (isSummary(t) && ARC[y]) out.push(...ARC[y].filter(a => counted(a) && sumKey(a) === sumKey(t)));
+    else out.push(t);
+  }
+  return out;
+}
+function archiveNote(items) {
+  const ys = [...new Set(items.filter(isSummary).map(t => t.date.slice(0, 4)))].filter(y => !ARC[y]);
+  return ys.length ? `<p class="note sun small">A ${ys.join(', ')}. év le van zárva, itt havi összesítések látszanak. <button class="b small" data-act="loadArc" data-y="${ys.join(',')}">Tételek betöltése az archívumból</button></p>` : '';
+}
 
 // Each person keeps one colour everywhere (chips, charts, balances).
 const PCOLORS = ['#1f6f78', '#d9822b', '#7a4fa0', '#2f8f4e', '#c2416b', '#3f63b5', '#8a6d1f', '#5b6b7a'];
@@ -54,7 +74,7 @@ function setSync(state) {
   document.querySelectorAll('[data-sync]').forEach(el => { el.className = 'sync ' + (state || ''); el.textContent = txt; });
 }
 async function call(op, ...args) {
-  const reading = ['loadAll', 'listAccess'].includes(op);
+  const reading = ['loadAll', 'listAccess', 'allTx', 'loadArchiveTx'].includes(op);
   pending++; setSync(reading ? 'loading' : 'saving');
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -190,11 +210,12 @@ function pager(total, page, key) {
     <button class="b small" data-act="page" data-k="${key}" data-d="1" ${page >= pages - 1 ? 'disabled' : ''}>Következő</button></div>`;
 }
 function itemTable(items, valFn, page, key) {
-  items = [...items].sort((a, b) => b.date.localeCompare(a.date));
+  const note = archiveNote(items);
+  items = expand(items).sort((a, b) => b.date.localeCompare(a.date));
   const shown = items.slice(page * PAGE, (page + 1) * PAGE);
   return `<table><tr><th>Dátum</th><th>Leírás</th><th>Fizette</th><th>Kié</th><th class="n">Összeg</th></tr>
     ${shown.map(t => `<tr><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(t.desc)}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td class="small mute">${isShared(t) ? 'közös: ' + shareOf(t).map(pname).map(h).join(', ') : 'saját'}</td><td class="n">${fmt(valFn(t))}</td></tr>`).join('')}
-  </table>${pager(items.length, page, key)}`;
+  </table>${pager(items.length, page, key)}${note}`;
 }
 const barRow = (label, v, max, extra = '', attrs = '') => `<tr class="${attrs ? 'click' : ''}" ${attrs}><td>${label}</td><td style="width:40%"><div class="barw"><div class="bar" style="width:${max ? v / max * 100 : 0}%"></div></div></td>${extra}<td class="n">${fmt(v)}</td></tr>`;
 
@@ -268,7 +289,7 @@ function vOverview() {
     <div class="stat ${untag ? 'attn' : ''}"><div class="l">Kategória nélkül</div><div class="v">${untag ? untag + ' tétel' : 'Nincs'}</div>${untag ? `<button class="b small edit-only" data-act="reviewUntagged">Átnézem</button>` : ''}</div>
   </div>
   <div class="card"><h2>Témák</h2>${gs.length ? `<table>${gs.map(([g, v]) => barRow(h(g), v, gmax, `<td class="n mute small">${Math.round(v / (total || 1) * 100)}%</td>`, g === 'Kategória nélkül' ? 'data-act="reviewUntagged"' : `data-act="openGroup" data-g="${h(g)}"`)).join('')}</table>` : emptyPeriod('rep')}</div>
-  ${list.length ? `<div class="card"><h2>Legnagyobb tételek</h2><table>${[...list].sort((a, b) => val(b) - val(a)).slice(0, 8).map(t => `<tr class="${S.canEdit === false ? '' : 'click'}" data-act="findTx" data-q="${h((t.desc || '').slice(0, 40))}"><td class="small" style="white-space:nowrap">${fdate(t.date)}</td><td>${h(t.desc)}<div class="sub">${pdot(t.payer)}${h(pname(t.payer))}, ${h(catName(t.category))}</div></td><td class="n">${fmt(val(t))}${t.currency && t.currency !== 'HUF' ? `<div class="small mute">${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}</div>` : ''}</td></tr>`).join('')}</table></div>` : ''}
+  ${list.length ? `<div class="card"><h2>Legnagyobb tételek</h2>${archiveNote(list)}<table>${expand(list).filter(t => !isSummary(t)).sort((a, b) => val(b) - val(a)).slice(0, 8).map(t => `<tr class="${S.canEdit === false || !S.tx.includes(t) ? '' : 'click'}" ${S.tx.includes(t) ? 'data-act="findTx"' : ''} data-q="${h((t.desc || '').slice(0, 40))}"><td class="small" style="white-space:nowrap">${fdate(t.date)}</td><td>${h(t.desc)}<div class="sub">${pdot(t.payer)}${h(pname(t.payer))}, ${h(catName(t.category))}</div></td><td class="n">${fmt(val(t))}${t.currency && t.currency !== 'HUF' ? `<div class="small mute">${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}</div>` : ''}</td></tr>`).join('')}</table></div>` : ''}
   <div class="card"><h2>Az elmúlt 12 hónap</h2><div class="months">${ms.map(m => `<div class="m ${selMonth && selMonth.y === m.y && selMonth.m === m.m ? 'sel' : ''}" data-act="openMonth" data-y="${m.y}" data-m="${m.m}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><span class="tip">${short(m.v)}</span><div class="col" style="height:${m.v / mmax * 100}%"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div>
     <p class="small mute" style="margin:10px 0 0">Kattints egy hónapra, és témák szerint látod, mire ment el.</p></div>`;
 }
@@ -355,7 +376,7 @@ function vPeople() {
 // ---------- TRANSACTIONS ----------
 function txList() {
   const F = ui.txF;
-  let list = S.tx.filter(t => inRange(t.date, F.from, F.to) && (!F.payer || t.payer === F.payer));
+  let list = S.tx.filter(t => !isSummary(t) && inRange(t.date, F.from, F.to) && (!F.payer || t.payer === F.payer));
   const keep = t => ui.keep.has(t.id);
   if (F.status === 'untagged') list = list.filter(t => (t.amount < 0 && !t.category) || keep(t));
   if (F.status === 'shared') list = list.filter(t => (counted(t) && isShared(t)) || keep(t));
@@ -435,7 +456,8 @@ function vImport() {
       <tr><td></td><td><label><input type="checkbox" id="mSkip" ${M.skipIncoming ? 'checked' : ''}> Bejövő pénz kihagyása (fizetés, visszatérítés, feltöltés)</label></td></tr>
     </table>
     <h2 style="margin-top:16px">Előnézet</h2>
-    ${prev.err ? `<p class="note warn">${h(prev.err)}</p>` : `<div class="stats"><div class="stat"><div class="l">Új tétel</div><div class="v">${prev.add.length}</div></div><div class="stat"><div class="l">Új kiadások összesen</div><div class="v">${fmt(sum(prev.add))}</div></div><div class="stat"><div class="l">Már megvolt</div><div class="v">${prev.dup}</div></div><div class="stat"><div class="l">Kihagyva</div><div class="v">${prev.skipped + prev.bad}</div></div></div>
+    ${prev.err ? `<p class="note warn">${h(prev.err)}</p>` : `<div class="stats"><div class="stat"><div class="l">Új tétel</div><div class="v">${prev.add.length}</div></div><div class="stat"><div class="l">Új kiadások összesen</div><div class="v">${fmt(sum(prev.add))}</div></div><div class="stat"><div class="l">Már megvolt</div><div class="v">${prev.dup}</div></div><div class="stat"><div class="l">Kihagyva</div><div class="v">${prev.skipped + prev.bad + prev.closed}</div></div></div>
+    ${prev.closed ? `<p class="note sun small">${prev.closed} tétel lezárt évhez tartozik, ezeket nem importálom. Ha mégis kellenek, előbb nyisd újra az évet (Háztartás és megosztás oldal).</p>` : ''}
     <p class="small mute">Kihagyva: ${prev.skipped} bejövő tétel, és ${prev.bad} sor, amelyben nincs érvényes dátum vagy összeg, vagy visszavont fizetés.</p>
     ${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').length ? `<p class="note warn small">Nem forintos tételek is vannak (${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').join(', ')}), ezeket átváltom. Ha a számla valójában forintos, állítsd a pénznemet HUF-ra.</p>` : ''}`}
     <table class="small">${prev.add.slice(0, 8).map(t => `<tr><td>${fdate(t.date)}</td><td>${h(t.desc)}</td><td class="n">${t.amount.toLocaleString('hu-HU')} ${h(t.currency)}</td></tr>`).join('')}</table>
@@ -450,7 +472,7 @@ function buildImport() {
   if (M.mode === 'split' && M.debit < 0 && M.credit < 0) return { err: 'Válaszd ki a terhelés és/vagy jóváírás oszlopát.', add: [] };
   const key = t => t.date + '|' + t.amount + '|' + t.desc;
   const have = {}; S.tx.filter(t => t.accountId === I.acct).forEach(t => { const k = key(t); have[k] = (have[k] || 0) + 1; });
-  const seen = {}, add = []; let dup = 0, skipped = 0, bad = 0;
+  const seen = {}, add = []; let dup = 0, skipped = 0, bad = 0, closed = 0;
   const stCol = (I.rows[I.hr] || []).findIndex(x => /^(state|állapot|status|státusz)$/i.test(String(x).trim()));
   for (const r of I.rows.slice(I.hr + 1)) {
     if (stCol >= 0 && /revert|declin|fail|pending|cancel|elutas|visszavon|függő/i.test(String(r[stCol]))) { bad++; continue; }
@@ -459,6 +481,7 @@ function buildImport() {
     if (M.mode === 'single') { amt = Parse.amount(r[M.amount]); if (amt != null && M.flip) amt = -amt; }
     else { const d = M.debit >= 0 ? Parse.amount(r[M.debit]) : null, c = M.credit >= 0 ? Parse.amount(r[M.credit]) : null; amt = d ? -Math.abs(d) : c ? Math.abs(c) : null; }
     if (!date || amt == null || amt === 0) { bad++; continue; }
+    if (archiveOf(date.slice(0, 4))) { closed++; continue; }
     if (amt > 0 && M.skipIncoming) { skipped++; continue; }
     const cur = (M.curCol >= 0 && String(r[M.curCol]).trim()) ? String(r[M.curCol]).trim().toUpperCase() : M.cur;
     const desc = [M.desc1, M.desc2].filter(i => i >= 0).map(i => String(r[i] ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
@@ -467,7 +490,7 @@ function buildImport() {
     if (seen[k] <= (have[k] || 0)) { dup++; continue; }
     add.push(t);
   }
-  return { add, dup, skipped, bad };
+  return { add, dup, skipped, bad, closed };
 }
 async function onFile(file) {
   const sel = document.getElementById('impAcct'); if (!sel) return;
@@ -595,7 +618,113 @@ function vSetData() {
   <div class="card"><h2>Barátoknak</h2><p class="small">Az app linkjét bárkinek elküldheted. Ők a saját háztartásukat hozzák létre a saját Google Drive-jukban, a te adataidat nem látják.</p></div>
   <div class="card edit-only admin-only"><h2>Árfolyamok (forintra)</h2><p class="small mute">A Wise és Revolut nem forintos tételeihez. Állítsd nagyjából az aktuális árfolyamra.</p>
     <div class="row">${Object.entries(rates()).map(([c, v]) => `<label>${c} <input type="number" step="0.01" data-act="rate" data-id="${c}" value="${v}" style="width:100px"></label>`).join('')}</div></div>
+  ${S.role === 'admin' ? vArchive() : ''}
   <div class="card edit-only admin-only"><h2>Minden adat törlése</h2><p class="small mute">${S.demo ? '' : 'A Google verzióelőzményeiből visszaállítható.'}</p><button class="b d" data-act="reset">Minden adat törlése</button></div>`;
+}
+
+// ---------- YEAR ARCHIVE ----------
+function vArchive() {
+  const thisY = new Date().getFullYear();
+  const years = [...new Set(S.tx.filter(t => !isSummary(t)).map(t => t.date.slice(0, 4)))].filter(y => +y < thisY && !archiveOf(y)).sort();
+  const owner = S.demo || S.ownedByMe;
+  return `<div class="card"><h2>Lezárt évek</h2>
+    <p class="small mute">Egy régi év tételeit áthelyezheted egy külön archív táblázatba, így a fő táblázat kicsi és gyors marad. Itt havi összesítés marad belőlük, ezért a kimutatások és a „Ki következik?” egyenlegei ugyanazok maradnak. A tételeket bármikor betöltheted az archívumból.</p>
+    ${archives().length ? `<table style="margin-bottom:12px">${archives().map(a => `<tr><td><b>${h(a.year)}</b><div class="sub">${a.count} tétel, ${fmt(a.total || 0)}, lezárva ${fdate(a.at)}</div></td>
+      <td class="n" style="white-space:nowrap">${a.url ? `<a class="b small" href="${h(a.url)}" target="_blank" rel="noopener">Archívum megnyitása</a> ` : ''}${owner ? `<button class="b small" data-act="reopenYear" data-y="${h(a.year)}">Újranyitás</button>` : ''}</td></tr>`).join('')}</table>` : ''}
+    ${!owner ? '<p class="small mute">Évet csak a háztartás tulajdonosa zárhat le, mert az archívum az ő Drive-jába kerül.</p>'
+      : years.length ? `<div class="row"><select id="arcYear" aria-label="Év">${years.map(y => `<option>${y}</option>`).join('')}</select><button class="b" data-act="closeYear">Év lezárása…</button></div>`
+      : '<p class="small mute" style="margin-bottom:0">Most nincs lezárható év: csak a tavalyi és régebbi évek zárhatók le.</p>'}</div>`;
+}
+function progress(title, steps, at, err) {
+  const el = document.getElementById('modal');
+  el.hidden = false; el.onclick = null;
+  el.innerHTML = `<div class="mbox" role="dialog" aria-modal="true"><h3>${h(title)}</h3><div class="steps">${steps.map((s, i) => `<span class="n">${i < at ? '✓' : i === at && !err ? '…' : i === at ? '✕' : '·'}</span><span class="${i === at && err ? 'warn' : i > at ? 'mute' : ''}">${h(s)}</span>`).join('')}</div>
+    ${err ? `<p class="note warn" style="margin-top:14px">${err}</p><div class="row end"><button class="b p" id="pgClose">Bezárás</button></div>` : ''}</div>`;
+  if (err) document.getElementById('pgClose').onclick = () => { el.hidden = true; el.innerHTML = ''; };
+}
+const progressDone = () => { const el = document.getElementById('modal'); el.hidden = true; el.innerHTML = ''; };
+const sameIds = (a, b) => { const B = new Set(b.map(t => t.id)); return a.length === b.length && B.size === b.length && a.every(t => B.has(t.id)); };
+const sumAmt = list => Math.round(list.reduce((x, t) => x + (+t.amount || 0), 0) * 100);
+function summarize(y, list) {
+  const g = {};
+  for (const t of list) {
+    if (!counted(t)) continue;
+    const k = sumKey(t);
+    g[k] = g[k] || { date: t.date.slice(0, 7) + '-01', payer: t.payer, category: t.category, sharedBy: t.sharedBy ? [...t.sharedBy] : null, v: 0, n: 0 };
+    g[k].v += val(t); g[k].n++;
+  }
+  return Object.values(g).sort((a, b) => a.date.localeCompare(b.date)).map((x, i) => ({
+    id: `arc${y}-${i + 1}-${uid()}`, date: x.date, payer: x.payer, accountId: 'archive:' + y, currency: 'HUF',
+    amount: -Math.round(x.v * 100) / 100, category: x.category, sharedBy: x.sharedBy, manual: true, deleted: false, bankCat: '',
+    desc: `${y}. ${MONTHS[+x.date.slice(5, 7) - 1]}: ${x.n} tétel összesítve (archív)`,
+  }));
+}
+async function closeYear(y) {
+  await reload(true);
+  if (archiveOf(y)) return;
+  const all = await call('allTx');
+  const inYear = all.filter(t => t.date.startsWith(y) && !isSummary(t)), active = inYear.filter(t => !t.deleted);
+  if (!active.length) { toast(`${y}-ben nincs tétel.`, true); return; }
+  const untag = active.filter(t => t.amount < 0 && !t.category).length;
+  if (untag) { toast(`${y}-ben még ${untag} tétel nincs besorolva. Előbb sorold be őket, hogy az összesítés pontos legyen.`, { err: true, action: { label: 'Átnézem', fn: () => { ui.txF = { from: y + '-01-01', to: y + '-12-31', payer: '', status: 'untagged', q: '', page: 0 }; go('tx'); } } }); return; }
+  const total = sum(active.filter(counted)), name = `${S.title} – ${y} archívum`;
+  const ok = await modal(`${y} lezárása`, `<p>A(z) ${y}. év <b>${active.length} tétele</b> (${fmt(total)} kiadás) átkerül egy új táblázatba a Drive-odban: <b>${h(name)}</b>. Ugyanazok férnek hozzá, akik ehhez a háztartáshoz.</p>
+    <p>Ebben a táblázatban havi összesítés marad helyettük, így a kimutatások és az egyenlegek nem változnak. A tételeket csak azután veszem ki innen, hogy ellenőriztem: mind megvan az archívumban. Később újranyithatod az évet.</p>
+    <p class="small mute">A megerősítéshez írd be az évet:</p><input type="text" value="" placeholder="${y}">`, 'Év lezárása');
+  if (ok === null) return;
+  if (String(ok).trim() !== y) { toast('Nem az évet írtad be, nem zártam le semmit.', true); return; }
+  const steps = ['Archív táblázat létrehozása', 'Ellenőrzés: minden tétel megvan az archívumban', 'Megosztás a háztartás tagjaival', 'Havi összesítés mentése, tételek kivétele innen', 'Ellenőrzés: a fő táblázat rendben van'];
+  let at = 0, arc = null, failed = [];
+  try {
+    progress(`${y} lezárása`, steps, at);
+    const settlements = S.settlements.filter(x => (x.date || '').startsWith(y));
+    arc = await call('createArchive', name, { people: S.people, accounts: S.accounts, categories: S.categories, rules: [], settlements, settings: { archiveOf: { household: S.title, year: y }, rates: rates() }, tx: active });
+    progress(`${y} lezárása`, steps, ++at);
+    const back = await call('loadArchiveTx', arc.id);
+    if (!sameIds(back, active) || sumAmt(back) !== sumAmt(active)) throw new Error(`Az archívumban ${back.length} tételt találtam ${active.length} helyett. A fő táblázathoz nem nyúltam, minden adat a helyén van.`);
+    progress(`${y} lezárása`, steps, ++at);
+    failed = await call('shareLike', arc.id);
+    progress(`${y} lezárása`, steps, ++at);
+    const summary = summarize(y, active);
+    const entry = { year: y, id: arc.id, url: arc.url, name, count: active.length, total: Math.round(total), at: today() };
+    S.settings.archives = [...archives().filter(a => a.year !== y), entry];
+    await call('setSetting', 'archives', S.settings.archives);
+    const keep = all.filter(t => !(t.date.startsWith(y) && !isSummary(t))).concat(summary);
+    await call('rewriteTx', keep);
+    progress(`${y} lezárása`, steps, ++at);
+    const after = await call('allTx');
+    if (!sameIds(after, keep)) throw new Error(`A fő táblázat ellenőrzése nem sikerült (${after.length} sor ${keep.length} helyett). Az archívum hiánytalan. A táblázatban a Fájl, Verzióelőzmények menüben visszaállíthatod a korábbi állapotot.`);
+  } catch (e) {
+    progress(`${y} lezárása`, steps, at, h(e.message || e) + (arc && arc.url && at < 3 ? ` <a class="lnk" href="${h(arc.url)}" target="_blank" rel="noopener">A félkész archívum</a> törölhető a Drive-ból.` : ''));
+    await reload(true).catch(() => {}); return;
+  }
+  progressDone(); ARC[y] = active; await reload(true);
+  toast(`${y} lezárva: ${active.length} tétel az archívumban.${failed.length ? ' Nem sikerült megosztani vele: ' + failed.join(', ') : ''}`, failed.length ? { err: true } : undefined);
+}
+async function reopenYear(y) {
+  const a = archiveOf(y); if (!a) return;
+  if (!await modal(`${y} újranyitása`, `<p>A(z) ${y}. év tételei visszakerülnek ebbe a táblázatba az archívumból, és a havi összesítés megszűnik. Az archív táblázat a Drive-odban marad, utána kézzel törölheted.</p>`, 'Újranyitás')) return;
+  const steps = ['Tételek beolvasása az archívumból', 'Tételek visszaírása, összesítés törlése', 'Ellenőrzés'];
+  let at = 0;
+  try {
+    progress(`${y} újranyitása`, steps, at);
+    const back = await call('loadArchiveTx', a.id);
+    if (!back.length) throw new Error('Az archívum üresnek tűnik, ezért nem nyúltam semmihez.');
+    progress(`${y} újranyitása`, steps, ++at);
+    const all = await call('allTx');
+    const have = new Set(all.map(t => t.id));
+    const keep = all.filter(t => t.accountId !== 'archive:' + y).concat(back.filter(t => !have.has(t.id)));
+    await call('rewriteTx', keep);
+    progress(`${y} újranyitása`, steps, ++at);
+    const after = await call('allTx');
+    if (!sameIds(after, keep)) throw new Error('Az ellenőrzés nem sikerült. Az archívum változatlan, a Verzióelőzményekben visszaállíthatod a fő táblázatot.');
+    S.settings.archives = archives().filter(x => x.year !== y);
+    await call('setSetting', 'archives', S.settings.archives);
+  } catch (e) { progress(`${y} újranyitása`, steps, at, h(e.message || e)); await reload(true).catch(() => {}); return; }
+  progressDone(); delete ARC[y]; await reload(true); toast(`${y} újranyitva, a tételek visszakerültek.`);
+}
+async function loadArchives(ys) {
+  for (const y of ys) { const a = archiveOf(y); if (a && !ARC[y]) ARC[y] = await call('loadArchiveTx', a.id); }
 }
 
 // ---------- events ----------
@@ -644,6 +773,9 @@ M.addEventListener('click', async e => {
       toast(`Törölve: ${t.desc || 'tétel'}`, { action: { label: 'Visszavonás', fn: async () => { await call('updateTx', id, { deleted: false }); S.tx.push(t); render(); toast('Visszaállítva.'); } } }); break;
     }
     case 'reapply': { const ch = applyRules(S.tx); if (ch.length) { await call('updateTxMany', ch); if (ui.page === 'tx') ch.forEach(c => ui.keep.add(c.id)); } toast(ch.length ? ch.length + ' tétel kapott kategóriát.' : 'Nem volt olyan tétel, amire szabály vagy banki kategória illett volna.'); break; }
+    case 'closeYear': await closeYear(document.getElementById('arcYear').value); break;
+    case 'reopenYear': await reopenYear(el.dataset.y); break;
+    case 'loadArc': await loadArchives(el.dataset.y.split(',')); toast('Tételek betöltve az archívumból.'); break;
     case 'txStatus': ui.txF.status = el.dataset.v; ui.txF.page = 0; ui.keep.clear(); break;
     case 'clearQ': ui.txF.q = ''; ui.txF.page = 0; break;
     case 'pplAll': ui.ppl = ui.ppl && ui.ppl.length === S.people.length ? [] : S.people.map(p => p.id); ui.pplPage = 0; break;
@@ -752,7 +884,7 @@ M.addEventListener('click', async e => {
   } catch (x) { render(); return; }
   render();
 });
-const BUSY_ACTS = ['addSettle', 'addManual', 'addAcct', 'addCat', 'addRule', 'reapply', 'doImport', 'addPerson', 'delTx'];
+const BUSY_ACTS = ['loadArc', 'addSettle', 'addManual', 'addAcct', 'addCat', 'addRule', 'reapply', 'doImport', 'addPerson', 'delTx'];
 async function rememberTx(t) {
   const sh = t.sharedBy ? ` és közös lesz: ${t.sharedBy.map(pname).map(h).join(', ')}` : '';
   const m = await modal('Szabály készítése', `<p>Minden tétel, amelynek leírása tartalmazza ezt a szöveget, a(z) <b>${h(catName(t.category))}</b> kategóriát kapja${sh}. Rövidítheted is.</p><input type="text" value="${h(suggestKey(t.desc))}">`, 'Szabály mentése');
@@ -882,7 +1014,7 @@ M.addEventListener('drop', e => { const z = document.getElementById('dropZone');
 // ---------- start: sign in, choose household ----------
 const EDIT_PAGES = ['tx', 'import', 'setPeople', 'setCats', 'accts'];
 const ADMIN_PAGES = ['setPeople', 'setCats'];
-const ADMIN_ACTS = ['invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare'];
+const ADMIN_ACTS = ['closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare'];
 const lc = x => String(x || '').toLowerCase();
 function roleOf(S) {
   if (S.canEdit === false) return 'viewer';

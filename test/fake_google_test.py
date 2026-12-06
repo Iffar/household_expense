@@ -60,7 +60,9 @@ def handle(route, request):
         start=n+1; write(tab,start,body['values'])
         return ok({'updates':{'updatedRange':"'%s'!A%d:K%d"%(tab,start,start+len(body['values'])-1)}})
     if request.method=='PUT': write(tab,s,body['values']); return ok({})
-    if request.method=='GET': return ok({'values':[[r[0]] if r else [] for r in read(tab,s,e)]})
+    if request.method=='GET':
+        whole=not re.search(r'!A\d+:A\d*$',urllib.parse.unquote(rng))
+        return ok({'values':[(list(r) if whole else [r[0]]) if r else [] for r in read(tab,s,e)]})
     raise Exception('unhandled '+request.method+' '+path)
 
 PERMS={}; VIEWER=[False]; OWNED=[True]; ME=['owner@example.com']
@@ -69,7 +71,7 @@ def drive(route, request):
     if parts[-1]=='about':
         return route.fulfill(status=200,content_type='application/json',body=json.dumps({'user':{'emailAddress':ME[0],'displayName':'Teszt'}}))
     if len(parts)==4:  # files.list
-        files=[{'id':k,'name':v['title'],'ownedByMe':True,'owners':[{'displayName':'Én'}]} for k,v in SHEETS.items()]
+        files=[{'id':k,'name':v['title'],'ownedByMe':True,'owners':[{'displayName':'Én'}],**({'appProperties':v['tag']['appProperties']} if 'tag' in v else {})} for k,v in SHEETS.items()]
         return route.fulfill(status=200,content_type='application/json',body=json.dumps({'files':files}))
     fid=parts[4]
     if len(parts)==5 and request.method=='GET':

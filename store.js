@@ -6,6 +6,7 @@ const SCOPES = 'https://www.googleapis.com/auth/drive.file';
 const SAPI = 'https://sheets.googleapis.com/v4/spreadsheets';
 const DAPI = 'https://www.googleapis.com/drive/v3/files';
 const APP_TAG = 'haztartasi-kiadasok';
+const ARCHIVE_TAG = 'haztartasi-kiadasok-archivum';
 
 // Tabs in the spreadsheet. Column headers are Hungarian so the sheet is readable by people too.
 const TABS = {
@@ -117,8 +118,8 @@ async function pickSheet(fileId) {
 class SheetStore {
   constructor(id) { this.id = id; this.rowOf = {}; this.txCache = {}; this.meta = {}; }
 
-  static async create(title) {
-    const d = makeDefaults();
+  static async create(title, data, appTag = APP_TAG) {
+    const d = data || makeDefaults();
     const body = {
       properties: { title, locale: 'hu_HU' },
       sheets: Object.keys(TABS).map((k, i) => ({ properties: { sheetId: i + 1, title: TABS[k].tab, index: i, gridProperties: { frozenRowCount: 1 } } })),
@@ -129,7 +130,7 @@ class SheetStore {
     catch (e) { delete body.developerMetadata; ss = await gfetch(SAPI, { method: 'POST', body: JSON.stringify(body) }); }
     const st = new SheetStore(ss.spreadsheetId);
     await st._writeAll(d);
-    await st.tag();
+    await st.tag(appTag);
     return st;
   }
 
@@ -233,10 +234,41 @@ class SheetStore {
   static async list() {
     const q = encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false");
     const r = await gfetch(`${DAPI}?q=${q}&orderBy=name&pageSize=100&fields=files(id,name,ownedByMe,owners(displayName,emailAddress),appProperties)&supportsAllDrives=true&includeItemsFromAllDrives=true`);
-    return (r.files || []).filter(f => !f.appProperties || f.appProperties.app !== 'other');
+    return (r.files || []).filter(f => !f.appProperties || ![ 'other', ARCHIVE_TAG].includes(f.appProperties.app));
   }
-  async tag() { // marks the sheet as a household of this app (helps future listing)
-    try { await gfetch(`${DAPI}/${this.id}?supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ appProperties: { app: APP_TAG } }) }); } catch (e) {}
+  async tag(app = APP_TAG) { // marks the sheet as a household (or a year archive) of this app
+    try { await gfetch(`${DAPI}/${this.id}?supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ appProperties: { app } }) }); } catch (e) {}
+  }
+
+  // ---- year archive ----
+  // Every transaction row of this sheet, including soft-deleted ones, read fresh from Google.
+  async allTx() { return SheetStore.txOf(this.id, true); }
+  static async txOf(id, withDeleted) {
+    const r = await gfetch(`${SAPI}/${id}/values/${encodeURIComponent(q(TABS.tx.tab) + '!A2:' + lastCol('tx'))}?valueRenderOption=UNFORMATTED_VALUE`);
+    return (r.values || []).map(x => fromRow('tx', x)).filter(t => t.id && (withDeleted || !t.deleted));
+  }
+  async createArchive(title, data) {
+    const st = await SheetStore.create(title, data, ARCHIVE_TAG);
+    const meta = await gfetch(`${SAPI}/${st.id}?fields=spreadsheetUrl`);
+    return { id: st.id, url: meta.spreadsheetUrl };
+  }
+  loadArchiveTx(id) { return SheetStore.txOf(id, false); }
+  // Gives everyone who has this household the same access to the archive. Returns the addresses that failed.
+  async shareLike(fileId) {
+    const failed = [];
+    for (const p of await this.listAccess()) {
+      if (p.role === 'owner' || !p.emailAddress) continue;
+      try { await gfetch(`${DAPI}/${fileId}/permissions?sendNotificationEmail=false&supportsAllDrives=true`, { method: 'POST', body: JSON.stringify({ type: 'user', role: p.role === 'writer' ? 'writer' : 'reader', emailAddress: p.emailAddress }) }); }
+      catch (e) { if (e.needAuth) throw e; failed.push(p.emailAddress); }
+    }
+    return failed;
+  }
+  // Replaces the transaction tab without a moment where rows are missing: write the new list over the top, then clear what is left below.
+  async rewriteTx(list) {
+    if (list.length) await gfetch(`${SAPI}/${this.id}/values/${encodeURIComponent(q(TABS.tx.tab) + '!A2')}?valueInputOption=RAW`, { method: 'PUT', body: JSON.stringify({ values: list.map(t => toRow('tx', t)) }) });
+    await gfetch(`${SAPI}/${this.id}/values/${encodeURIComponent(`${q(TABS.tx.tab)}!A${list.length + 2}:${lastCol('tx')}`)}:clear`, { method: 'POST', body: '{}' });
+    this.txCache = {}; list.forEach(t => { this.txCache[t.id] = { ...t }; });
+    await this._refreshRows();
   }
 
   // ---- sharing (Drive permissions on this sheet) ----
@@ -274,4 +306,9 @@ class DemoStore {
   async deleteCategory(id, categories, rules) { this.d.categories = categories; this.d.rules = rules; this.d.tx.forEach(t => { if (t.category === id) t.category = null; }); this._save(); }
   async setSetting(k, v) { this.d.settings = { ...(this.d.settings || {}), [k]: v }; this._save(); }
   async replaceAll(d) { this.d = JSON.parse(JSON.stringify(d)); this.d.tx = this.d.tx || []; this._save(); }
+  async allTx() { return JSON.parse(JSON.stringify(this.d.tx)); }
+  async createArchive(title, data) { const id = 'demo-arc-' + Date.now(); localStorage.setItem('hz-' + id, JSON.stringify(data)); return { id, url: null }; }
+  async loadArchiveTx(id) { const d = JSON.parse(localStorage.getItem('hz-' + id) || 'null'); if (!d) throw new Error('Az archívum nem található ebben a böngészőben.'); return d.tx.filter(t => !t.deleted); }
+  async shareLike() { return []; }
+  async rewriteTx(list) { this.d.tx = JSON.parse(JSON.stringify(list)); this._save(); }
 }
