@@ -90,9 +90,10 @@ def drive(route, request):
         return route.fulfill(status=200,content_type='application/json',body='{}')
     if request.method=='DELETE':
         PERMS[fid]=[x for x in L if x['id']!=parts[6]]; return route.fulfill(status=204,body='')
-FXCALLS=[]; FXSHIFT=[0]
+FXCALLS=[]; FXSHIFT=[0]; FXFAIL=[False]
 def fx(route, request):
     FXCALLS.append(request.url)
+    if FXFAIL[0]: return route.fulfill(status=503,body='')
     import datetime
     u=urllib.parse.urlparse(request.url); start=u.path.split('/')[-1].split('..')[0]
     d=datetime.date.fromisoformat(start); out={}
@@ -162,6 +163,14 @@ with sync_playwright() as p:
     FXSHIFT[0]=50; pg.evaluate("updateFx(true)"); pg.wait_for_timeout(800)
     ik=[r for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and 'IKEA' in str(r[4])][0]
     print('IKEA huf after rates change (must be same):', ik[12])
+    FXFAIL[0]=True; pg.evaluate("S.tx.find(t=>/IKEA/.test(t.desc)).huf=null"); nav('tx'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300)
+    print('no-rate notice:', pg.locator('main .note.sun').count(), pg.locator('main [data-act=txStatus][data-v=norate]').inner_text())
+    pg.click('main .note.sun [data-act=fxRefresh]'); pg.wait_for_timeout(600); print('retry toast:', pg.inner_text('#toast'))
+    pg.click('main a[data-act=setHuf]'); pg.fill('#modal input[type=text]','47 000'); pg.click('#mYes'); pg.wait_for_timeout(500)
+    ik=[r for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and 'IKEA' in str(r[4])][0]
+    print('manual huf saved:', ik[12], '| notice gone:', pg.locator('main .note.sun').count()==0)
+    pg.screenshot(path=T+('m-' if mobile else 'w-')+'tx-huf.png',full_page=True)
+    FXFAIL[0]=False
     print('fx calls:', FXCALLS, '| IKEA value:', pg.evaluate("fmt(val(S.tx.find(t=>/IKEA/.test(t.desc))))"), '| cached:', pg.evaluate("JSON.stringify(S.settings.fx)")[:120])
     nav('people'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'people.png',full_page=True)
     nav('setData'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'setdata.png',full_page=True)
