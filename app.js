@@ -209,20 +209,49 @@ function applyRules(list, stats) {
   }
   return changed;
 }
+// Advance rules: a rule with adv = 'ask' (just mark it) or a friend-group id (preload the group, equal parts) marks matching
+// expenses as advances to check. They wait on the Megelőlegezések page (auto: true) until confirmed. Removing one is remembered
+// in settings.advNo, so the rule does not add it again.
+const advRuleOf = t => S.rules.find(r => r.adv && r.match && lc(t.desc).includes(lc(r.match)));
+async function advNoSet(txId, on) {
+  const cur = (S.settings.advNo || []).filter(x => x !== txId), next = on ? [...cur, txId] : cur;
+  if (next.length !== (S.settings.advNo || []).length || on) { S.settings.advNo = next; await call('setSetting', 'advNo', next); }
+}
+function advFromRule(t, r) {
+  const g = r.adv !== 'ask' && fgroups().find(x => x.id === r.adv);
+  const names = g ? g.members : [], per = names.length ? Math.round(hufOf(t) / (names.length + 1)) : 0;
+  return { id: uid(), tx: t.id, auto: true, rule: r.id, items: names.map(n => ({ id: uid(), name: n, amount: per, paid: null })) };
+}
+async function applyAdvRules(list) {
+  const have = advMap().byTx, no = new Set(S.settings.advNo || []), add = [];
+  for (const t of list) {
+    if (t.amount >= 0 || isSummary(t) || t.category === IGNORE || have.has(t.id) || no.has(t.id)) continue;
+    const r = advRuleOf(t); if (r) add.push(advFromRule(t, r));
+  }
+  if (add.length) { S.settings.advances = [...(S.settings.advances || []), ...add]; await call('setSetting', 'advances', S.settings.advances); }
+  return add.length;
+}
 // Runs the rules on every item, saves, and says what happened.
 async function runRules(prefix = '') {
   const snap = new Map(S.tx.map(t => [t.id, { id: t.id, category: t.category, catSrc: t.catSrc || '', sharedBy: t.sharedBy || null, splitSrc: t.splitSrc || '' }]));
+  const advBefore = S.settings.advances || [];
   const st = {}, ch = applyRules(S.tx, st);
   if (ch.length) { await call('updateTxMany', ch); if (ui.page === 'tx') ch.forEach(c => ui.keep.add(c.id)); }
+  const since = Parse.ymd(new Date(Date.now() - ADV_DAYS * 864e5));
+  st.adv = await applyAdvRules(S.tx.filter(t => t.date >= since));
   const parts = [];
   if (st.rule) parts.push(`${st.rule} tétel kapott kategóriát szabályból`);
   if (st.bank) parts.push(`${st.bank} a bank kategóriájából`);
   if (st.split) parts.push(`${st.split} tételnél frissült, kik használják`);
+  if (st.adv) parts.push(`${st.adv} tétel megelőlegezésnek jelölve (ellenőrizd a Megelőlegezések oldalon)`);
   let msg = parts.length ? parts.join(', ') + '.' : 'Nincs változás: minden tétel már a szabályok szerint áll.';
   if (st.manual) msg += ` ${st.manual} tételnél egy szabály mást mondana, de azt kézzel állítottad be, ezért nem írtam felül.`;
   const back = ch.map(c => snap.get(c.id));
-  toast((prefix ? prefix + ' ' : '') + msg, ch.length ? { action: { label: 'Visszavonás', fn: async () => { back.forEach(b => Object.assign(S.tx.find(t => t.id === b.id), b)); await call('updateTxMany', back); toast(`${back.length} tétel visszaállítva.`); render(); } } } : undefined);
-  return ch.length;
+  toast((prefix ? prefix + ' ' : '') + msg, ch.length || st.adv ? { action: { label: 'Visszavonás', fn: async () => {
+    back.forEach(b => Object.assign(S.tx.find(t => t.id === b.id), b)); if (back.length) await call('updateTxMany', back);
+    if (st.adv) { S.settings.advances = advBefore; await call('setSetting', 'advances', advBefore); }
+    toast('Visszaállítva.'); render(); } } } : undefined);
+  return ch.length + (st.adv || 0);
 }
 const bankMap = () => S.settings.bankCatMap || DEFAULT_BANKCAT_MAP;
 // Each account has its own bank-category matching; OTP accounts start from the common OTP defaults.
@@ -280,7 +309,7 @@ function render() {
   document.querySelectorAll('#side [data-page]').forEach(a => a.classList.toggle('on', a.dataset.page === ui.page));
   const n = S.tx.filter(t => t.amount < 0 && !t.category).length;
   const b = document.getElementById('untagBadge'); b.hidden = !n; b.textContent = n;
-  const na = (S.settings.advances || []).filter(a => advOpen(a).length).length, ab = document.getElementById('advBadge'); ab.hidden = !na; ab.textContent = na;
+  const na = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length).length, ab = document.getElementById('advBadge'); ab.hidden = !na; ab.textContent = na;
   const views = { advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
   const needsData = ['overview', 'balance', 'categories', 'people', 'regular'].includes(ui.page) && !S.tx.length;
   const wn = document.getElementById('wizNav'); if (wn) wn.hidden = !(S.role === 'admin' && !obDone());
@@ -408,7 +437,7 @@ const HELP = [
     <ol><li><b>Kézzel</b> a tételnél beállított érték mindig nyer.</li><li>Ha nincs ilyen, a <b>szabály</b>, ha megadja, kik használják.</li><li>Ha a szabály nem mondja meg, a <b>kategória alapértéke</b> (Kategóriák fül, „Ki használja” oszlop).</li><li>Ha az sincs: <b>aki fizette</b>.</li></ol>
     <p>A tételek alatt kis felirat mutatja, honnan jött a beállítás: „szabályból”, „a kategória alapértéke” vagy „kézzel állítva”.</p>`],
   ['rules', 'Szabályok', `<p>A szabályokkal a hasonló tételek maguktól kapnak kategóriát. Egy szabály egy mondat: <i>ha a leírásban szerepel ez a szöveg, akkor ez a kategória</i>, és ha kell, kik használják. A kis- és nagybetű nem számít.</p>
-    <p>A szabályok felülírják a bank kategóriáját és a korábbi automatikus besorolást, de amit kézzel beállítottál, azt soha. Ha több szabály is illik, a listában előrébb álló nyer. A listában bármelyik részre kattintva helyben módosíthatsz, a <b>Próba</b> gomb pedig megmutatja, mely tételekre illik. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p>
+    <p>A szabályok felülírják a bank kategóriáját és a korábbi automatikus besorolást, de amit kézzel beállítottál, azt soha. Ha több szabály is illik, a listában előrébb álló nyer. A listában bármelyik részre kattintva helyben módosíthatsz, a <b>Részletek</b> gomb pedig megmutatja, mely tételekre illik, és ott állíthatod be a megelőlegezést is. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p>
     <p>A „ki használja” résznél a <b>Nincs</b> azt jelenti, hogy a szabály csak a kategóriát adja meg, a szétosztásról a kategória alapértéke dönt.</p>`],
   ['bankcat', 'Banki kategóriák', `<p>Néhány bank (például az OTP) a kivonatban minden tételhez saját kategóriát ír, például „Vendéglátás”. A <b>Számlák</b> oldalon megadhatod, hogy ezek melyik kategóriának feleljenek meg. Ha egy tételre nincs szabály, ez alapján kap kategóriát. A lista az importokkal magától bővül.</p>`],
   ['incoming', 'Bejövő pénz', `<p>A bejövő tételeket (fizetés, visszautalás, feltöltés) az app mindig elmenti, de költésként sosem számolja. Kártyánként a <b>Számlák</b> oldalon kapcsolhatod ki, hogy látszódjanak-e. Bekapcsolva ezekből ismeri fel a megelőlegezések visszafizetéseit és a saját számlák közötti átvezetéseket.</p>`],
@@ -416,7 +445,8 @@ const HELP = [
     <p>Ha valaki átutal a másiknak, hogy kiegyenlítsék, azt ezen az oldalon rögzítheted, és beszámít az egyenlegbe.</p>`],
   ['units', 'Kasszák', `<p>Ha valakik együtt gazdálkodnak (például egy házaspár, vagy aki helyett rendszeresen más fizet), tedd őket egy kasszába a <b>Személyek és meghívás</b> oldalon. A <b>Ki következik?</b> oldal ilyenkor kasszák között számol: mindegy, hogy a kasszán belül kinek a kártyájáról ment a közös vásárlás, és az egymás közötti átutalásaik sem számítanak. A témák és a személyek szerinti kimutatások továbbra is személyenként mutatják, ki mire költött. Egy kassza állhat egy emberből is, alapból mindenki külön kasszán van.</p>`],
   ['advances', 'Megelőlegezések', `<p>Ha kifizetsz valamit másoknak is (például egy közös pizzát a barátoknak), a Tranzakciók oldalon a 👥 gombbal megadhatod, ki mennyivel tartozik. A kimutatásokban csak a ti részetek számít.</p>
-    <p>A <b>Megelőlegezések</b> oldal név vagy összeg alapján felajánlja a beérkező visszautalásokat (60 napon belül): „Ez az” gombbal párosíthatod, készpénznél a „Készpénzben megkaptam” gombot használd. A gyakori társaságot csoportként elmentheted, és egy kattintással betöltheted.</p>`],
+    <p>A <b>Megelőlegezések</b> oldal név vagy összeg alapján felajánlja a beérkező visszautalásokat (60 napon belül): „Ez az” gombbal párosíthatod, készpénznél a „Készpénzben megkaptam” gombot használd. A gyakori társaságot csoportként elmentheted, és egy kattintással betöltheted.</p>
+    <p>Ha egy helyről mindig másoknak is rendelsz (például pizza a barátoknak), a szabály <b>Részletek</b> ablakában beállíthatod, hogy az ilyen tételeket magától megelőlegezésnek jelölje, akár egy elmentett társasággal, egyenlő részekkel. Ezek a Megelőlegezések oldal tetején várnak jóváhagyásra. Amit ott „Nem az”-ként jelölsz, azt a szabály nem jelöli meg újra.</p>`],
   ['transfer', 'Belső átutalások', `<p>Ha a saját számláitok között mozgatsz pénzt (például OTP-ről Revolutra), az nem költés. Az app ezeket párosítja (egy kiadás és egy ugyanakkora bejövő tétel a háztartás egy másik számláján), illetve kulcsszavak és banknevek alapján felajánlja. A jelölt tételek a <b>Kihagyva</b> kategóriába kerülnek. A felismerés szabályait a <b>Belső átutalás</b> fülön állíthatod.</p>`],
   ['cash', 'Készpénz', `<p>A készpénzes költés nem jelenik meg a kivonatban. Rögzítsd a jobb alsó sarokban lévő <b>+</b> gombbal: összeg, kategória, kik használják, és kész. Telefonon is pár másodperc.</p>`],
   ['regular', 'Rendszeres kiadások', `<p>Az app magától megkeresi a nagyjából azonos összeggel, rendszeresen ismétlődő tételeket (előfizetések, rezsi, biztosítás), és szól, ha egy közüzemi számla a szokásosnál jóval magasabb.</p>`],
@@ -761,12 +791,14 @@ async function doImport() {
   const n = applyRules(p.add).length;
   await call('addTx', p.add);
   S.tx.push(...p.add);
+  const nAdv = await applyAdvRules(p.add);
   const a = acct(I.acct); a.mapping = { sig: (I.rows[I.hr] || []).join('|'), map: { ...I.map } }; delete a.mapping.map.skipIncoming;
   await call('saveColl', 'accounts', S.accounts);
   S.settings.imports = [{ id: I.batch, at: new Date().toISOString(), acct: I.acct, file: I.fileName, count: p.add.length, by: (myPerson() || {}).id || '' }, ...(S.settings.imports || [])].slice(0, 100);
   await call('setSetting', 'imports', S.settings.imports);
   const left = p.add.filter(t => !t.category).length;
-  ui.imp = { acct: I.acct, msg: `<b>${p.add.length} tétel importálva</b> ide: „${h(a.name)}”. Ebből ${n} magától kategóriát kapott.${left ? ` ${left} vár besorolásra. <a class="lnk" data-act="reviewUntagged">Átnézem</a>` : ''} Jöhet a következő fájl.` };
+  const advMsg = nAdv ? ` ${nAdv} tételt egy szabály megelőlegezésnek jelölt, ezeket a <a class="lnk" data-go="advances">Megelőlegezések</a> oldalon ellenőrizheted.` : '';
+  ui.imp = { acct: I.acct, msg: `<b>${p.add.length} tétel importálva</b> ide: „${h(a.name)}”. Ebből ${n} magától kategóriát kapott.${left ? ` ${left} vár besorolásra. <a class="lnk" data-act="reviewUntagged">Átnézem</a>` : ''}${advMsg} Jöhet a következő fájl.` };
   const sure = transferCandidates().filter(x => x.sure).map(x => x.t);
   if (sure.length) { await markInternal(sure); ui.imp.msg += ` ${sure.length} saját számlák közötti átutalást felismertem, ezek nem számítanak költésnek.`; }
   const maybe = transferCandidates().length;
@@ -912,8 +944,12 @@ function ruleSentenceInl(r) {
   const sb = r.shared_by, allOn = isAll(sb);
   const use = f === 'use' ? `<span class="pills inlpick">${useChips(sb, `data-act="rUse" data-id="${r.id}"`)}<button type="button" class="b small" data-act="rInlDone" style="margin-left:6px">Kész</button></span>`
     : `<button type="button" class="inl" data-act="rInl" data-f="use" data-id="${r.id}" title="Kattints: ki használja">${catPills(sb, 'a kategória szerint')}</button>`;
-  return `<span class="rinl">Ha a leírásban szerepel: ${kw} <span class="arrow">→</span> ${ct} ${use}</span>`;
+  const advG = r.adv && r.adv !== 'ask' ? fgroups().find(g => g.id === r.adv) : null;
+  const adv = f === 'adv' ? `<select id="rInlAdv" data-id="${r.id}" class="inlin" aria-label="Megelőlegezés">${advOpts(r.adv)}</select>`
+    : r.adv ? `<button type="button" class="inl" data-act="rInl" data-f="adv" data-id="${r.id}" title="Kattints a módosításhoz"><span class="chip ro advchip">👥 Megelőlegezés${advG ? ': ' + h(advG.name) : ''}</span></button>` : '';
+  return `<span class="rinl">Ha a leírásban szerepel: ${kw} <span class="arrow">→</span> ${ct} ${use} ${adv}</span>`;
 }
+const advOpts = v => `<option value="" ${!v ? 'selected' : ''}>Nem megelőlegezés</option><option value="ask" ${v === 'ask' ? 'selected' : ''}>Megelőlegezés, a neveket később adom meg</option>${fgroups().map(g => `<option value="${g.id}" ${v === g.id ? 'selected' : ''}>Megelőlegezés: ${h(g.name)} (${g.members.length} fő, egyenlő részek)</option>`).join('')}`;
 const useChips = (sb, attrs) => `<button type="button" class="chip ${!sb || !sb.length ? 'on' : ''}" ${attrs} data-p="none" title="A szabály csak a kategóriát adja meg, a szétosztást a kategória alapértéke dönti el">Nincs</button><button type="button" class="chip payer ${sb && sb[0] === 'payer' ? 'on' : ''}" ${attrs} data-p="payer">Aki fizette</button><button type="button" class="chip all ${isAll(sb) ? 'on' : ''}" ${attrs} data-p="all">Mindenki</button><span class="pillsep"></span>${S.people.map(p => { const on = !isAll(sb) && (sb || []).includes(p.id) && sb[0] !== 'payer'; return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" ${attrs} data-p="${p.id}" aria-pressed="${on}">${h(p.name)}</button>`; }).join('')}`;
 const nextUse = (sb, p) => nextCatUse(sb, p);
 const nextUseOld = (sb, p) => { if (p === 'payer') return null; if (p === 'all') return S.people.map(x => x.id); let x = isAll(sb) ? [] : (sb || []); x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; return x.length ? x : null; };
@@ -941,15 +977,17 @@ function vRules() {
       <label>akkor a kategória<select id="reCat">${catOpts(E.category)}</select></label></div>
     <div style="margin:12px 0 4px" class="small">Ki használja? <span class="mute">„Nincs”: a szabály csak a kategóriát adja meg, a szétosztást a kategória alapértéke dönti el. „Aki fizette”: annak a saját kiadása, akinek a kártyájáról ment. „Mindenki”: közös, egyenlően elosztva. Vagy jelöld ki, kik használják.</span></div>
     <div class="pills">${useChips(E.shared_by, 'data-act="reShare"')}</div>
+    <div style="margin:14px 0 4px" class="small">Megelőlegezés <span class="mute">(ha az ilyen tételeket általában másoknak is fizeted, például közös rendelés a barátokkal)</span>:</div>
+    <select id="reAdv" style="max-width:100%">${advOpts(E.adv || '')}</select>
     <h3 style="margin:16px 0 6px">Próba a meglévő tételeken</h3><div id="rePrev">${rulePreview()}</div>
     <div class="row end" style="margin-top:14px"><button class="b" data-act="reCancel">Mégse</button><button class="b p" data-act="reSave">Mentés</button></div></div>` : '';
   return `<div class="card"><h2 style="margin-top:0">Hogyan működnek a szabályok?</h2>
     <p class="small" style="margin:0">Amikor új tételek jönnek egy importból, az app a leírásuk alapján magától besorolja őket. Egy szabály egy mondat: <i>ha a leírásban szerepel ez a szöveg, akkor ez legyen a kategória</i>, és ha megadod, kik használják közösen. A kis- és nagybetű nem számít.</p>
     <p class="small mute" style="margin:8px 0 0">Ha több szabály is illik, a listában előrébb álló nyer. Ha egy sem illik, a bank saját kategóriája dönt (Számlák oldal). A szabályok felülírják a bank kategóriáját és a korábbi automatikus besorolást, de amit kézzel beállítottál, azt soha. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p>
-    <p class="small" style="margin:8px 0 0">A listában egy szabály bármelyik részére (szöveg, kategória, ki használja) kattintva ott helyben módosíthatod. A <b>Próba</b> gomb megmutatja, mely tételekre illik.</p></div>
+    <p class="small" style="margin:8px 0 0">A listában egy szabály bármelyik részére (szöveg, kategória, ki használja) kattintva ott helyben módosíthatod. A <b>Részletek</b> gomb megmutatja, mely tételekre illik, és ott állíthatod be azt is, hogy a szabály megelőlegezésnek jelölje a tételt.</p></div>
   ${editor}
   <div class="card"><div class="row" style="margin-bottom:8px"><input type="search" id="ruleQ" placeholder="Keresés (szöveg vagy kategória)…" value="${h(ui.ruleQ || '')}" style="flex:1">${creators.length > 1 ? `<select id="ruleBy" aria-label="Ki hozta létre"><option value="">Bárki hozta létre</option>${creators.map(c => `<option value="${h(c || '-')}" ${by === (c || '-') ? 'selected' : ''}>${h(whoName(c))} (${S.rules.filter(r => (r.created_by || '') === c).length})</option>`).join('')}</select>` : ''}${E ? '' : '<button class="b p" data-act="addRule">+ Új szabály</button>'}</div>
-    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${E && E.id === r.id ? 'sel' : ''}"><td>${ruleSentenceInl(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${r.id}" title="Megnyitja a szerkesztőt, ahol látod, mely tételekre illik">Próba</button> <button class="x" data-act="delRule" data-id="${r.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
+    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${E && E.id === r.id ? 'sel' : ''}"><td>${ruleSentenceInl(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${r.id}" title="Megnyitja a szerkesztőt: látod, mely tételekre illik, és itt állíthatod be a megelőlegezést is">Részletek</button> <button class="x" data-act="delRule" data-id="${r.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
       : `<p class="small mute">${S.rules.length ? 'Nincs találat.' : 'Még nincs szabály.'}</p>`}
     ${S.rules.length ? '<div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Szabályok alkalmazása most</button></div>' : ''}</div>`;
 }
@@ -1234,6 +1272,7 @@ function lastCrew(skipTx) {
 function advLine(t) {
   if (t.amount >= 0) { const r = advMap().repaid.get(t.id); return r ? `<div class="sub pos">visszafizetés: ${h(r.i.name)}</div>` : ''; }
   const a = advOf(t); if (!a) return '';
+  if (a.auto) return `<div class="sub"><a class="lnk warn" data-act="advEdit" data-id="${t.id}">Szabály szerint megelőlegezés${a.items.length ? ` (${a.items.length} fő)` : ''}, ellenőrizd</a></div>`;
   const open = advOpen(a);
   return `<div class="sub"><a class="lnk" data-act="advEdit" data-id="${t.id}">Megelőlegezve ${a.items.length} főnek, ${fmt(advTotal(a))}</a>: ${open.length ? `<span class="warn">még ${open.length} tartozik</span>` : '<span class="pos">rendezve ✓</span>'}</div>`;
 }
@@ -1288,6 +1327,7 @@ async function advEdit(t) {
     list = [...list, { id: a ? a.id : uid(), tx: t.id, items: clean }];
   }
   S.settings.advances = list; await call('setSetting', 'advances', list);
+  await advNoSet(t.id, res === 'del');
   toast(res === 'del' ? 'Már nem megelőlegezett, a teljes összeg a tiétek.' : 'Mentve. A visszafizetéseket a Megelőlegezések oldalon követheted.', res === 'del' ? undefined : { action: { label: 'Megnyitás', fn: () => go('advances') } });
   render();
 }
@@ -1296,7 +1336,8 @@ async function advSet(advId, itemId, paid) {
   await call('setSetting', 'advances', S.settings.advances);
 }
 function vAdvances() {
-  const all = (S.settings.advances || []).map(a => ({ a, t: S.tx.find(x => x.id === a.tx) })).filter(x => x.t).sort((x, y) => y.t.date.localeCompare(x.t.date));
+  const all0 = (S.settings.advances || []).map(a => ({ a, t: S.tx.find(x => x.id === a.tx) })).filter(x => x.t).sort((x, y) => y.t.date.localeCompare(x.t.date));
+  const pend = all0.filter(x => x.a.auto), all = all0.filter(x => !x.a.auto);
   const open = all.filter(x => advOpen(x.a).length), done = all.filter(x => !advOpen(x.a).length);
   const owed = sum(open, x => advOpen(x.a).reduce((s, i) => s + i.amount, 0));
   const person = (a, i) => {
@@ -1310,6 +1351,9 @@ function vAdvances() {
     <table>${x.a.items.map(i => person(x.a, i)).join('')}</table></div>`;
   return `<h1>Megelőlegezések ${helpQ('advances')}</h1><p class="lead">Amikor ti fizettek ki valamit másoknak is (például egy közös ebédet a barátokkal), és később visszaadják. A kimutatásokban csak a ti részetek számít. Egy tételt a Tranzakciók oldalon a 👥 gombbal jelölhetsz megelőlegezettnek.</p>
   ${all.length ? `<div class="stats"><div class="stat ${open.length ? 'attn' : ''}"><div class="l">Még tartoznak nektek</div><div class="v">${fmt(owed)}</div></div><div class="stat"><div class="l">Nyitott</div><div class="v">${open.length}</div></div><div class="stat"><div class="l">Rendezve</div><div class="v">${done.length}</div></div></div>` : ''}
+  ${pend.length ? `<div class="card attn-card"><h2>Ellenőrizd: szabály szerint megelőlegezés (${pend.length})</h2><p class="small mute" style="margin-top:0">Ezeket egy szabály jelölte meg. Ha rendben van, hagyd jóvá, ha kell, írd át a neveket és összegeket, vagy jelöld, hogy nem az. Amit itt elutasítasz, azt a szabály nem jelöli meg újra.</p>
+    <table>${pend.map(x => `<tr><td style="white-space:nowrap">${fdate(x.t.date)}</td><td>${h(x.t.desc)}<div class="sub">${x.a.items.length ? x.a.items.map(i => `${h(i.name)} ${fmt(i.amount)}`).join(', ') : 'még nincs megadva, kinek'}</div></td><td class="n">${fmt(hufOf(x.t))}</td>
+      <td class="n" style="white-space:nowrap">${x.a.items.length ? `<button class="b small p" data-act="advOk" data-id="${x.t.id}">Rendben</button> ` : ''}<button class="b small ${x.a.items.length ? '' : 'p'}" data-act="advEdit" data-id="${x.t.id}">${x.a.items.length ? 'Módosítás' : 'Megadom'}</button> <button class="b small" data-act="advNotOne" data-id="${x.t.id}">Nem az</button></td></tr>`).join('')}</table></div>` : ''}
   ${open.map(event).join('') || (all.length ? `<div class="card">${empty('Minden rendezve ✓', '<div class="small">Senki nem tartozik.</div>')}</div>` : `<div class="card">${empty('Még nincs megelőlegezett költés.', '<div class="small">A Tranzakciók oldalon egy kiadás sorában a 👥 gombbal adhatod meg, ki mennyivel tartozik.</div>', '<button class="b" data-go="tx">Tranzakciók</button>')}</div>`)}
   ${done.length ? `<details><summary class="lnk" style="cursor:pointer;margin:6px 0 12px">Rendezett megelőlegezések (${done.length})</summary>${done.map(event).join('')}</details>` : ''}
   ${friendsCard()}
@@ -1631,6 +1675,9 @@ M.addEventListener('click', async e => {
     case 'addRule': ui.ruleEd = { id: uid(), match: '', category: '', shared_by: null }; render(); document.getElementById('reMatch').focus(); return;
     case 'ruleEdit': { const r = S.rules.find(x => x.id === id); ui.ruleEd = { ...r, shared_by: r.shared_by ? [...r.shared_by] : null }; render(); document.getElementById('reMatch').focus(); return; }
     case 'reCancel': ui.ruleEd = null; break;
+    case 'advOk': S.settings.advances = (S.settings.advances || []).map(a => a.tx === id ? { ...a, auto: false } : a); await call('setSetting', 'advances', S.settings.advances); toast('Jóváhagyva, a visszafizetéseket lent követheted.'); break;
+    case 'advNotOne': { const old = S.settings.advances || []; S.settings.advances = old.filter(a => a.tx !== id); await call('setSetting', 'advances', S.settings.advances); await advNoSet(id, true);
+      toast('Nem megelőlegezés, a szabály nem jelöli meg újra.', { action: { label: 'Visszavonás', fn: async () => { S.settings.advances = old; await call('setSetting', 'advances', old); await advNoSet(id, false); render(); } } }); break; }
     case 'unitAdd': await saveUnits([...(S.settings.units || []), { id: uid(), name: '', members: [] }]); break;
     case 'unitDel': { const old = S.settings.units || []; await saveUnits(old.filter(u => u.id !== id)); toast('Kassza törölve, a tagjai külön kasszára kerültek.', { action: { label: 'Visszavonás', fn: async () => { await saveUnits(old); render(); } } }); break; }
     case 'unitToggle': { const p = el.dataset.p, on = ((S.settings.units || []).find(u => u.id === id) || { members: [] }).members.includes(p);
@@ -1645,7 +1692,7 @@ M.addEventListener('click', async e => {
     case 'cUseOpen': ui.cInl = id; break;
     case 'cUseDone': ui.cInl = null; break;
     case 'cUse': { const c = cat(id); if (!c) return; await setCatUse(id, nextCatUse(c.use && c.use.length ? c.use : null, el.dataset.p)); break; }
-    case 'rInl': ui.rInl = { id, f: el.dataset.f }; render(); { const x = document.getElementById(el.dataset.f === 'match' ? 'rInlMatch' : 'rInlCat'); if (x) { x.focus(); if (x.select) x.select(); } } return;
+    case 'rInl': ui.rInl = { id, f: el.dataset.f }; render(); { const x = document.getElementById(el.dataset.f === 'match' ? 'rInlMatch' : el.dataset.f === 'adv' ? 'rInlAdv' : 'rInlCat'); if (x) { x.focus(); if (x.select) x.select(); } } return;
     case 'rInlDone': ui.rInl = null; break;
     case 'rUse': { const r = S.rules.find(x => x.id === id); if (!r) return; await ruleUpdate(id, { shared_by: nextUse(r.shared_by, el.dataset.p) }); break; }
     case 'reShare': {
@@ -1657,7 +1704,7 @@ M.addEventListener('click', async e => {
       const E = ui.ruleEd; E.match = E.match.trim();
       if (!E.match) { toast('Írd be, mit keressen a leírásban.', true); return; }
       if (!E.category) { toast('Válaszd ki a kategóriát.', true); return; }
-      const i = S.rules.findIndex(r => r.id === E.id), st = stamp(), old = S.rules[i] || {}, rule = { ...old, id: E.id, match: E.match, category: E.category, shared_by: E.shared_by, ...(i >= 0 ? {} : { created_by: st.by, created_at: st.at }), updated_by: st.by, updated_at: st.at };
+      const i = S.rules.findIndex(r => r.id === E.id), st = stamp(), old = S.rules[i] || {}, rule = { ...old, id: E.id, match: E.match, category: E.category, shared_by: E.shared_by, adv: E.adv || '', ...(i >= 0 ? {} : { created_by: st.by, created_at: st.at }), updated_by: st.by, updated_at: st.at };
       if (i >= 0) S.rules[i] = rule; else S.rules.unshift(rule);
       await call('saveColl', 'rules', S.rules); ui.ruleEd = null;
       await runRules(i >= 0 ? 'Szabály mentve.' : 'Szabály létrehozva.'); break;
@@ -1725,6 +1772,8 @@ async function rememberTx(t) {
 M.addEventListener('change', async e => {
   const el = e.target, id = el.dataset.id, act = el.dataset.act;
   if (el.id === 'reCat' && ui.ruleEd) { ui.ruleEd.category = el.value; return; }
+  if (el.id === 'reAdv' && ui.ruleEd) { ui.ruleEd.adv = el.value; return; }
+  if (el.id === 'rInlAdv') { ui.rInl = null; await ruleUpdate(el.dataset.id, { adv: el.value }); render(); return; }
   if (el.id === 'rInlCat') { ui.rInl = null; if (el.value) await ruleUpdate(el.dataset.id, { category: el.value }); render(); return; }
   if (el.id === 'rInlMatch') { const v = el.value.trim(), r = S.rules.find(x => x.id === el.dataset.id); ui.rInl = null; if (v && r && v !== r.match) await ruleUpdate(r.id, { match: v }); render(); return; }
   if (el.id === 'ruleBy') { ui.ruleBy = el.value; render(); return; }
@@ -1873,7 +1922,7 @@ function roleOf(S) {
   if (S.demo || S.ownedByMe) return 'admin';
   return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
 }
-const EDIT_ACTS = ['groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
+const EDIT_ACTS = ['advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');

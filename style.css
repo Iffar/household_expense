@@ -354,3 +354,5 @@ ol.wiz li.ok .n{background:var(--lake-t);color:var(--lake)}
 .unitrow input[type=text]{flex:0 1 220px}
 .chip.dim{opacity:.45}
 .wrap{padding-bottom:96px}
+.chip.advchip{background:var(--sun-t);border-color:var(--sun);color:var(--sun-d)}
+.attn-card{border:2px solid var(--sun)}

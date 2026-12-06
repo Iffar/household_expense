@@ -14,7 +14,7 @@ const TABS = {
   people: { tab: 'Személyek', cols: [['id', 'Azonosító'], ['name', 'Név'], ['email', 'Google-fiók']] },
   accounts: { tab: 'Számlák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['bank', 'Bank'], ['owner', 'Tulajdonos'], ['mapping', 'Oszlopbeállítás (JSON)'], ['catMap', 'Banki kategóriák (JSON)']] },
   categories: { tab: 'Kategóriák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['grp', 'Csoport'], ['use', 'Ki használja (alapérték)']] },
-  rules: { tab: 'Szabályok', cols: [['id', 'Azonosító'], ['match', 'A leírás tartalmazza'], ['category', 'Kategória'], ['shared_by', 'Közös ezekkel'], ['created_by', 'Létrehozta'], ['created_at', 'Létrehozva'], ['updated_by', 'Utoljára módosította'], ['updated_at', 'Módosítva']] },
+  rules: { tab: 'Szabályok', cols: [['id', 'Azonosító'], ['match', 'A leírás tartalmazza'], ['category', 'Kategória'], ['shared_by', 'Közös ezekkel'], ['created_by', 'Létrehozta'], ['created_at', 'Létrehozva'], ['updated_by', 'Utoljára módosította'], ['updated_at', 'Módosítva'], ['adv', 'Megelőlegezés']] },
   settlements: { tab: 'Átutalások', cols: [['id', 'Azonosító'], ['date', 'Dátum'], ['from_id', 'Fizette'], ['to_id', 'Kapta'], ['amount', 'Összeg']] },
   settings: { tab: 'Beállítások', cols: [['key', 'Kulcs'], ['value', 'Érték (JSON)']] },
 };

@@ -251,4 +251,26 @@ with sync_playwright() as p:
     check(pg.evaluate("S.tx.find(x=>x.id==='rb1').category")=='furn', 'undo restores the previous categories')
     pg.click('main [data-act=reapply]'); pg.wait_for_timeout(500); pg.click('main [data-act=reapply]'); pg.wait_for_timeout(500)
     check('Nincs változás' in pg.inner_text('#toast'), 'running it again reports no change')
+    # advance rules
+    pg.evaluate('''(async()=>{
+      const g=S.settings.friendGroups[0];
+      const mk=(id,desc,amt)=>({id,date:today(),payer:'p1',accountId:'otp',desc,amount:amt,currency:'HUF',category:null,sharedBy:null,splitSrc:'',catSrc:'',bankCat:'',deleted:false});
+      const L=[mk('pz1','PIZZAEMERIGO rendelés',-12000), mk('pz2','BURGERZONA rendelés',-9000)]; await call('addTx',L); S.tx.push(...L);
+      S.rules.unshift({id:'radv1',match:'pizzaemerigo rendelés',category:'eat',shared_by:null,adv:g.id},{id:'radv2',match:'burgerzona',category:'eat',shared_by:null,adv:'ask'}); await call('saveColl','rules',S.rules);
+    })()'''); pg.wait_for_timeout(400)
+    pg.click('[data-page=tx]'); pg.wait_for_timeout(300); pg.click('main [data-act=reapply]'); pg.wait_for_timeout(600)
+    print('adv rule toast:', pg.inner_text('#toast'))
+    a1=pg.evaluate("JSON.stringify(advOf(S.tx.find(t=>t.id==='pz1')))"); print('pz1 advance:', a1[:200])
+    check('"auto":true' in a1 and a1.count('"amount":3000')==3, 'group rule creates a pending advance with equal parts')
+    check(pg.evaluate("val(S.tx.find(t=>t.id==='pz1'))")==3000, 'pending advance already counts: own share is 3000 Ft')
+    check(pg.evaluate("advOf(S.tx.find(t=>t.id==='pz2')).items.length")==0, 'ask-only rule creates an advance waiting for names')
+    pg.click('[data-page=advances]'); pg.wait_for_timeout(300); pg.screenshot(path=T+'adv-pending.png', full_page=True)
+    check('Ellenőrizd: szabály szerint megelőlegezés (2)' in pg.inner_text('main'), 'advances page lists the 2 items to check')
+    pg.click('main [data-act=advNotOne][data-id=pz2]'); pg.wait_for_timeout(400)
+    pg.click('main [data-act=advOk][data-id=pz1]'); pg.wait_for_timeout(400)
+    check(pg.evaluate("!advOf(S.tx.find(t=>t.id==='pz2')) && (S.settings.advNo||[]).includes('pz2') && advOf(S.tx.find(t=>t.id==='pz1')).auto===false"), 'Nem az removes and remembers it; Rendben confirms')
+    pg.click('[data-page=tx]'); pg.wait_for_timeout(300); pg.click('main [data-act=reapply]'); pg.wait_for_timeout(600)
+    check(pg.evaluate("!advOf(S.tx.find(t=>t.id==='pz2'))"), 'a removed advance is not added again by the rule')
+    pg.click('[data-page=setCats]'); pg.wait_for_timeout(300); pg.click('[data-act=catTab][data-v=rules]'); pg.wait_for_timeout(300)
+    check('Megelőlegezés: Pizzások' in pg.locator('main table.rules tr').first.inner_text(), 'rule sentence shows the advance chip')
     finish(errs)
