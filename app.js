@@ -447,7 +447,7 @@ const HELP = [
   ['advances', 'Megelőlegezések', `<p>Ha kifizetsz valamit másoknak is (például egy közös pizzát a barátoknak), a Tranzakciók oldalon a 👥 gombbal megadhatod, ki mennyivel tartozik. A kimutatásokban csak a ti részetek számít.</p>
     <p>A <b>Megelőlegezések</b> oldal név vagy összeg alapján felajánlja a beérkező visszautalásokat (60 napon belül): „Ez az” gombbal párosíthatod, készpénznél a „Készpénzben megkaptam” gombot használd. A gyakori társaságot csoportként elmentheted, és egy kattintással betöltheted.</p>
     <p>Ha egy helyről mindig másoknak is rendelsz (például pizza a barátoknak), a szabály <b>Részletek</b> ablakában beállíthatod, hogy az ilyen tételeket magától megelőlegezésnek jelölje, akár egy elmentett társasággal, egyenlő részekkel. Ezek a Megelőlegezések oldal tetején várnak jóváhagyásra. Amit ott „Nem az”-ként jelölsz, azt a szabály nem jelöli meg újra.</p>`],
-  ['transfer', 'Belső átutalások', `<p>Ha a saját számláitok között mozgatsz pénzt (például OTP-ről Revolutra), az nem költés. Az app ezeket párosítja (egy kiadás és egy ugyanakkora bejövő tétel a háztartás egy másik számláján), illetve kulcsszavak és banknevek alapján felajánlja. A jelölt tételek a <b>Kihagyva</b> kategóriába kerülnek. A felismerés szabályait a <b>Belső átutalás</b> fülön állíthatod.</p>`],
+  ['transfer', 'Belső átutalások', `<p>Ha a saját számláitok között mozgatsz pénzt (például OTP-ről Revolutra), az nem költés. Az app ezeket párosítja (egy kiadás és egy ugyanakkora bejövő tétel a háztartás egy másik számláján), illetve kulcsszavak és banknevek alapján felajánlja. A jelölt tételeket a Tranzakciók oldal <b>Belső átutalások</b> szűrőjében találod, a párjukkal együtt; ott a <b>Megszüntetés</b> linkkel vissza is vonhatod. Bármelyik tételt kézzel is megjelölheted a sora végén lévő <b>⇄</b> gombbal, és kiválaszthatod a másik oldalát. A felismerés szabályait a <b>Belső átutalás</b> fülön állíthatod.</p>`],
   ['cash', 'Készpénz', `<p>A készpénzes költés nem jelenik meg a kivonatban. Rögzítsd a jobb alsó sarokban lévő <b>+</b> gombbal: összeg, kategória, kik használják, és kész. Telefonon is pár másodperc.</p>`],
   ['regular', 'Rendszeres kiadások', `<p>Az app magától megkeresi a nagyjából azonos összeggel, rendszeresen ismétlődő tételeket (előfizetések, rezsi, biztosítás), és szól, ha egy közüzemi számla a szokásosnál jóval magasabb.</p>`],
   ['roles', 'Szerepkörök és meghívás', `<p>A <b>Személyek és meghívás</b> oldalon Google-fiók alapján hívhatod meg a családtagokat. Háromféle hozzáférés van:</p>
@@ -626,6 +626,7 @@ function txList() {
   if (F.status === 'shared') list = list.filter(t => (counted(t) && isShared(t)) || keep(t));
   if (F.status === 'personal') list = list.filter(t => (counted(t) && !isShared(t)) || keep(t));
   if (F.status === 'ignored') list = list.filter(t => !counted(t) || keep(t));
+  if (F.status === 'transfers') list = list.filter(t => isInternal(t) || keep(t));
   if (F.status === 'norate') list = list.filter(t => noRate(t) || keep(t));
   if (F.q) { const q = F.q.toLowerCase(); list = list.filter(t => (t.desc || '').toLowerCase().includes(q)); }
   return list.sort((a, b) => b.date.localeCompare(a.date) || (a.desc || '').localeCompare(b.desc || ''));
@@ -635,8 +636,8 @@ function vTx() {
   const pages = Math.max(1, Math.ceil(list.length / PAGE)); if (F.page >= pages) F.page = pages - 1;
   const shown = list.slice(F.page * PAGE, (F.page + 1) * PAGE);
   const nUntag = S.tx.filter(t => t.amount < 0 && !t.category && inRange(t.date, F.from, F.to) && (!F.payer || t.payer === F.payer)).length;
-  const nNoRate = S.tx.filter(noRate).length, nTr = transferCandidates().length;
-  const sts = [['all', 'Mind'], ['untagged', `Besorolandó${nUntag ? ' (' + nUntag + ')' : ''}`], ['shared', 'Közösek'], ['personal', 'Sajátok'], ['ignored', 'Kihagyott / bejövő'], ...(nNoRate || F.status === 'norate' ? [['norate', `Árfolyam hiányzik (${nNoRate})`]] : []), ...(nTr || F.status === 'internal' ? [['internal', `Belső átutalás? (${nTr})`]] : [])];
+  const nNoRate = S.tx.filter(noRate).length, nTr = transferCandidates().length, nInt = S.tx.filter(t => isInternal(t) && !isSummary(t) && !incOff(t) && inRange(t.date, F.from, F.to)).length;
+  const sts = [['all', 'Mind'], ['untagged', `Besorolandó${nUntag ? ' (' + nUntag + ')' : ''}`], ['shared', 'Közösek'], ['personal', 'Sajátok'], ['ignored', 'Kihagyott / bejövő'], ...(nInt || F.status === 'transfers' ? [['transfers', `Belső átutalások (${nInt})`]] : []), ...(nNoRate || F.status === 'norate' ? [['norate', `Árfolyam hiányzik (${nNoRate})`]] : []), ...(nTr || F.status === 'internal' ? [['internal', `Belső átutalás? (${nTr})`]] : [])];
   const emptyMsg = F.q ? empty(`Nincs „${h(F.q)}” szöveget tartalmazó tétel.`, '', '<button class="b small" data-act="clearQ">Keresés törlése</button>')
     : F.status === 'untagged' ? empty('Minden tétel be van sorolva.', '<div class="small">Ebben az időszakban nincs teendő. Szép munka!</div>', '<button class="b small" data-go="overview">Áttekintés</button>')
     : empty('Nincs ilyen tétel ebben az időszakban.', '', `<button class="b small" data-act="preset" data-k="tx" data-p="all">Teljes időszak</button><button class="b small" data-go="import">Importálás</button>`);
@@ -665,11 +666,11 @@ function txRow(t) {
   const chips = S.people.map(p => { const on = s.includes(p.id); return `<span class="chip ${on && !shared ? 'own' : on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" role="button" tabindex="0" aria-pressed="${on}" data-act="share" data-id="${t.id}" data-p="${p.id}" title="${h(p.name)}">${h(initials(p.name))}</span>`; }).join('') + `<span class="chip all" role="button" tabindex="0" data-act="shareAll" data-id="${t.id}" title="Mindenki használja">Mind</span>`;
   const a = acct(t.accountId);
   const cls = (ui.keep.has(t.id) ? 'done' : (!inc && !t.category ? 'untag' : '')) + (t.category === IGNORE ? ' ign' : '');
-  return `<tr class="${cls}"><td style="white-space:nowrap">${fdate(t.date)}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td>${h(t.desc)}<div class="sub">${h(a ? a.name : 'Készpénz / kézi')}${t.bankCat ? ', bank: ' + h(t.bankCat) : ''}</div>${advLine(t)}</td>
+  return `<tr class="${cls}"><td style="white-space:nowrap">${fdate(t.date)}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td>${h(t.desc)}<div class="sub">${h(a ? a.name : 'Készpénz / kézi')}${t.bankCat ? ', bank: ' + h(t.bankCat) : ''}</div>${advLine(t)}${internalLine(t)}</td>
     <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute"><a class="${t.huf == null ? 'warn' : ''}" data-act="setHuf" data-id="${t.id}" style="cursor:pointer" title="${t.huf == null ? 'Még nincs árfolyam ehhez a naphoz. Kattints, és add meg, hány forint volt.' : 'A tétel napjának árfolyamán rögzítve. Kattints, ha a bank más összeget terhelt.'}">≈ ${fmt(hufOf(t))}${t.huf == null ? ' (becsült)' : ''}</a></div>` : 'Ft'}</td>
     <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${t.id}" style="max-width:190px" aria-label="Kategória">${catOpts(t.category)}</select>`}</td>
-    <td style="white-space:nowrap">${inc ? '' : t.category === IGNORE ? '<span class="small">nem számít bele a költésekbe</span>' : chips + srcHint(t)}</td>
-    <td style="white-space:nowrap">${inc ? '' : `<button class="b small" data-act="remember" data-id="${t.id}" title="Szabály készítése: a hasonló tételek legközelebb maguktól ezt kapják">Megjegyez</button>${t.category === IGNORE ? '' : `<button class="x" data-act="advEdit" data-id="${t.id}" title="Megelőlegezted? (pl. a barátok később visszafizetik a részüket)" aria-label="Megelőlegezés">👥</button>`}`}<button class="x" data-act="delTx" data-id="${t.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`;
+    <td style="white-space:nowrap">${inc ? '' : t.category === IGNORE ? `<span class="small">${t.pair ? 'belső átutalás' : 'nem számít bele a költésekbe'}</span>` : chips + srcHint(t)}</td>
+    <td style="white-space:nowrap">${t.pair ? '' : `<button class="x" data-act="internalEdit" data-id="${t.id}" title="Belső átutalás: pénzmozgás a saját számláitok között, nem költés" aria-label="Belső átutalás">⇄</button>`}${inc ? '' : `<button class="b small" data-act="remember" data-id="${t.id}" title="Szabály készítése: a hasonló tételek legközelebb maguktól ezt kapják">Megjegyez</button>${t.category === IGNORE ? '' : `<button class="x" data-act="advEdit" data-id="${t.id}" title="Megelőlegezted? (pl. a barátok később visszafizetik a részüket)" aria-label="Megelőlegezés">👥</button>`}`}<button class="x" data-act="delTx" data-id="${t.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`;
 }
 
 // ---------- IMPORT ----------
@@ -1169,14 +1170,14 @@ const trCfg = () => ({ ...TRANSFER_DEFAULTS, ...(S.settings.transfer || {}) });
 function transferCandidates() {
   const no = new Set(S.settings.notInternal || []), C = trCfg();
   const banks = [...new Set(S.accounts.map(a => a.bank).filter(b => b && b !== 'Egyéb'))];
-  const incoming = S.tx.filter(t => t.amount > 0 && !isSummary(t) && !incOff(t) && !advMap().repaid.has(t.id));
+  const incoming = S.tx.filter(t => t.amount > 0 && !isSummary(t) && !incOff(t) && !t.pair && !advMap().repaid.has(t.id));
   const out = [];
   for (const t of S.tx) {
     if (!counted(t) || isSummary(t) || no.has(t.id) || t.accountId === 'manual') continue;
     const own = acct(t.accountId), d = lc(t.desc);
     const pair = incoming.find(u => u.accountId !== t.accountId && acct(u.accountId) && Math.abs(new Date(u.date) - new Date(t.date)) <= C.days * 864e5
       && (u.currency === t.currency ? Math.abs(u.amount + t.amount) <= Math.max(1, Math.abs(t.amount) * C.same / 100) : Math.abs(hufOf(u) - hufOf(t)) <= hufOf(t) * C.cross / 100));
-    if (pair) { out.push({ t, sure: true, why: `párja: ${acct(pair.accountId).name}, ${fdate(pair.date)}, +${Math.abs(pair.amount).toLocaleString('hu-HU')} ${pair.currency === 'HUF' ? 'Ft' : h(pair.currency)}` }); continue; }
+    if (pair) { out.push({ t, sure: true, pair, why: `párja: ${acct(pair.accountId).name}, ${fdate(pair.date)}, +${Math.abs(pair.amount).toLocaleString('hu-HU')} ${pair.currency === 'HUF' ? 'Ft' : h(pair.currency)}` }); continue; }
     const bank = C.banks && banks.find(b => (!own || own.bank !== b) && new RegExp('(^|[^a-z])' + lc(b) + '([^a-z]|$)').test(d));
     const word = C.words.map(lc).find(w => w && d.includes(w));
     if (bank) out.push({ t, sure: false, why: `a leírásban szerepel: ${bank} (van ilyen számlátok)` });
@@ -1184,10 +1185,60 @@ function transferCandidates() {
   }
   return out;
 }
-async function markInternal(list) {
-  list.forEach(t => { t.category = IGNORE; t.catSrc = 'manual'; t.sharedBy = null; });
-  await call('updateTxMany', list.map(t => ({ id: t.id, category: IGNORE, catSrc: 'manual', sharedBy: null })));
+// t.pair marks a manual internal transfer: the id of the other side, or '-' when it has none in the app.
+async function markInternal(list, pairs = {}) {
+  const ch = [];
+  for (const t of list) {
+    const o = pairs[t.id] && S.tx.find(x => x.id === pairs[t.id]);
+    if (t.amount < 0) { t.category = IGNORE; t.catSrc = 'manual'; t.sharedBy = null; }
+    t.pair = o ? o.id : (t.pair || '-');
+    ch.push(t.amount < 0 ? { id: t.id, category: IGNORE, catSrc: 'manual', sharedBy: null, pair: t.pair } : { id: t.id, pair: t.pair });
+    if (o) { o.pair = t.id; if (o.amount < 0) { o.category = IGNORE; o.catSrc = 'manual'; o.sharedBy = null; } ch.push(o.amount < 0 ? { id: o.id, category: IGNORE, catSrc: 'manual', sharedBy: null, pair: t.id } : { id: o.id, pair: t.id }); }
+  }
+  await call('updateTxMany', ch);
 }
+// Undo for a manual mark: restores the fields of every item it touched.
+const snapTx = l => l.filter(Boolean).map(t => ({ id: t.id, category: t.category ?? null, catSrc: t.catSrc || '', sharedBy: t.sharedBy || null, pair: t.pair || '' }));
+async function restoreTx(snap) { snap.forEach(c => Object.assign(S.tx.find(x => x.id === c.id) || {}, c)); await call('updateTxMany', snap); render(); }
+// Other side of a transfer: opposite sign, another of the household's accounts, within 7 days, similar amount first.
+function pairCands(t) {
+  return S.tx.filter(u => u.id !== t.id && !u.deleted && !isSummary(u) && (u.amount > 0) !== (t.amount > 0) && u.accountId !== t.accountId && acct(u.accountId) && (!u.pair || u.pair === t.id)
+    && !advMap().repaid.has(u.id) && Math.abs(new Date(u.date) - new Date(t.date)) <= 7 * 864e5)
+    .map(u => ({ u, d: Math.abs(hufOf(u) - hufOf(t)) / Math.max(1, hufOf(t)) })).filter(x => x.d <= 0.2).sort((x, y) => x.d - y.d).slice(0, 8);
+}
+async function internalEdit(t) {
+  const c = pairCands(t), cur = t.pair && t.pair !== '-' ? t.pair : (c[0] && c[0].d <= 0.01 ? c[0].u.id : '');
+  const opt = (id, label) => `<label class="chkrow" style="margin:6px 0"><input type="radio" name="ipair" value="${id}" ${id === cur ? 'checked' : ''}><span>${label}</span></label>`;
+  let sel = cur;
+  const p = modal('Belső átutalás', `<p class="small">${h(t.desc)}, ${fdate(t.date)}: <b>${t.amount > 0 ? '+' : ''}${fmt(hufOf(t))}</b></p>
+    <p class="small mute">Pénzmozgás a háztartás saját számlái között (például OTP-ről Revolutra, vagy egymásnak). Nem költés, ezért nem számít bele a kimutatásokba, és visszafizetésként sem ajánlom fel.</p>
+    <div class="small"><b>A másik oldala</b> ${t.amount > 0 ? '(a kimenő tétel)' : '(a bejövő tétel)'}:</div>
+    ${c.map(x => opt(x.u.id, `${fdate(x.u.date)}, ${h(acct(x.u.accountId).name)}: ${x.u.amount > 0 ? '+' : ''}${fmt(hufOf(x.u))} <span class="mute">${h(x.u.desc.slice(0, 40))}</span>`)).join('')}
+    ${opt('', c.length ? 'Egyik sem / nincs importálva' : 'Nem találtam hasonló tételt a többi számlán (±7 nap). Így is megjelölhetem.')}`, t.pair ? 'Mentés' : 'Belső átutalás');
+  document.querySelectorAll('#modal input[name=ipair]').forEach(r => r.onchange = () => { sel = r.value; });
+  if (!(await p)) return;
+  const old = t.pair && t.pair !== '-' ? S.tx.find(x => x.id === t.pair) : null, o = sel ? S.tx.find(x => x.id === sel) : null;
+  const snap = snapTx([t, old, o]);
+  if (old && old !== o) { old.pair = ''; if (old.amount < 0 && old.category === IGNORE) { old.category = null; old.catSrc = ''; } await call('updateTx', old.id, { pair: '', category: old.category, catSrc: old.catSrc }); }
+  if (!o) t.pair = '-';
+  await markInternal([t], o ? { [t.id]: o.id } : {});
+  toast(o ? 'Belső átutalás, a párjával együtt. Nem számít bele a költésekbe.' : 'Belső átutalásnak jelölve, nem számít bele a költésekbe.', { action: { label: 'Visszavonás', fn: () => restoreTx(snap) } });
+  render();
+}
+async function internalOff(t) {
+  const o = t.pair && t.pair !== '-' ? S.tx.find(x => x.id === t.pair) : null, snap = snapTx([t, o]);
+  const ch = [t, o].filter(Boolean).map(x => { x.pair = ''; const f = { id: x.id, pair: '' }; if (x.amount < 0 && x.category === IGNORE) { x.category = null; x.catSrc = ''; f.category = null; f.catSrc = ''; } return f; });
+  await call('updateTxMany', ch);
+  toast(`Már nem belső átutalás.${t.amount < 0 ? ' Sorold be újra, ha költés.' : ''}`, { action: { label: 'Visszavonás', fn: () => restoreTx(snap) } });
+  render();
+}
+const isInternal = t => !!t.pair;
+function internalLine(t) {
+  if (!t.pair) return '';
+  const o = t.pair !== '-' && S.tx.find(x => x.id === t.pair), a = o && acct(o.accountId);
+  return `<div class="sub intrl"><span class="chip ro intr">⇄ Belső átutalás</span> ${o ? `<a class="lnk" data-act="internalEdit" data-id="${t.id}" title="A párja módosítása">párja: ${h(a ? a.name : '')}, ${fdate(o.date)}</a>` : `<a class="lnk" data-act="internalEdit" data-id="${t.id}">párja nincs megadva</a>`}, <a class="lnk" data-act="internalOff" data-id="${t.id}">megszüntetés</a></div>`;
+}
+
 function vTransfers() {
   const c = transferCandidates();
   if (!c.length) return `<div class="card">${empty('Nincs több gyanús átutalás.', '<div class="small">Amit belső átutalásnak jelöltél, a „Kihagyott / bejövő” szűrőben találod.</div>')}</div>`;
@@ -1251,7 +1302,7 @@ const inWindow = (a, d) => { const t = S.tx.find(x => x.id === a.tx); return t &
 // Incoming items that might be this person's repayment: name in the description and/or the same amount, within 60 days.
 function repayCands(a, i) {
   const used = advMap().repaid;
-  return S.tx.filter(u => u.amount > 0 && !isSummary(u) && !incOff(u) && !used.has(u.id) && inWindow(a, u.date))
+  return S.tx.filter(u => u.amount > 0 && !u.pair && !isSummary(u) && !incOff(u) && !used.has(u.id) && inWindow(a, u.date))
     .map(u => ({ u, name: friendHit(u.desc, i.name), amt: Math.abs(hufOf(u) - i.amount) <= 1 }))
     .filter(c => c.name || c.amt).sort((x, y) => (y.name + y.amt) - (x.name + x.amt) || x.u.date.localeCompare(y.u.date));
 }
@@ -1591,8 +1642,10 @@ M.addEventListener('click', async e => {
     case 'closeYear': await closeYear(document.getElementById('arcYear').value); break;
     case 'reopenYear': await reopenYear(el.dataset.y); break;
     case 'loadArc': await loadArchives(el.dataset.y.split(',')); toast('Tételek betöltve az archívumból.'); break;
-    case 'internalYes': await markInternal([t]); toast('Belső átutalásnak jelölve, nem számít bele a költésekbe.', { action: { label: 'Visszavonás', fn: async () => { t.category = null; await call('updateTx', t.id, { category: null }); render(); } } }); break;
-    case 'internalAll': { const l = transferCandidates().map(x => x.t); await markInternal(l); toast(`${l.length} tétel belső átutalásnak jelölve.`); break; }
+    case 'internalYes': { const cd = transferCandidates().find(x => x.t.id === t.id), snap = snapTx([t, cd && cd.pair]); await markInternal([t], cd && cd.pair ? { [t.id]: cd.pair.id } : {}); toast('Belső átutalásnak jelölve. A „Belső átutalások” szűrőben találod.', { action: { label: 'Visszavonás', fn: () => restoreTx(snap) } }); break; }
+    case 'internalAll': { const cs = transferCandidates(), l = cs.map(x => x.t), pr = {}; cs.forEach(x => { if (x.pair && !Object.values(pr).includes(x.pair.id)) pr[x.t.id] = x.pair.id; }); await markInternal(l, pr); toast(`${l.length} tétel belső átutalásnak jelölve. A „Belső átutalások” szűrőben találod.`); break; }
+    case 'internalEdit': await internalEdit(t); return;
+    case 'internalOff': await internalOff(t); return;
     case 'internalNo': S.settings.notInternal = [...(S.settings.notInternal || []), id].slice(-500); await call('setSetting', 'notInternal', S.settings.notInternal); break;
     case 'utilMonth': { const y = +el.dataset.y, m = +el.dataset.m, c = utilCat(); ui.from = Parse.ymd(new Date(y, m, 1)); ui.to = Parse.ymd(new Date(y, m + 1, 0)); ui.catPath = c ? [(cat(c) || {}).grp, c] : []; ui.catPage = 0; go('categories'); return; }
     case 'trReset': S.settings.transfer = { ...TRANSFER_DEFAULTS }; await call('setSetting', 'transfer', S.settings.transfer); toast('Alapbeállítás visszaállítva.'); break;
@@ -1949,7 +2002,7 @@ function roleOf(S) {
   if (S.demo || S.ownedByMe) return 'admin';
   return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
 }
-const EDIT_ACTS = ['aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
+const EDIT_ACTS = ['internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');

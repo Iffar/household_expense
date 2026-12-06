@@ -359,3 +359,7 @@ ol.wiz li.ok .n{background:var(--lake-t);color:var(--lake)}
 .chip.alias{gap:4px;padding-right:4px;background:var(--line2);border-color:var(--line);color:var(--ink2);font-weight:600}
 .aliasx{background:none;border:0;padding:0 2px;cursor:pointer;color:var(--mute);font-size:11px}
 .aliasx:hover{color:var(--plum)}
+.chip.intr{background:#e6f0f4;color:var(--ink);font-size:11px;padding:1px 7px;margin:0}
+.chip.intr{white-space:nowrap}
+tr.ign td .intrl{display:inline-block}
+tr.ign td .intrl a{color:var(--ink2)}
