@@ -1,10 +1,4 @@
-/* Fonts: Atkinson Hyperlegible & Bricolage Grotesque, SIL Open Font License (see fonts/) */
-@font-face{font-family:'Atkinson Hyperlegible';font-style:normal;font-display:swap;font-weight:400;src:url(fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-@font-face{font-family:'Atkinson Hyperlegible';font-style:normal;font-display:swap;font-weight:400;src:url(fonts/atkinson-hyperlegible-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Atkinson Hyperlegible';font-style:normal;font-display:swap;font-weight:700;src:url(fonts/atkinson-hyperlegible-latin-ext-700-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-@font-face{font-family:'Atkinson Hyperlegible';font-style:normal;font-display:swap;font-weight:700;src:url(fonts/atkinson-hyperlegible-latin-700-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-display:swap;font-weight:500;src:url(fonts/bricolage-grotesque-latin-ext-500-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-display:swap;font-weight:500;src:url(fonts/bricolage-grotesque-latin-500-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+/* Fonts: Bricolage Grotesque (headings only), SIL Open Font License (see fonts/) */
 @font-face{font-family:'Bricolage Grotesque';font-style:normal;font-display:swap;font-weight:700;src:url(fonts/bricolage-grotesque-latin-ext-700-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 @font-face{font-family:'Bricolage Grotesque';font-style:normal;font-display:swap;font-weight:700;src:url(fonts/bricolage-grotesque-latin-700-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:'Bricolage Grotesque';font-style:normal;font-display:swap;font-weight:800;src:url(fonts/bricolage-grotesque-latin-ext-800-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
@@ -15,17 +9,17 @@
    (whose card pays next), plum for what someone still owes.
 ---------------------------------------------------------------- */
 :root{
-  --ink:#14213d; --ink2:#2b3a55; --mute:#5d6b73; --paper:#f6f7f4; --card:#fff; --line:#dfe3e0; --line2:#eceeea;
+  --ink:#14213d; --ink2:#2b3a55; --mute:#4d5a62; --paper:#f6f7f4; --card:#fff; --line:#dfe3e0; --line2:#eceeea;
   --lake:#1f6f78; --lake-d:#185a62; --lake-t:#e3f0f0; --sun:#f2b134; --sun-t:#fdf1d6; --sun-d:#8a5a00;
   --plum:#b4233c; --plum-t:#f8e6e9;
   --rail:#14213d; --rail-ink:#c9d3e2; --rail-hi:#22325a;
   --display:'Bricolage Grotesque',"Segoe UI",system-ui,sans-serif;
-  --text:'Atkinson Hyperlegible',"Segoe UI",system-ui,sans-serif;
+  --text:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
   --r-panel:14px; --r-ctl:8px;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;font:15px/1.5 var(--text);background:var(--paper);color:var(--ink);display:flex;-webkit-font-smoothing:antialiased}
+body{margin:0;font:15px/1.55 var(--text);background:var(--paper);color:var(--ink);display:flex;-webkit-font-smoothing:antialiased}
 :focus-visible{outline:2px solid var(--lake);outline-offset:2px;border-radius:4px}
 ::selection{background:var(--sun-t)}
 
@@ -37,7 +31,7 @@ body{margin:0;font:15px/1.5 var(--text);background:var(--paper);color:var(--ink)
 #side .brand .hh{font-size:12.5px;color:var(--rail-ink);display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
 #side .brand .hh a{color:var(--sun);cursor:pointer;text-decoration:none;font-size:12px}
 #side .brand .hh a:hover{text-decoration:underline}
-#side .sec{font:700 13px var(--display);color:#8796ad;padding:16px 12px 6px}
+#side .sec{font:700 13px var(--text);color:#8796ad;padding:16px 12px 6px}
 #side a[data-page]{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:var(--r-ctl);cursor:pointer;color:var(--rail-ink);text-decoration:none;border-left:3px solid transparent;margin:1px 0}
 #side a[data-page]:hover{background:var(--rail-hi);color:#fff}
 #side a[data-page].on{background:var(--rail-hi);color:#fff;border-left-color:var(--sun);font-weight:700}
@@ -116,12 +110,12 @@ tr.done td{background:#eef6f2}
 .pchip.on::before{background:#fff}
 
 /* ---- numbers ---- */
-.num{font-family:var(--display);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.num{font-family:var(--text);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));background:var(--card);border:1px solid var(--line);border-radius:var(--r-panel);margin-bottom:18px;overflow:hidden}
 .stat{padding:14px 18px;border-left:1px solid var(--line2)}
 .stat:first-child{border-left:none}
 .stat .l{font-size:13px;color:var(--mute)}
-.stat .v{font:700 24px/1.2 var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
+.stat .v{font:700 23px/1.25 var(--text);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin-top:2px}
 .stat.attn{background:var(--sun-t)}
 .stat.attn .v{color:var(--sun-d)}
 .stat .b{margin-top:6px}
@@ -132,7 +126,7 @@ tr.click:hover .bar{background:var(--lake-d)}
 
 /* ---- next payer hero ---- */
 .hero{display:grid;grid-template-columns:minmax(220px,1fr) 1.3fr;gap:10px 32px;background:var(--sun);color:var(--ink);border-radius:20px;padding:24px 28px;margin-bottom:20px;align-items:center}
-.hero .q{font:700 16px var(--display);opacity:.85}
+.hero .q{font:700 16px var(--text);opacity:.85}
 .hero .who{font:800 clamp(40px,6vw,64px)/1 var(--display);letter-spacing:-.03em;margin:6px 0 10px;word-break:break-word}
 .hero p{margin:0;font-size:14px;max-width:44ch}
 .hero a.lnk{color:var(--ink)}
@@ -168,7 +162,7 @@ tr.click:hover .bar{background:var(--lake-d)}
 .period .step{display:inline-flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px}
 .period .step button{border:none;background:none;cursor:pointer;width:34px;height:32px;border-radius:7px;font-size:15px;color:var(--ink2)}
 .period .step button:hover{background:var(--lake-t);color:var(--lake-d)}
-.period .lbl{font:700 16px var(--display);min-width:150px;text-align:center;padding:0 4px}
+.period .lbl{font:700 16px var(--text);min-width:150px;text-align:center;padding:0 4px}
 .period details{position:relative}
 .period summary{cursor:pointer;list-style:none;padding:6px 12px;border-radius:7px;font-weight:700;font-size:14px;color:var(--ink2)}
 .period summary::-webkit-details-marker{display:none}
@@ -258,8 +252,15 @@ code{background:#eef1ee;padding:2px 6px;border-radius:4px;word-break:break-all}
 body.ro .edit-only{display:none!important}
 body.member .admin-only{display:none!important}
 /* money columns use the display face: clearer digits than the body face's slashed zero */
-td.n{font-family:var(--display);font-weight:500;font-size:15px}
+td.n{font-weight:600;font-size:15px}
 td.n .small{font-family:var(--text)}
 .card:has(table.txt){overflow-x:auto}
 table.txt .chip{min-width:30px;padding:0 6px}
-.div .amt,.stat .v,.months .tip{font-family:var(--display)}
+.stat .v{font-family:var(--text);font-weight:700}
+/* compact field row: label above control, all on one line when there is room */
+.fields{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end}
+.fields label,.fields>div{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+.fields label input,.fields label select{font-weight:400;color:var(--ink);font-size:15px}
+.fields>div b{color:var(--ink);font-size:15px;min-height:36px;display:flex;align-items:center}
+.fields .fl{display:block}
+.fields .act{flex-direction:row;gap:8px;margin-left:auto}

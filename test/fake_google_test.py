@@ -115,11 +115,13 @@ with sync_playwright() as p:
         pg.click(f'[data-page={page}]')
     nav('accts')
     def acct(n,bk,o):
+        if pg.locator('[data-act=accNew]').count(): pg.click('[data-act=accNew]')
         pg.fill('#naName',n);pg.select_option('#naBank',bk);pg.select_option('#naOwner',o);pg.click('[data-act=addAcct]');pg.wait_for_timeout(200)
     acct('Én OTP','OTP','p1');acct('Párom Revolut','Revolut','p2');acct('3. személy Erste','Erste','p3')
     def imp(i,f):
         nav('import'); pg.select_option('#impAcct',index=i); pg.set_input_files('#impFile',T+f); pg.wait_for_timeout(500)
         pg.click('[data-act=doImport]'); pg.wait_for_timeout(500)
+    pg.screenshot(path=T+('m-' if mobile else 'w-')+'accts.png',full_page=True)
     imp(0,'otp.csv'); imp(1,'revolut.csv'); imp(2,'erste.xlsx')
     nav('tx'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(200)
     row=lambda n:pg.locator('tr',has_text=n)
@@ -146,6 +148,7 @@ with sync_playwright() as p:
     nav('overview'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'overview.png',full_page=True)
     nav('people'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'people.png',full_page=True)
     nav('setData'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'setdata.png',full_page=True)
+    nav('setPeople'); pg.wait_for_timeout(300)
     pg.fill('#invEmail','csalad@example.com'); pg.click('[data-act=invite]'); pg.wait_for_timeout(600)
     print('invite dialog:', pg.inner_text('#modal').replace('\n',' | ')[:200], '| gmail link ok:', '%3Fh%3DSS1' in pg.get_attribute('#modal a.p','href'))
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'invite-modal.png'); pg.click('#mYes'); pg.wait_for_timeout(300)
