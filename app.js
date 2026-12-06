@@ -686,6 +686,15 @@ function vCatGroups() {
   <div class="row" style="margin-bottom:16px"><button class="b" data-act="grpAdd">+ Új csoport</button></div>`;
 }
 // ---------- RULES ----------
+// Who made or changed a rule: the linked person's id, otherwise the Google email; 'default' for the starter rules.
+const meTag = () => (myPerson() || {}).id || (S.me && S.me.emailAddress) || '';
+const stamp = () => ({ by: meTag(), at: today() });
+const whoName = x => !x ? 'ismeretlen' : x === 'default' ? 'alapbeállítás' : person(x) ? pname(x) : x;
+function ruleMeta(r) {
+  const c = `Létrehozta: ${h(whoName(r.created_by))}${r.created_at ? ', ' + fdate(r.created_at) : ''}`;
+  const u = r.updated_by && (r.updated_by !== r.created_by || r.updated_at !== r.created_at) ? `; módosította: ${h(whoName(r.updated_by))}${r.updated_at ? ', ' + fdate(r.updated_at) : ''}` : '';
+  return `<div class="sub">${c}${u}</div>`;
+}
 const ruleHits = m => m ? S.tx.filter(t => t.amount < 0 && !isSummary(t) && lc(t.desc).includes(lc(m))) : [];
 const ruleOf = t => S.rules.find(r => r.match && r.category && lc(t.desc).includes(lc(r.match)));
 const sharedTxt = sb => !sb || !sb.length ? '' : sb.length === S.people.length ? 'közös, mindenki használja' : `közös: ${sb.map(pname).map(h).join(', ')}`;
@@ -703,8 +712,9 @@ function rulePreview() {
 }
 function vRules() {
   const E = ui.ruleEd, q = lc(ui.ruleQ || '');
-  const rules = S.rules.filter(r => !q || lc(r.match).includes(q) || lc(catName(r.category)).includes(q));
-  const editor = E ? `<div class="card ruleed"><h2>${E.id && S.rules.some(r => r.id === E.id) ? 'Szabály szerkesztése' : 'Új szabály'}</h2>
+  const by = ui.ruleBy || '', creators = [...new Set(S.rules.map(r => r.created_by || ''))];
+  const rules = S.rules.filter(r => (!q || lc(r.match).includes(q) || lc(catName(r.category)).includes(q)) && (!by || (by === '-' ? !r.created_by : r.created_by === by)));
+  const editor = E ? `<div class="card ruleed"><h2>${E.id && S.rules.some(r => r.id === E.id) ? 'Szabály szerkesztése' : 'Új szabály'}</h2>${S.rules.some(r => r.id === E.id) ? ruleMeta(E).replace('class="sub"', 'class="small mute" style="margin:-6px 0 10px"') : ''}
     <div class="rsent"><label>Ha a leírásban szerepel<input type="text" id="reMatch" value="${h(E.match)}" placeholder="pl. SPAR" autocomplete="off"></label>
       <label>akkor a kategória<select id="reCat">${catOpts(E.category)}</select></label></div>
     <div style="margin:12px 0 4px" class="small">Közös ezekkel <span class="mute">(ha senkit nem jelölsz, annak a kiadása lesz, aki fizette)</span>:</div>
@@ -715,8 +725,8 @@ function vRules() {
     <p class="small" style="margin:0">Amikor új tételek jönnek egy importból, az app a leírásuk alapján magától besorolja őket. Egy szabály egy mondat: <i>ha a leírásban szerepel ez a szöveg, akkor ez legyen a kategória</i>, és ha megadod, kik használják közösen. A kis- és nagybetű nem számít.</p>
     <p class="small mute" style="margin:8px 0 0">Ha több szabály is illik, a listában előrébb álló nyer. Ha egy sem illik, a bank saját kategóriája dönt (Számlák oldal). A szabályok csak a még besorolatlan tételekre hatnak, amit kézzel beállítottál, azt nem írják felül. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p></div>
   ${editor}
-  <div class="card"><div class="row" style="margin-bottom:8px"><input type="search" id="ruleQ" placeholder="Keresés (szöveg vagy kategória)…" value="${h(ui.ruleQ || '')}" style="flex:1">${E ? '' : '<button class="b p" data-act="addRule">+ Új szabály</button>'}</div>
-    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${E && E.id === r.id ? 'sel' : ''}"><td>${ruleSentence(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${r.id}">Szerkesztés</button> <button class="x" data-act="delRule" data-id="${r.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
+  <div class="card"><div class="row" style="margin-bottom:8px"><input type="search" id="ruleQ" placeholder="Keresés (szöveg vagy kategória)…" value="${h(ui.ruleQ || '')}" style="flex:1">${creators.length > 1 ? `<select id="ruleBy" aria-label="Ki hozta létre"><option value="">Bárki hozta létre</option>${creators.map(c => `<option value="${h(c || '-')}" ${by === (c || '-') ? 'selected' : ''}>${h(whoName(c))} (${S.rules.filter(r => (r.created_by || '') === c).length})</option>`).join('')}</select>` : ''}${E ? '' : '<button class="b p" data-act="addRule">+ Új szabály</button>'}</div>
+    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${E && E.id === r.id ? 'sel' : ''}"><td>${ruleSentence(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${r.id}">Szerkesztés</button> <button class="x" data-act="delRule" data-id="${r.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
       : `<p class="small mute">${S.rules.length ? 'Nincs találat.' : 'Még nincs szabály.'}</p>`}
     ${S.rules.length ? '<div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Szabályok alkalmazása a besorolatlan tételekre</button></div>' : ''}</div>`;
 }
@@ -1343,7 +1353,7 @@ M.addEventListener('click', async e => {
       const E = ui.ruleEd; E.match = E.match.trim();
       if (!E.match) { toast('Írd be, mit keressen a leírásban.', true); return; }
       if (!E.category) { toast('Válaszd ki a kategóriát.', true); return; }
-      const i = S.rules.findIndex(r => r.id === E.id), rule = { id: E.id, match: E.match, category: E.category, shared_by: E.shared_by };
+      const i = S.rules.findIndex(r => r.id === E.id), st = stamp(), old = S.rules[i] || {}, rule = { ...old, id: E.id, match: E.match, category: E.category, shared_by: E.shared_by, ...(i >= 0 ? {} : { created_by: st.by, created_at: st.at }), updated_by: st.by, updated_at: st.at };
       if (i >= 0) S.rules[i] = rule; else S.rules.unshift(rule);
       await call('saveColl', 'rules', S.rules); ui.ruleEd = null;
       const un = ruleHits(rule.match).filter(t => !t.category).length;
@@ -1405,7 +1415,7 @@ async function rememberTx(t) {
   const sh = t.sharedBy ? ` és közös lesz: ${t.sharedBy.map(pname).map(h).join(', ')}` : '';
   const m = await modal('Szabály készítése', `<p>Minden tétel, amelynek leírása tartalmazza ezt a szöveget, a(z) <b>${h(catName(t.category))}</b> kategóriát kapja${sh}. Rövidítheted is.</p><input type="text" value="${h(suggestKey(t.desc))}">`, 'Szabály mentése');
   if (!m || !m.trim()) return;
-  S.rules.unshift({ id: uid(), match: m.trim(), category: t.category, shared_by: t.sharedBy ? [...t.sharedBy] : null });
+  const st = stamp(); S.rules.unshift({ id: uid(), match: m.trim(), category: t.category, shared_by: t.sharedBy ? [...t.sharedBy] : null, created_by: st.by, created_at: st.at, updated_by: st.by, updated_at: st.at });
   await call('saveColl', 'rules', S.rules);
   const ch = applyRules(S.tx); if (ch.length) { await call('updateTxMany', ch); ch.forEach(c => ui.keep.add(c.id)); }
   toast(`Szabály elmentve.${ch.length ? ' ' + ch.length + ' további tétel kapott kategóriát.' : ''}`);
@@ -1413,6 +1423,7 @@ async function rememberTx(t) {
 M.addEventListener('change', async e => {
   const el = e.target, id = el.dataset.id, act = el.dataset.act;
   if (el.id === 'reCat' && ui.ruleEd) { ui.ruleEd.category = el.value; return; }
+  if (el.id === 'ruleBy') { ui.ruleBy = el.value; render(); return; }
   if (el.id === 'impFile' && el.files[0]) { onFile(el.files[0]); return; }
   if (el.dataset.pf) { const P = el.dataset.pf === 'tx' ? ui.txF : ui; setPeriod(el.dataset.pf, el.dataset.w === 'from' ? el.value : P.from, el.dataset.w === 'to' ? el.value : P.to); render(); return; }
   if (el.dataset.f) { ui.txF[el.dataset.f] = el.value; ui.txF.page = 0; ui.keep.clear(); render(); return; }

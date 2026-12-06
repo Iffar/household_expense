@@ -26,7 +26,7 @@ function makeDefaults() {
   ].map(([id, name, grp]) => ({ id, name, grp }));
   const all = people.map(p => p.id);
   const rules = [];
-  const add = (category, shared, ...words) => words.forEach(match => rules.push({ id: rid(), match, category, shared_by: shared }));
+  const add = (category, shared, ...words) => words.forEach(match => rules.push({ id: rid(), match, category, shared_by: shared, created_by: 'default' }));
   add('util', all, 'mvm', 'elmű', 'elmu', 'főgáz', 'fogaz', 'díjnet', 'dijnet', 'vízművek', 'vizmuvek', 'fcsm', 'fővárosi csatorna', 'mohu', 'fkf', 'nkm', 'e.on', 'eon ');
   add('phone', null, 'telekom', 'vodafone', 'one hungary', 'yettel', 'digi ');
   add('groc', null, 'lidl', 'aldi', 'spar', 'tesco', 'auchan', 'penny', 'cba', 'coop', 'príma', 'prima ');
