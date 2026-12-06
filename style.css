@@ -264,3 +264,8 @@ table.txt .chip{min-width:30px;padding:0 6px}
 .fields>div b{color:var(--ink);font-size:15px;min-height:36px;display:flex;align-items:center}
 .fields .fl{display:block}
 .fields .act{flex-direction:row;gap:8px;margin-left:auto}
+/* "Kihagyva" (ignored) items and the system category */
+tr.ign td{color:#8a969c}
+tr.ign td:nth-child(3),tr.ign td.n{text-decoration:line-through;text-decoration-color:#aab4ae}
+tr.ign select{color:#6b7880;background:#f1f3f1}
+.card.sys{background:#f1f3f1;border-style:dashed}

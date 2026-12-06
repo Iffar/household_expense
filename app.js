@@ -26,7 +26,7 @@ const pname = id => (person(id) || { name: '?' }).name;
 const cat = id => S.categories.find(c => c.id === id);
 const catName = id => id ? (cat(id) || { name: id }).name : 'Kategória nélkül';
 const acct = id => S.accounts.find(a => a.id === id);
-const groups = () => [...new Set(S.categories.map(c => c.grp))];
+const groups = () => [...new Set(S.categories.filter(c => c.id !== IGNORE).map(c => c.grp))];
 const rates = () => S.settings.rates || {};
 // Exchange rate to HUF. Automatic mode: the ECB monthly average for the item's month (cached in the sheet);
 // manual mode, or when no ECB rate is known: the rate typed on the Háztartás page.
@@ -232,7 +232,9 @@ function render() {
   saveUi();
 }
 const personOpts = (sel, blank) => (blank ? `<option value="">${blank}</option>` : '') + S.people.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${h(p.name)}</option>`).join('');
-const catOpts = sel => `<option value="">– válassz –</option>` + groups().map(g => `<optgroup label="${h(g)}">` + S.categories.filter(c => c.grp === g).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${h(c.name)}</option>`).join('') + '</optgroup>').join('');
+// "Kihagyva" is a system category: never counted. It goes last, after a divider, so it is not mistaken for a normal one.
+const catOpts = sel => `<option value="">– válassz –</option>` + groups().map(g => `<optgroup label="${h(g)}">` + S.categories.filter(c => c.grp === g && c.id !== IGNORE).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${h(c.name)}</option>`).join('') + '</optgroup>').join('')
+  + `<option disabled>──────────────</option><option value="${IGNORE}" ${sel === IGNORE ? 'selected' : ''}>⊘ Kihagyva (nem számít)</option>`;
 function pager(total, page, key) {
   const pages = Math.ceil(total / PAGE);
   if (pages <= 1) return '';
@@ -452,11 +454,11 @@ function txRow(t) {
   const s = shareOf(t), shared = isShared(t);
   const chips = S.people.map(p => { const on = s.includes(p.id); return `<span class="chip ${on && !shared ? 'own' : on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" role="button" tabindex="0" aria-pressed="${on}" data-act="share" data-id="${t.id}" data-p="${p.id}" title="${h(p.name)}">${h(initials(p.name))}</span>`; }).join('') + `<span class="chip all" role="button" tabindex="0" data-act="shareAll" data-id="${t.id}" title="Mindenki használja">Mind</span>`;
   const a = acct(t.accountId);
-  const cls = ui.keep.has(t.id) ? 'done' : (!inc && !t.category ? 'untag' : '');
+  const cls = (ui.keep.has(t.id) ? 'done' : (!inc && !t.category ? 'untag' : '')) + (t.category === IGNORE ? ' ign' : '');
   return `<tr class="${cls}"><td style="white-space:nowrap">${fdate(t.date)}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td>${h(t.desc)}<div class="sub">${h(a ? a.name : 'Készpénz / kézi')}${t.bankCat ? ', bank: ' + h(t.bankCat) : ''}</div></td>
     <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute"><a class="${t.huf == null ? 'warn' : ''}" data-act="setHuf" data-id="${t.id}" style="cursor:pointer" title="${t.huf == null ? 'Még nincs árfolyam ehhez a naphoz. Kattints, és add meg, hány forint volt.' : 'A tétel napjának árfolyamán rögzítve. Kattints, ha a bank más összeget terhelt.'}">≈ ${fmt(hufOf(t))}${t.huf == null ? ' (becsült)' : ''}</a></div>` : 'Ft'}</td>
     <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${t.id}" style="max-width:190px" aria-label="Kategória">${catOpts(t.category)}</select>`}</td>
-    <td style="white-space:nowrap">${inc || t.category === IGNORE ? '' : chips}</td>
+    <td style="white-space:nowrap">${inc ? '' : t.category === IGNORE ? '<span class="small">nem számít bele a költésekbe</span>' : chips}</td>
     <td style="white-space:nowrap">${inc ? '' : `<button class="b small" data-act="remember" data-id="${t.id}" title="Szabály készítése: a hasonló tételek legközelebb maguktól ezt kapják">Megjegyez</button>`}<button class="x" data-act="delTx" data-id="${t.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`;
 }
 
@@ -655,9 +657,11 @@ function vSetCats() {
   if (tab === 'cats') return `<h1>Kategóriák és szabályok</h1>${tabs}
   <div class="card"><p class="small mute" style="margin-top:0">A csoport dönti el, mi adódik össze a kimutatásokban (pl. minden „Otthon” csoportú együtt).</p>
     <table><tr><th>Név</th><th>Csoport</th><th></th></tr>
-    ${S.categories.map(c => `<tr><td><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:100%;max-width:340px"></td><td><input type="text" data-act="cgroup" data-id="${c.id}" value="${h(c.grp)}" ${c.id === IGNORE ? 'disabled' : ''} list="grpList" style="width:150px"></td><td>${c.id === IGNORE ? '' : `<button class="x" data-act="delCat" data-id="${c.id}" title="Törlés">✕</button>`}</td></tr>`).join('')}</table>
+    ${S.categories.filter(c => c.id !== IGNORE).map(c => `<tr><td><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:100%;max-width:340px"></td><td><input type="text" data-act="cgroup" data-id="${c.id}" value="${h(c.grp)}" list="grpList" style="width:150px"></td><td><button class="x" data-act="delCat" data-id="${c.id}" title="Törlés">✕</button></td></tr>`).join('')}</table>
     <datalist id="grpList">${groups().map(g => `<option value="${h(g)}">`).join('')}</datalist>
-    <div class="row" style="margin-top:12px"><input type="text" id="ncName" placeholder="Új kategória"><input type="text" id="ncGroup" placeholder="Csoport (pl. Otthon)" list="grpList"><button class="b" data-act="addCat">Hozzáadás</button></div></div>`;
+    <div class="row" style="margin-top:12px"><input type="text" id="ncName" placeholder="Új kategória"><input type="text" id="ncGroup" placeholder="Csoport (pl. Otthon)" list="grpList"><button class="b" data-act="addCat">Hozzáadás</button></div></div>
+  <div class="card sys"><h2>⊘ Kihagyva <span class="small mute" style="font-weight:400">rendszer-kategória, nem módosítható</span></h2>
+    <p class="small" style="margin:0">Ami ide kerül, az <b>semmilyen kimutatásba és egyenlegbe nem számít bele</b>: se a költésekbe, se a „Ki következik?” számításba. Ide valók a nem valódi költések: saját számlák közötti átutalás, megtakarításba tett pénz, készpénzfelvétel, amit később tételesen rögzítesz. A Tranzakciók oldalon ezek áthúzva, halványan látszanak, és a „Kihagyott / bejövő” szűrővel találod meg őket.</p></div>`;
   const q = lc(ui.ruleQ || '');
   const rules = S.rules.filter(r => !q || lc(r.match).includes(q) || lc(catName(r.category)).includes(q));
   return `<h1>Kategóriák és szabályok</h1>${tabs}

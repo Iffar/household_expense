@@ -63,4 +63,8 @@ with sync_playwright() as p:
     pg.select_option('#impAcct','rev'); pg.set_input_files('#impFile',T+'otp.csv'); pg.wait_for_timeout(500)
     print('wrong account:', [x for x in pg.locator('main .note').all_inner_texts() if 'Rossz' in x])
     pg.screenshot(path=T+'dup.png',full_page=True)
+    pg.click('[data-page=tx]'); pg.wait_for_timeout(300); pg.click('main [data-act=txStatus][data-v=ignored]'); pg.wait_for_timeout(300)
+    pg.screenshot(path=T+'ignored.png')
+    print('ignored rows styled:', pg.locator('main tr.ign').count(), '| last option:', pg.locator('main select[data-act=cat] >> nth=0').evaluate('e=>e.options[e.options.length-1].text'))
+    pg.click('[data-page=setCats]'); pg.click('[data-act=catTab][data-v=cats]'); pg.wait_for_timeout(300); pg.screenshot(path=T+'cats-sys.png',full_page=True)
     print('ERRS', errs)
