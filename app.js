@@ -10,7 +10,7 @@ const ui = Object.assign({
   txF: { payer: '', status: 'all', q: '', page: 0 },
 }, JSON.parse(localStorage.getItem('hz-ui') || '{}'));
 ui.keep = new Set(); ui.txSel = new Set(); ui.imp = null; ui.showManual = false;
-const saveUi = () => localStorage.setItem('hz-ui', JSON.stringify({ trip: ui.trip, page: ui.page, from: ui.from, to: ui.to, balAll: ui.balAll, scope: ui.scope, ppl: ui.ppl, _init: 1 }));
+const saveUi = () => localStorage.setItem('hz-ui', JSON.stringify({ trip: ui.trip, advTab: ui.advTab, page: ui.page, from: ui.from, to: ui.to, balAll: ui.balAll, scope: ui.scope, ppl: ui.ppl, _init: 1 }));
 
 // ---------- helpers ----------
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -299,7 +299,7 @@ function periodLabel(f, to) {
 }
 // One period for every report page and Tranzakciók (ui.from/ui.to, remembered across pages and reloads).
 const PERIOD_PAGES = ['overview', 'categories', 'people', 'tx', 'regular', 'advances'];
-const usesPeriod = () => PERIOD_PAGES.includes(ui.page) || (ui.page === 'balance' && !ui.balAll);
+const usesPeriod = () => (PERIOD_PAGES.includes(ui.page) && !(ui.page === 'advances' && advTab() === 'sum')) || (ui.page === 'balance' && !ui.balAll);
 function periodBar(key = 'rep') {
   const P = ui;
   const presets = [['thisM', 'Ez a hónap'], ['lastM', 'Előző hónap'], ['thisY', 'Idei év'], ['last12', '12 hónap'], ['all', 'Mind']];
@@ -949,7 +949,7 @@ async function doImport() {
   await call('setSetting', 'imports', S.settings.imports);
   const left = p.add.filter(t => !t.category).length;
   const nPre = advPres().filter(a => preCands(a).length).length;
-  const advMsg = (nPre ? ` ${nPre} előre felvitt szétosztott számlához találtam illő banki tételt: <a class="lnk" data-go="advances">összekötöm</a>.` : '') + (nAdv ? ` ${nAdv} tételt egy szabály megelőlegezésnek jelölt, ezeket a <a class="lnk" data-go="advances">Baráti elszámolások</a> oldalon ellenőrizheted.` : '');
+  const advMsg = (nPre ? ` ${nPre} előre felvitt szétosztott számlához találtam illő banki tételt: <a class="lnk" data-go="advances" data-tab="bills">összekötöm</a>.` : '') + (nAdv ? ` ${nAdv} tételt egy szabály megelőlegezésnek jelölt, ezeket a <a class="lnk" data-go="advances" data-tab="bills">Baráti elszámolások</a> oldalon ellenőrizheted.` : '');
   ui.imp = { acct: I.acct, msg: `<b>${p.add.length} tétel importálva</b> ide: „${h(a.name)}”. Ebből ${n} magától kategóriát kapott.${left ? ` ${left} vár besorolásra. <a class="lnk" data-act="reviewUntagged">Átnézem</a>` : ''}${advMsg} Jöhet a következő fájl.` };
   const sure = transferCandidates().filter(x => x.sure).map(x => x.t);
   if (sure.length) { await markInternal(sure); ui.imp.msg += ` ${sure.length} saját számlák közötti átutalást felismertem, ezek nem számítanak költésnek.`; }
@@ -1653,9 +1653,12 @@ function vAdvances() {
   const event = x => `<div class="card"><div class="row"><h2 style="margin:0">${h(dsc(x.t))}</h2><span class="spacer"></span>${advOpen(x.a).length ? `<span class="warn small"><b>még ${advOpen(x.a).length} tartozik</b></span>` : '<span class="pos"><b>Rendezve ✓</b></span>'}</div>
     <p class="small mute">${fdate(x.t.date)}, ${pdot(x.t.payer)}${h(pname(x.t.payer))} fizette: ${fmt(hufOf(x.t))}. A tiétek ebből ${fmt(val(x.t))}. <a class="lnk" data-act="advEdit" data-id="${x.t.id}">Szerkesztés</a></p>
     <table>${x.a.items.map(i => person(x.a, i)).join('')}</table></div>`;
-  return `<h1>Baráti elszámolások ${helpQ('advances')}</h1><p class="lead">Amikor barátokkal együtt költötök. <b>Szétosztott számla</b>: egyedül fizettetek ki valamit másoknak is (például egy közös ebédet), és visszaadják. A Tranzakciók oldalon a 👥 gombbal jelölheted. <b>Közös program</b>: egy utazáson vagy programon többen fizettetek, és a végén számoltok el. A kimutatásokban mindig csak a ti részetek számít.</p>
-  ${tripsCard()}
-  <h2 class="secth">Szétosztott számlák</h2>
+  const tab = advTab(), nBills = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length || (a.pre && !a.tx && preCands(a).length)).length, nTrips = trips().filter(tr => tripStatus(tr).open.length).length;
+  const tabs = `<div class="segs" role="tablist" style="margin-bottom:16px">${[['sum', 'Összesítés', 0], ['bills', 'Szétosztott számlák', nBills], ['trips', 'Közös programok', nTrips]].map(([k, l, n]) => `<button class="seg ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-act="advTab" data-v="${k}">${l}${n ? ` <span class="segn">${n}</span>` : ''}</button>`).join('')}</div>`;
+  const head = `<h1>Baráti elszámolások ${helpQ('advances')}</h1><p class="lead">Amikor barátokkal együtt költötök. A kimutatásokban mindig csak a ti részetek számít.</p>${tabs}`;
+  if (tab === 'sum') return head + advSummary(pend.length, pres.filter(a => preCands(a).length).length);
+  if (tab === 'trips') return head + tripsCard();
+  return head + `<p class="small mute" style="margin-top:0"><b>Szétosztott számla</b>: egyedül fizettetek ki valamit másoknak is (például egy közös ebédet), és visszaadják. A Tranzakciók oldalon a 👥 gombbal jelölheted, vagy előre is felviheted.</p>
   ${all.length ? `<div class="stats"><div class="stat ${open.length ? 'attn' : ''}"><div class="l">Még tartoznak nektek</div><div class="v">${fmt(owed)}</div></div><div class="stat"><div class="l">Nyitott</div><div class="v">${open.length}</div></div><div class="stat"><div class="l">Rendezve</div><div class="v">${done.length}</div></div></div>` : ''}
   <div class="row" style="margin:-4px 0 12px"><button class="b small" data-act="advPreNew" title="Ha még nincs bent a kivonat: most felviszed, import után összekötöd a banki tétellel">+ Előre felviszem</button><span class="small mute">ha még nincs bent a kivonat</span></div>
   ${pres.length ? `<div class="card"><h2>Banki tételre vár (${pres.length})</h2><p class="small mute" style="margin-top:0">Ezeket előre vitted fel. Import után a dátum és az összeg alapján felajánlom a hozzá illő saját kiadást. Amíg nincs összekötve, a kimutatásokban nem szerepel.</p>
@@ -1669,10 +1672,36 @@ function vAdvances() {
   ${outside ? `<p class="note sun small">${outside} nyitott számla a választott időszakon kívül esik. <button class="b small" data-act="preset" data-p="all">Teljes időszak</button></p>` : ''}
   ${open.map(event).join('') || (all.length ? `<div class="card">${empty('Minden rendezve ✓', '<div class="small">Senki nem tartozik.</div>')}</div>` : `<div class="card">${empty(allP.length ? 'Ebben az időszakban nincs szétosztott számla.' : 'Még nincs szétosztott számla.', '<div class="small">A Tranzakciók oldalon egy kiadás sorában a 👥 gombbal adhatod meg, ki mennyivel tartozik.</div>', '<button class="b" data-go="tx">Tranzakciók</button>')}</div>`)}
   ${done.length ? `<details><summary class="lnk" style="cursor:pointer;margin:6px 0 12px">Rendezett számlák (${done.length})</summary>${done.map(event).join('')}</details>` : ''}
-  ${friendsCard()}
   <p class="small mute">Az összeg vagy a név alapján ajánlom fel a bejövő utalásokat, a költés utáni ${ADV_DAYS} napból. Csak azoknál a számláknál keresek, ahol a bejövő pénz használata be van kapcsolva (Számlák oldal).</p>`;
 }
 
+const advTab = () => ['sum', 'bills', 'trips'].includes(ui.advTab) ? ui.advTab : 'sum';
+// Who owes how much, per friend, from every open split bill and programme (all time, not just the chosen period).
+function owedByFriend() {
+  const m = new Map(), get = n => { const k = norm(n); if (!m.has(k)) m.set(k, { name: n, bills: 0, billL: [], trip: 0, tripL: [] }); return m.get(k); };
+  for (const a of S.settings.advances || []) {
+    if (a.auto) continue;
+    const t = a.tx && S.tx.find(x => x.id === a.tx); if (!t && !a.pre) continue;
+    const d = t ? dsc(t) : (a.pre.desc || 'Szétosztott számla');
+    for (const i of advOpen(a)) { const f = get(i.name); f.bills += i.amount; f.billL.push(d); }
+  }
+  for (const tr of trips()) for (const x of tripStatus(tr).open) {
+    const f = get(tripPName(x.from === 'hh' ? x.to : x.from)), v = x.to === 'hh' ? x.v : -x.v;
+    f.trip += v; f.tripL.push({ tr, v });
+  }
+  return [...m.values()].map(f => ({ ...f, tot: f.bills + f.trip })).filter(f => Math.round(f.tot) || f.billL.length || f.tripL.length).sort((a, b) => b.tot - a.tot || a.name.localeCompare(b.name, 'hu'));
+}
+function advSummary(nPend, nPre) {
+  const l = owedByFriend(), them = sum(l.filter(f => f.tot > 0), f => f.tot), us = -sum(l.filter(f => f.tot < 0), f => f.tot);
+  const sub = f => [f.billL.length ? `${f.billL.length} számla${f.billL.length <= 3 ? ': ' + f.billL.map(h).join(', ') : ''}` : '', ...f.tripL.map(x => `<a class="lnk" data-act="tripOpen" data-id="${x.tr.id}">${h(x.tr.name)}</a>`)].filter(Boolean).join(' · ');
+  const cell = v => !v ? '<span class="mute">–</span>' : v > 0 ? fmt(v) : `<span class="neg">−${fmt(-v)}</span>`;
+  return `${nPend || nPre ? `<p class="note sun small">${nPre ? `${nPre} előre felvitt számlához van illő banki tétel. ` : ''}${nPend ? `${nPend} tételt egy szabály jelölt meg, ellenőrizd. ` : ''}<button class="b small" data-act="advTab" data-v="bills">Szétosztott számlák</button></p>` : ''}
+  <div class="stats"><div class="stat ${them ? 'attn' : ''}"><div class="l">Tartoznak nektek</div><div class="v">${fmt(them)}</div></div>${us ? `<div class="stat"><div class="l">Ti tartoztok</div><div class="v neg">${fmt(us)}</div></div>` : ''}<div class="stat"><div class="l">Barátok nyitott tétellel</div><div class="v">${l.filter(f => Math.round(f.tot)).length}</div></div></div>
+  <div class="card">${l.length ? `<table class="owe"><thead><tr><th>Név</th><th class="n">Szétosztott számlák</th><th class="n">Közös programok</th><th class="n">Összesen</th></tr></thead><tbody>${l.map(f => `<tr><td><b>${h(f.name)}</b><div class="sub">${sub(f)}</div></td><td class="n">${cell(f.bills)}</td><td class="n">${cell(f.trip)}</td><td class="n"><b>${f.tot > 0 ? `<span class="warn">${fmt(f.tot)} tartozik</span>` : f.tot < 0 ? `<span class="neg">${fmt(-f.tot)} jár neki</span>` : '<span class="pos">rendben ✓</span>'}</b></td></tr>`).join('')}</tbody></table>
+    <p class="small mute" style="margin-bottom:0">Minden nyitott tétel, a választott időszaktól függetlenül. A pozitív összeg nektek jár, a negatívat ti utaljátok.</p>`
+    : empty('Senki nem tartozik ✓', '<div class="small">Itt látod majd, ki mennyivel tartozik a szétosztott számlákból és a közös programokból.</div>')}</div>
+  ${friendsCard()}`;
+}
 function friendsCard() {
   const fr = friends(), hid = S.settings.friendsHidden || [], gs = fgroups();
   if (!fr.length && !hid.length && !gs.length) return '';
@@ -1800,7 +1829,7 @@ function tripCandidates(tr) {
 function tripsCard() {
   const inP = tr => (!ui.to || tripStart(tr) <= ui.to) && (!ui.from || tripEnd(tr) >= ui.from);
   const l = [...trips()].filter(inP).sort((a, b) => tripStart(b).localeCompare(tripStart(a))), hid = trips().filter(tr => !inP(tr)), hidOpen = hid.filter(tr => tripStatus(tr).open.length).length;
-  return `<h2 class="secth">Közös programok<button class="b small p" data-act="tripNew">+ Új program</button></h2><div class="card">
+  return `<div class="row" style="margin:0 0 12px"><span class="spacer"></span><button class="b small p" data-act="tripNew">+ Új program</button></div><div class="card">
     <p class="small mute" style="margin-top:0">Utazás, szilveszter, hétvégi kirándulás: ha ti is és a barátok is fizettek (szállás, éttermek, benzin, belépők), és a végén számoltok el. A ti kiadásaitokat a kivonatból rendeled hozzá, a barátokét kézzel írod be, a végén pedig megmutatom, ki kinek mennyit utaljon.</p>
     ${l.length ? `<table>${l.map(tr => { const s = tripStatus(tr), n = s.c.net.hh; return `<tr class="click" data-act="tripOpen" data-id="${tr.id}"><td><b>${h(tr.name)}</b><div class="sub">${tr.from ? (!tr.to || tr.to === tr.from ? fdate(tr.from) : `${fdate(tr.from)} – ${fdate(tr.to)}`) + ', ' : ''}${tr.friends.length + tr.hh.length} fő, ${tr.items.length} tétel</div></td><td class="n">${fmt(s.c.total)}</td><td class="n">${!s.mine.length ? '<span class="small mute">nincs teendő</span>' : !s.open.length ? '<span class="pos"><b>Elszámolva ✓</b></span>' : n > 0 ? `<span class="warn small"><b>${fmt(n)} jár nektek</b></span>` : `<span class="neg small"><b>${fmt(-n)}-tal tartoztok</b></span>`}</td></tr>`; }).join('')}</table>` : ''}
     ${hid.length ? `<p class="small mute" style="margin-bottom:0">${hid.length} program a választott időszakon kívül${hidOpen ? `, ebből <b class="warn">${hidOpen} még nincs elszámolva</b>` : ''}. <a class="lnk" data-act="preset" data-p="all">Mind mutatása</a></p>` : ''}</div>`;
@@ -2010,7 +2039,7 @@ M.addEventListener('pointerdown', e => { const g = e.target.closest('.grip[data-
 M.addEventListener('click', async e => {
   if (e.target.closest('.grip')) { e.preventDefault(); return; }
   if ((ui.rInl || ui.cInl) && !e.target.closest('.rinl')) { ui.rInl = null; ui.cInl = null; if (!e.target.closest('[data-act]')) { render(); return; } }
-  const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
+  const g = e.target.closest('[data-go]'); if (g) { if (g.dataset.tab) ui.advTab = g.dataset.tab; go(g.dataset.go); return; }
   const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
   const id = el.dataset.id, act = el.dataset.act, t = S.tx.find(x => x.id === id);
   if (S.role === 'viewer' && EDIT_ACTS.includes(act)) return;
@@ -2100,7 +2129,8 @@ M.addEventListener('click', async e => {
       const me = myPerson(), u = me && (S.settings.units || []).find(x => x.members.includes(me.id));
       const tr = { id: uid(), name: nm, from: '', to: '', hh: u ? [...u.members] : me ? [me.id] : S.people.map(p => p.id), friends: [], items: [], paid: {} };
       await saveTrips([...trips(), tr]); ui.trip = tr.id; ui.tripAdd = false; go('trip'); return; }
-    case 'tripOpen': ui.trip = el.dataset.id; ui.tripAdd = false; go('trip'); return;
+    case 'advTab': ui.advTab = el.dataset.v; break;
+    case 'tripOpen': ui.advTab = 'trips'; ui.trip = el.dataset.id; ui.tripAdd = false; go('trip'); return;
     case 'tripRename': { const tr = tripById(el.dataset.t), v = await modal('Átnevezés', `<input type="text" value="${h(tr.name)}" style="width:100%">`, 'Mentés'); if (v && v.trim()) await tripUpd(tr.id, x => { x.name = v.trim(); return x; }); break; }
     case 'tripHh': { const p = el.dataset.p; await tripUpd(el.dataset.t, x => { x.hh = x.hh.includes(p) ? x.hh.filter(i => i !== p) : [...x.hh, p]; if (!x.hh.includes(p)) x.items.forEach(it => { if (it.split && it.split.who) it.split.who = it.split.who.filter(k => k !== 'p:' + p); }); return x; }); break; }
     case 'tripFriendAdd': { const inp = document.getElementById('tripFriend'), n = inp.value.trim(); if (!n) { inp.focus(); return; }
