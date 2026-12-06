@@ -650,6 +650,8 @@ function vAccts() {
   if (!a) return `<h1>${title}</h1><p class="lead">Itt veheted fel a bankszámlákat és kártyákat. Minden kártyának van gazdája: az ő kiadásaként számít, amit róla fizettek.</p>${newForm}`;
   const cats = [...new Set([...Object.keys(catMapOf(a)), ...S.tx.filter(t => t.accountId === a.id).map(t => t.bankCat).filter(Boolean)])].sort((x, y) => x.localeCompare(y, 'hu'));
   const cnt = b => S.tx.filter(t => t.accountId === a.id && t.bankCat === b).length;
+  const catRow = b => `<tr><td>${h(b)}</td><td class="n">${cnt(b) || ''}</td><td><select data-act="catmap" data-id="${h(b)}" aria-label="Kategória az appban">${catOpts(catMapOf(a)[b] || '')}</select></td></tr>`;
+  const used = cats.filter(b => cnt(b)), unused = cats.filter(b => !cnt(b));
   return `<h1>${title}</h1><p class="lead">${S.role === 'admin' ? 'Minden számla és kártya, a saját banki kategória-párosításukkal.' : 'A saját kártyáid és a hozzájuk tartozó banki kategória-párosítás.'}</p>
   ${tabs}
   <div class="card"><h2>A számla adatai</h2><div class="fields">
@@ -658,9 +660,13 @@ function vAccts() {
     ${S.role === 'admin' ? `<label>Kié<select data-act="aowner" data-id="${a.id}">${personOpts(a.owner)}</select></label>` : `<div><span class="fl">Kié</span><b>${h(pname(a.owner))}</b></div>`}
     <div><span class="fl">Tételek</span><b>${S.tx.filter(t => t.accountId === a.id).length}</b></div>
     <div class="act">${a.mapping ? `<button class="b small" data-act="forgetMap" data-id="${a.id}" title="Az oszlopok párosítását a következő importnál újra megkérdezi">Oszlopbeállítás törlése</button>` : ''}<button class="b small d" data-act="delAcct" data-id="${a.id}">Számla törlése</button></div></div></div>
-  <div class="card"><h2>Banki kategóriák párosítása</h2><p class="small mute">Ha a kivonatban van a bank saját kategóriája (pl. OTP „Tranzakció kategória”), és egyik szabály sem illik a tételre, ez alapján kap kategóriát. Üresen hagyva átnézésre vár.</p>
-    ${cats.length ? `<table>${cats.map(b => `<tr><td>${h(b)} <span class="small mute">(${cnt(b)} tétel)</span></td><td><select data-act="catmap" data-id="${h(b)}">${catOpts(catMapOf(a)[b] || '')}</select></td></tr>`).join('')}</table>` : '<p class="mute small">Ennél a számlánál még nem volt banki kategória. Importálj egy kivonatot, és ha van benne kategória oszlop, itt megjelennek az értékei.</p>'}
-    <div class="row" style="margin-top:10px"><button class="b small" data-act="reapply">Párosítás és szabályok alkalmazása a kategória nélküli tételekre</button></div></div>
+  <div class="card"><h2>Banki kategóriák párosítása</h2>
+    <p class="small" style="margin-top:0">Néhány bank (például az OTP) a kivonatban minden tételhez saját kategóriát ír, például „Bevásárlás” vagy „Vendéglátás”. Itt adhatod meg, hogy ezek melyik kategóriának feleljenek meg az appban. Ha egy tételre nincs szabály, ez alapján kap kategóriát. Ha üresen hagyod, a tétel átnézésre vár.</p>
+    <p class="small mute">A lista magától bővül: ha egy importban új banki kategória jön, itt megjelenik.</p>
+    ${used.length ? `<table><tr><th>A bank kategóriája</th><th class="n">Tételek</th><th>Kategória az appban</th></tr>${used.map(catRow).join('')}</table>`
+      : '<p class="note sun small">Ennek a kártyának még nincs olyan tétele, amelyben banki kategória lett volna. Importálj egy kivonatot, és ha van benne kategória oszlop, az értékei itt megjelennek.</p>'}
+    ${unused.length ? `<details style="margin-top:10px"><summary class="lnk small" style="cursor:pointer">Továbbiak: ${unused.length} előre beállított párosítás, amely még nem fordult elő</summary><table style="margin-top:6px">${unused.map(catRow).join('')}</table></details>` : ''}
+    <div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Párosítás és szabályok alkalmazása a kategória nélküli tételekre</button></div></div>
 `;
 }
 let accessCache = null;

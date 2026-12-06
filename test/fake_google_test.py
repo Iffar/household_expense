@@ -232,6 +232,7 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(1500)
     print('repaired:', [r[6] for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and r[0]=='old1'], '| toast:', pg.inner_text('#toast'))
     nav('accts'); pg.wait_for_timeout(300)
+    pg.screenshot(path=T+('m-' if mobile else 'w-')+'catmap.png',full_page=True)
     print('member accts tabs:', pg.locator('main button.seg').all_inner_texts())
     pg.select_option('main select[data-act=catmap] >> nth=0', 'fun'); pg.wait_for_timeout(500)
     accs=[r for r in SHEETS['SS1']['tabs']['Számlák'][1:] if r]
