@@ -18,5 +18,11 @@ Tests: `bash test/run_all.sh` runs every browser test against a fake Google back
 
 GitHub Actions (`.github/workflows/test-and-deploy.yml`) runs them on every push and pull request, and publishes to GitHub Pages only when they pass. For this, set Settings → Pages → Build and deployment → Source to **GitHub Actions**.
 
+## Megelőlegezések (advances)
+
+Expenses paid for friends are stored in `settings.advances`; repayments are matched by name or amount within 60 days.
+Friends can have other spellings (`settings.friendAliases`, keyed by the accent- and case-free name) so that
+bank lines written differently still match.
+
 ## Lezárt évek (archívum)
 A tulajdonos a Háztartás és megosztás oldalon lezárhat egy régi évet: a tételei egy új „<háztartás> – <év> archívum” táblázatba kerülnek a Drive-jában (ugyanazokkal megosztva), a fő táblázatban havi összesítés marad, így a kimutatások és az egyenlegek nem változnak. A tételek csak ellenőrzés után kerülnek ki a fő táblázatból, és az év újranyitható. Teszt: `python3 test/archive_test.py` (csak kitalált adatokkal).
