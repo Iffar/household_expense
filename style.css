@@ -350,3 +350,7 @@ ol.wiz li.ok .n{background:var(--lake-t);color:var(--lake)}
 @keyframes hflash{0%{box-shadow:0 0 0 3px var(--sun)}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion:reduce){.helps.flash{animation:none}}
 #side a[data-page][hidden]{display:none}
+.unitrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 0;border-top:1px solid var(--line2)}
+.unitrow input[type=text]{flex:0 1 220px}
+.chip.dim{opacity:.45}
+.wrap{padding-bottom:96px}

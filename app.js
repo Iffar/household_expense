@@ -386,6 +386,7 @@ const HELP = [
   ['incoming', 'Bejövő pénz', `<p>A bejövő tételeket (fizetés, visszautalás, feltöltés) az app mindig elmenti, de költésként sosem számolja. Kártyánként a <b>Számlák</b> oldalon kapcsolhatod ki, hogy látszódjanak-e. Bekapcsolva ezekből ismeri fel a megelőlegezések visszafizetéseit és a saját számlák közötti átvezetéseket.</p>`],
   ['balance', 'Ki következik?', `<p>A közös költéseknél nincs közös kassza: mindig valaki fizet a saját kártyájával. Az app összeadja, ki mennyit fizetett a közös dolgokból, és mennyi lett volna a része. Akinek a legkevesebbet fizetett a részéhez képest, az következik.</p>
     <p>Ha valaki átutal a másiknak, hogy kiegyenlítsék, azt ezen az oldalon rögzítheted, és beszámít az egyenlegbe.</p>`],
+  ['units', 'Kasszák', `<p>Ha valakik együtt gazdálkodnak (például egy házaspár, vagy aki helyett rendszeresen más fizet), tedd őket egy kasszába a <b>Személyek és meghívás</b> oldalon. A <b>Ki következik?</b> oldal ilyenkor kasszák között számol: mindegy, hogy a kasszán belül kinek a kártyájáról ment a közös vásárlás, és az egymás közötti átutalásaik sem számítanak. A témák és a személyek szerinti kimutatások továbbra is személyenként mutatják, ki mire költött. Egy kassza állhat egy emberből is, alapból mindenki külön kasszán van.</p>`],
   ['advances', 'Megelőlegezések', `<p>Ha kifizetsz valamit másoknak is (például egy közös pizzát a barátoknak), a Tranzakciók oldalon a 👥 gombbal megadhatod, ki mennyivel tartozik. A kimutatásokban csak a ti részetek számít.</p>
     <p>A <b>Megelőlegezések</b> oldal név vagy összeg alapján felajánlja a beérkező visszautalásokat (60 napon belül): „Ez az” gombbal párosíthatod, készpénznél a „Készpénzben megkaptam” gombot használd. A gyakori társaságot csoportként elmentheted, és egy kattintással betöltheted.</p>`],
   ['transfer', 'Belső átutalások', `<p>Ha a saját számláitok között mozgatsz pénzt (például OTP-ről Revolutra), az nem költés. Az app ezeket párosítja (egy kiadás és egy ugyanakkora bejövő tétel a háztartás egy másik számláján), illetve kulcsszavak és banknevek alapján felajánlja. A jelölt tételek a <b>Kihagyva</b> kategóriába kerülnek. A felismerés szabályait a <b>Belső átutalás</b> fülön állíthatod.</p>`],
@@ -404,28 +405,39 @@ function vHelp() {
 }
 
 // ---------- OVERVIEW ----------
+// Settlement units ("kasszák"): people who settle together, e.g. a couple. Everyone not in a unit is their own party.
+const unitsCfg = () => (S.settings.units || []).filter(u => u.members && u.members.some(m => person(m)));
+function parties() {
+  const out = [], seen = new Set();
+  for (const u of unitsCfg()) { const m = u.members.filter(x => person(x) && !seen.has(x)); if (!m.length) continue; m.forEach(x => seen.add(x)); out.push({ id: u.id, name: u.name || m.map(pname).join(' és '), members: m, unit: m.length > 1 }); }
+  S.people.forEach(p => { if (!seen.has(p.id)) out.push({ id: p.id, name: p.name, members: [p.id], unit: false }); });
+  return out;
+}
+const partyOf = (P, pid) => (P.find(x => x.members.includes(pid)) || {}).id;
+const pdotP = x => pdot(x.members[0]);
 function balances(f, to) {
-  const paid = {}, share = {}, settle = {};
-  S.people.forEach(p => { paid[p.id] = 0; share[p.id] = 0; settle[p.id] = 0; });
+  const P = parties(), paid = {}, share = {}, settle = {};
+  P.forEach(p => { paid[p.id] = 0; share[p.id] = 0; settle[p.id] = 0; });
   for (const t of S.tx) {
     if (!counted(t) || !isShared(t) || !inRange(t.date, f, to)) continue;
-    const v = val(t), s = shareOf(t);
-    if (paid[t.payer] != null) paid[t.payer] += v;
-    s.forEach(p => { if (share[p] != null) share[p] += v / s.length; });
+    const v = val(t), s = shareOf(t), pp = partyOf(P, t.payer);
+    if (pp && paid[pp] != null) paid[pp] += v;
+    s.forEach(x => { const q = partyOf(P, x); if (q && share[q] != null) share[q] += v / s.length; });
   }
   for (const s of S.settlements) {
     if (!inRange(s.date, f, to)) continue;
-    if (settle[s.from_id] != null) settle[s.from_id] += s.amount;
-    if (settle[s.to_id] != null) settle[s.to_id] -= s.amount;
+    const a = partyOf(P, s.from_id), b = partyOf(P, s.to_id); if (a === b) continue;
+    if (a && settle[a] != null) settle[a] += s.amount;
+    if (b && settle[b] != null) settle[b] -= s.amount;
   }
-  const net = {}; S.people.forEach(p => net[p.id] = paid[p.id] - share[p.id] + settle[p.id]);
-  const order = [...S.people].sort((a, b) => net[a.id] - net[b.id]);
-  return { paid, share, settle, net, order };
+  const net = {}; P.forEach(p => net[p.id] = paid[p.id] - share[p.id] + settle[p.id]);
+  const order = [...P].sort((a, b) => net[a.id] - net[b.id]);
+  return { paid, share, settle, net, order, P, byId: id => P.find(x => x.id === id) };
 }
 // Diverging bars: left of the line = still owes to the shared pot, right = the others owe them.
 function divBars(B) {
   const max = Math.max(1, ...B.order.map(p => Math.abs(B.net[p.id])));
-  return `<div class="div">${B.order.map(p => { const v = B.net[p.id], w = Math.abs(v) / max * 50; return `<span class="nm">${pdot(p.id)}${h(p.name)}</span>
+  return `<div class="div">${B.order.map(p => { const v = B.net[p.id], w = Math.abs(v) / max * 50; return `<span class="nm">${pdotP(p)}${h(p.name)}</span>
     <span class="track"><span class="seg2 ${v < 0 ? 'owe' : 'get'}" style="width:${Math.abs(v) < 0.5 ? 0 : Math.max(w, 1)}%"></span></span>
     <span class="amt">${v > 0.5 ? '+' : ''}${fmt(Math.abs(v) < 0.5 ? 0 : v)}</span>`; }).join('')}</div>`;
 }
@@ -434,7 +446,7 @@ function nextPayerHero(B, compact) {
   const even = spread < 1;
   return `<section class="hero"><div><div class="q">Ki fizesse a következő közös vásárlást?</div>
     <div class="who">${even ? 'Bárki' : h(p.name)}</div>
-    <p>${even ? 'Most mindenki egyenlően állja a közös kiadásokat.' : `${h(p.name)} fizetett eddig a legkevesebbet a közös dolgokból a saját részéhez képest.`}${compact ? ' <a class="lnk" data-go="balance">Részletek</a>' : ''}</p></div>
+    <p>${even ? 'Most mindenki egyenlően állja a közös kiadásokat.' : p.unit ? `${h(p.name)} fizettek eddig a legkevesebbet a közös dolgokból a részükhöz képest. Bármelyikük kártyája jó.` : `${h(p.name)} fizetett eddig a legkevesebbet a közös dolgokból a saját részéhez képest.`}${compact ? ' <a class="lnk" data-go="balance">Részletek</a>' : ''}</p></div>
     <div>${divBars(B)}<div class="divlegend"><span>még fizetnie kell</span><span>neki jár</span></div></div></section>`;
 }
 function vOverview() {
@@ -453,7 +465,7 @@ function vOverview() {
   const short = v => v >= 1e6 ? (v / 1e6).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' M' : v >= 1000 ? Math.round(v / 1000) + ' e' : Math.round(v) + '';
   const selMonth = monthOf(ui.from, ui.to);
   return `<h1>Áttekintés</h1><p class="lead">A közös kassza állása és a kiválasztott időszak legfontosabb számai.</p>
-  ${S.people.length > 1 ? nextPayerHero(B, true) : ''}
+  ${B.P.length > 1 ? nextPayerHero(B, true) : ''}
   ${(() => { const sp = utilMonths().slice(-2).filter(m => m.spike).pop(); return sp ? `<p class="note warn">A közművek ${sp.y}. ${MONTHS[sp.m]} hónapban szokatlanul magasak: ${fmt(sp.v)}, ${Math.round((sp.v / sp.avg - 1) * 100)}%-kal több a szokásosnál. <a class="lnk" data-go="regular">Részletek</a></p>` : ''; })()}
   ${periodBar('rep')}
   <div class="stats">
@@ -480,10 +492,10 @@ function vBalance() {
   <div class="segs" style="margin-bottom:16px"><button class="seg ${ui.balAll ? 'on' : ''}" data-act="balAll" data-v="1">Kezdettől fogva</button><button class="seg ${!ui.balAll ? 'on' : ''}" data-act="balAll" data-v="0">Csak egy időszak</button></div>
   ${ui.balAll ? '' : periodBar('rep')}
   ${nextPayerHero(B, false)}
-  <div class="card"><h2>Részletesen</h2><table><tr><th>Személy</th><th class="n">Fizetett közös dolgokra</th><th class="n">Az ő része</th><th class="n">Átutalások</th><th class="n">Egyenleg</th></tr>
-    ${B.order.map(p => `<tr><td style="white-space:nowrap">${pdot(p.id)}${h(p.name)}</td><td class="n">${fmt(B.paid[p.id])}</td><td class="n">${fmt(B.share[p.id])}</td><td class="n">${B.settle[p.id] ? fmt(B.settle[p.id]) : '–'}</td><td class="n ${B.net[p.id] >= 0 ? 'pos' : 'neg'}">${B.net[p.id] >= 0.5 ? '+' : ''}${fmt(B.net[p.id])}</td></tr>`).join('')}</table>
-    <p class="small mute" style="margin-bottom:0">Pozitív egyenleg: a többiek tartoznak neki. Negatív: ő tartozik a többieknek. A közös tétel egyenlően oszlik meg azok között, akiket bejelöltél rajta.</p></div>
-  ${sug.length ? `<div class="card"><h2>Ha pénzzel rendeznétek</h2><table>${sug.map(x => `<tr><td>${pdot(x.from)}<b>${h(pname(x.from))}</b> utal ${pdot(x.to)}<b>${h(pname(x.to))}</b> részére</td><td class="n num">${fmt(x.v)}</td><td class="n edit-only" style="width:1%"><button class="b small" data-act="prefillSettle" data-f="${x.from}" data-t="${x.to}" data-v="${x.v}">Rögzítem</button></td></tr>`).join('')}</table></div>` : ''}
+  <div class="card"><h2>Részletesen</h2><table><tr><th>${B.P.some(x => x.unit) ? 'Kassza' : 'Személy'}</th><th class="n">Fizetett közös dolgokra</th><th class="n">${B.P.some(x => x.unit) ? "Rá eső rész" : "Az ő része"}</th><th class="n">Átutalások</th><th class="n">Egyenleg</th></tr>
+    ${B.order.map(p => `<tr><td style="white-space:nowrap">${pdotP(p)}${h(p.name)}${p.unit ? '<div class="sub">közös kassza</div>' : ''}</td><td class="n">${fmt(B.paid[p.id])}</td><td class="n">${fmt(B.share[p.id])}</td><td class="n">${B.settle[p.id] ? fmt(B.settle[p.id]) : '–'}</td><td class="n ${B.net[p.id] >= 0 ? 'pos' : 'neg'}">${B.net[p.id] >= 0.5 ? '+' : ''}${fmt(B.net[p.id])}</td></tr>`).join('')}</table>
+    <p class="small mute" style="margin-bottom:0">Pozitív egyenleg: a többiek tartoznak neki. Negatív: ő tartozik a többieknek. A közös tétel egyenlően oszlik meg azok között, akiket bejelöltél rajta.${B.P.some(x => x.unit) ? ' Egy kasszán belül mindegy, kinek a kártyájáról ment a fizetés, és az egymás közötti átutalások sem számítanak.' : ''} A kasszákat a <a class="lnk" data-go="setPeople">Személyek és meghívás</a> oldalon állíthatod be.</p></div>
+  ${sug.length ? `<div class="card"><h2>Ha pénzzel rendeznétek</h2><table>${sug.map(x => { const a = B.byId(x.from), b = B.byId(x.to); return `<tr><td>${pdotP(a)}<b>${h(a.name)}</b> utal ${pdotP(b)}<b>${h(b.name)}</b> részére</td><td class="n num">${fmt(x.v)}</td><td class="n edit-only" style="width:1%"><button class="b small" data-act="prefillSettle" data-f="${a.members[0]}" data-t="${b.members[0]}" data-v="${x.v}">Rögzítem</button></td></tr>`; }).join('')}</table></div>` : ''}
   <div class="card edit-only" id="settleCard"><h2>Átutalások egymás között</h2><p class="small mute">Ha valaki pénzt ad a másiknak a tartozás rendezésére, itt rögzítsd.</p>
     <div class="row"><input type="date" id="stDate" value="${today()}" aria-label="Dátum"><select id="stFrom" aria-label="Ki fizetett">${personOpts('')}</select> fizetett <select id="stTo" aria-label="Kinek">${personOpts(S.people[1] && S.people[1].id)}</select> részére <input type="number" id="stAmt" placeholder="Ft" style="width:130px" aria-label="Összeg"><button class="b p" data-act="addSettle">Rögzítés</button></div>
     ${S.settlements.length ? `<table style="margin-top:12px">${[...S.settlements].sort((a, b) => b.date.localeCompare(a.date)).map(s => `<tr><td style="white-space:nowrap">${fdate(s.date)}</td><td>${h(pname(s.from_id))} → ${h(pname(s.to_id))}</td><td class="n">${fmt(s.amount)}</td><td style="width:30px"><button class="x" data-act="delSettle" data-id="${s.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : ''}</div>`;
@@ -737,6 +749,17 @@ async function doImport() {
 }
 
 // ---------- SETTINGS ----------
+function unitsCard() {
+  const us = S.settings.units || [], inU = new Set(us.flatMap(u => u.members || []));
+  const alone = S.people.filter(p => !inU.has(p.id));
+  return `<div class="card"><h2>Kasszák ${helpQ('units')}</h2>
+    <p class="small">Akik együtt gazdálkodnak (például egy házaspár), azok egy kasszát alkotnak. A <b>Ki következik?</b> és a tartozások kasszák között számolódnak, így mindegy, hogy a kasszán belül kinek a kártyájáról ment a fizetés. A személyenkénti kimutatások ettől nem változnak.</p>
+    ${us.map(u => { const nm = (u.members || []).filter(person).map(pname).join(' és '); return `<div class="unitrow"><input type="text" data-act="unitName" data-id="${u.id}" value="${h(u.name || '')}" placeholder="${h(nm || 'Kassza neve')}" aria-label="Kassza neve">
+      <span class="pills">${S.people.map(p => { const on = (u.members || []).includes(p.id), other = !on && inU.has(p.id); return `<button type="button" class="chip ${on ? 'on' : ''} ${other ? 'dim' : ''}" style="--pc:${pcolor(p.id)}" data-act="unitToggle" data-id="${u.id}" data-p="${p.id}" title="${other ? 'Most egy másik kasszában van; kattintásra áttéve ide' : ''}">${h(p.name)}</button>`; }).join('')}</span>
+      <button class="x" data-act="unitDel" data-id="${u.id}" title="Kassza törlése" aria-label="Kassza törlése">✕</button></div>`; }).join('')}
+    <div class="row" style="margin-top:10px"><button class="b small" data-act="unitAdd">+ Új kassza</button>${alone.length ? `<span class="small mute">Külön kasszán: ${alone.map(p => h(p.name)).join(', ')}</span>` : ''}</div></div>`;
+}
+async function saveUnits(list) { S.settings.units = list; await call('setSetting', 'units', list); }
 function vSetPeople() {
   const used = id => S.tx.some(t => t.payer === id || (t.sharedBy || []).includes(id)) || S.accounts.some(a => a.owner === id);
   const canShare = !S.demo && S.canShare !== false;
@@ -751,6 +774,7 @@ function vSetPeople() {
   ${invite}
   <div class="card"><h2>Tagok és hozzáférések</h2>${memberTable(used)}
     <div class="row" style="margin-top:12px"><button class="b" data-act="addPerson">+ Személy</button></div></div>
+  ${unitsCard()}
   ${S.demo ? '<p class="small mute">Próba módban nincs meghívás: az adatok csak ebben a böngészőben vannak.</p>' : ''}`;
 }
 // One list: every person of the household with their Google account, plus accounts that are not a person (viewers).
@@ -1579,6 +1603,10 @@ M.addEventListener('click', async e => {
     case 'addRule': ui.ruleEd = { id: uid(), match: '', category: '', shared_by: null }; render(); document.getElementById('reMatch').focus(); return;
     case 'ruleEdit': { const r = S.rules.find(x => x.id === id); ui.ruleEd = { ...r, shared_by: r.shared_by ? [...r.shared_by] : null }; render(); document.getElementById('reMatch').focus(); return; }
     case 'reCancel': ui.ruleEd = null; break;
+    case 'unitAdd': await saveUnits([...(S.settings.units || []), { id: uid(), name: '', members: [] }]); break;
+    case 'unitDel': { const old = S.settings.units || []; await saveUnits(old.filter(u => u.id !== id)); toast('Kassza törölve, a tagjai külön kasszára kerültek.', { action: { label: 'Visszavonás', fn: async () => { await saveUnits(old); render(); } } }); break; }
+    case 'unitToggle': { const p = el.dataset.p, on = ((S.settings.units || []).find(u => u.id === id) || { members: [] }).members.includes(p);
+      await saveUnits((S.settings.units || []).map(u => u.id === id ? { ...u, members: on ? u.members.filter(x => x !== p) : [...u.members, p] } : { ...u, members: (u.members || []).filter(x => x !== p) })); break; }
     case 'help': { ui.page = 'help'; render(); const sec = document.getElementById('h-' + el.dataset.s); if (sec) { sec.scrollIntoView({ block: 'start' }); sec.classList.add('flash'); } else document.getElementById('main').scrollTop = 0; return; }
     case 'wizGo': await setOb({ step: +el.dataset.v }); break;
     case 'wizStep': await setOb({ step: Math.max(0, (ob().step || 0) + +el.dataset.d) }); document.getElementById('main').scrollTop = 0; break;
@@ -1717,6 +1745,7 @@ M.addEventListener('change', async e => {
         if (similar) toast(`Még ${similar} hasonló tétel vár besorolásra.`, { action: { label: 'Megjegyez szabályként', fn: async () => { await rememberTx(t); render(); } } });
       }
       return;
+    case 'unitName': await saveUnits((S.settings.units || []).map(u => u.id === id ? { ...u, name: el.value.trim() } : u)); render(); return;
     case 'pname': person(id).name = el.value.trim() || '?'; await call('saveColl', 'people', S.people); return;
     case 'aincoming': { if (!canEditAcct(acct(id))) return; const cur = (S.settings.noIncoming || []).filter(x => x !== id); S.settings.noIncoming = el.checked ? cur : [...cur, id]; await call('setSetting', 'noIncoming', S.settings.noIncoming); toast(el.checked ? 'A bejövő pénz ennél a számlánál újra látszik.' : 'A bejövő pénz ennél a számlánál rejtve marad.'); render(); return; }
     case 'aname': if (!canEditAcct(acct(id))) return; acct(id).name = el.value.trim() || 'Számla'; await call('saveColl', 'accounts', S.accounts); return;
@@ -1811,7 +1840,7 @@ M.addEventListener('drop', e => { const z = document.getElementById('dropZone');
 // ---------- start: sign in, choose household ----------
 const EDIT_PAGES = ['advances', 'tx', 'import', 'setPeople', 'setCats', 'accts'];
 const ADMIN_PAGES = ['setPeople', 'setCats', 'welcome'];
-const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare', 'rInl', 'rUse', 'cUseOpen', 'cUse', 'grpAdd', 'grpRename', 'grpMove', 'grpDel', 'ruleEdit', 'reSave', 'reShare'];
+const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare', 'rInl', 'rUse', 'unitAdd', 'unitDel', 'unitToggle', 'cUseOpen', 'cUse', 'grpAdd', 'grpRename', 'grpMove', 'grpDel', 'ruleEdit', 'reSave', 'reShare'];
 const lc = x => String(x || '').toLowerCase();
 function roleOf(S) {
   if (S.canEdit === false) return 'viewer';
