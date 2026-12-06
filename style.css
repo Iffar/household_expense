@@ -291,3 +291,14 @@ table.rules .arrow{color:var(--mute);margin:0 4px}
 table.rules tr.sel{background:var(--lake-t)}
 .ruleed{border:2px solid var(--lake)}
 details.catgrp>table{width:calc(100% - 36px)}
+.grip{cursor:grab;touch-action:none;user-select:none;color:var(--mute);font-size:18px;line-height:1;padding:6px 6px;margin-right:4px;border-radius:6px;display:inline-flex;align-items:center}
+.grip:hover{background:var(--line2);color:var(--ink)}
+tr[data-cat] .cn{display:flex;align-items:center}
+body.isdragging,body.isdragging *{cursor:grabbing!important;user-select:none}
+.dragging{opacity:.4}
+.dragghost{position:fixed;z-index:1000;pointer-events:none;background:var(--ink);color:#fff;padding:6px 12px;border-radius:8px;font-weight:600;font-size:14px;box-shadow:0 6px 20px rgba(20,33,61,.25)}
+details.catgrp.drop-before{box-shadow:0 -4px 0 var(--lake)}
+details.catgrp.drop-after{box-shadow:0 4px 0 var(--lake)}
+details.catgrp.drop-into{outline:2px dashed var(--lake);outline-offset:2px}
+tr.drop-before td{box-shadow:inset 0 3px 0 var(--lake)}
+tr.drop-after td{box-shadow:inset 0 -3px 0 var(--lake)}

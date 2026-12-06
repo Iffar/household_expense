@@ -677,11 +677,11 @@ function vSetCats() {
 function vCatGroups() {
   const gs = allGroups(), n = id => S.tx.filter(t => t.category === id && !isSummary(t)).length;
   const grpSel = c => `<select data-act="cgroup" data-id="${c.id}" aria-label="Csoport" style="max-width:170px">${gs.map(g => `<option ${g === c.grp ? 'selected' : ''}>${h(g)}</option>`).join('')}</select>`;
-  const card = (g, k) => { const cs = S.categories.filter(c => c.grp === g && c.id !== IGNORE); return `<details class="card catgrp" open data-g="${h(g)}"><summary><span class="gname">${h(g)}</span> <span class="small mute">${cs.length} kategória</span><span class="spacer"></span>
+  const card = (g, k) => { const cs = S.categories.filter(c => c.grp === g && c.id !== IGNORE); return `<details class="card catgrp" open data-g="${h(g)}"><summary><span class="grip" data-drag="grp" data-g="${h(g)}" title="Húzd a csoport áthelyezéséhez" aria-hidden="true">⠿</span><span class="gname">${h(g)}</span> <span class="small mute">${cs.length} kategória</span><span class="spacer"></span>
       <span class="gact"><button class="x" data-act="grpMove" data-g="${h(g)}" data-d="-1" ${k ? '' : 'disabled'} title="Feljebb" aria-label="Feljebb">↑</button><button class="x" data-act="grpMove" data-g="${h(g)}" data-d="1" ${k < gs.length - 1 ? '' : 'disabled'} title="Lejjebb" aria-label="Lejjebb">↓</button><button class="b small" data-act="grpRename" data-g="${h(g)}">Átnevezés</button><button class="x" data-act="grpDel" data-g="${h(g)}" title="Csoport törlése" aria-label="Csoport törlése">✕</button></span></summary>
-    ${cs.length ? `<table><tr><th>Kategória</th><th class="n">Tételek</th><th>Csoport</th><th></th></tr>${cs.map(c => `<tr><td><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:100%;max-width:300px" aria-label="Kategória neve"></td><td class="n small mute">${n(c.id) || ''}</td><td>${grpSel(c)}</td><td class="n"><button class="x" data-act="delCat" data-id="${c.id}" title="Kategória törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : '<p class="small mute">Még üres. Adj hozzá kategóriát, vagy egy meglévőnél válaszd ezt a csoportot.</p>'}
+    ${cs.length ? `<table><tr><th>Kategória</th><th class="n">Tételek</th><th>Csoport</th><th></th></tr>${cs.map(c => `<tr data-cat="${c.id}"><td><div class="cn"><span class="grip" data-drag="cat" data-id="${c.id}" title="Húzd a kategória áthelyezéséhez (másik csoportba is)" aria-hidden="true">⠿</span><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:100%;max-width:300px" aria-label="Kategória neve"></div></td><td class="n small mute">${n(c.id) || ''}</td><td>${grpSel(c)}</td><td class="n"><button class="x" data-act="delCat" data-id="${c.id}" title="Kategória törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : '<p class="small mute">Még üres. Adj hozzá kategóriát, vagy egy meglévőnél válaszd ezt a csoportot.</p>'}
     <div class="row" style="margin-top:8px"><input type="text" class="ncName" data-g="${h(g)}" placeholder="Új kategória ebbe a csoportba" style="flex:1;max-width:300px"><button class="b small" data-act="addCat" data-g="${h(g)}">Hozzáadás</button></div></details>`; };
-  return `<p class="lead" style="margin-top:0">A kategóriák csoportokba rendeződnek. A kimutatásokban a csoportok összesítve is látszanak (például minden „Otthon” csoportú költés együtt), és a kategóriaválasztóban is csoportonként jelennek meg. A sorrendet a nyilakkal állíthatod.</p>
+  return `<p class="lead" style="margin-top:0">A kategóriák csoportokba rendeződnek. A kimutatásokban a csoportok összesítve is látszanak (például minden „Otthon” csoportú költés együtt), és a kategóriaválasztóban is csoportonként jelennek meg. A csoportokat és a kategóriákat a ⠿ fogantyúnál fogva húzhatod át (telefonon is), egy kategóriát akár másik csoportba is. A nyilak és a „Csoport” választó is működnek.</p>
   ${gs.map(card).join('')}
   <div class="row" style="margin-bottom:16px"><button class="b" data-act="grpAdd">+ Új csoport</button></div>`;
 }
@@ -729,6 +729,61 @@ function vRules() {
     ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${E && E.id === r.id ? 'sel' : ''}"><td>${ruleSentence(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${r.id}">Szerkesztés</button> <button class="x" data-act="delRule" data-id="${r.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
       : `<p class="small mute">${S.rules.length ? 'Nincs találat.' : 'Még nincs szabály.'}</p>`}
     ${S.rules.length ? '<div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Szabályok alkalmazása a besorolatlan tételekre</button></div>' : ''}</div>`;
+}
+// Drag and drop on the Kategóriák tab, with pointer events so it works with mouse and touch alike.
+let drag = null;
+function dragStart(e, grip) {
+  e.preventDefault();
+  const kind = grip.dataset.drag, src = kind === 'grp' ? grip.closest('details.catgrp') : grip.closest('tr[data-cat]');
+  const label = kind === 'grp' ? grip.dataset.g : (cat(grip.dataset.id) || {}).name;
+  const ghost = document.createElement('div'); ghost.className = 'dragghost'; ghost.textContent = (kind === 'grp' ? '▤ ' : '') + label; document.body.appendChild(ghost);
+  drag = { kind, g: grip.dataset.g, id: grip.dataset.id, src, ghost, target: null, pos: null };
+  src.classList.add('dragging'); document.body.classList.add('isdragging');
+  dragMove(e);
+  window.addEventListener('pointermove', dragMove); window.addEventListener('pointerup', dragEnd); window.addEventListener('pointercancel', dragEnd);
+}
+function dragMark(el, cls) {
+  document.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-into'));
+  if (el) el.classList.add(cls);
+}
+function dragMove(e) {
+  if (!drag) return;
+  drag.ghost.style.left = e.clientX + 12 + 'px'; drag.ghost.style.top = e.clientY + 8 + 'px';
+  if (e.clientY < 60) window.scrollBy(0, -14); else if (e.clientY > innerHeight - 60) window.scrollBy(0, 14);
+  const under = document.elementFromPoint(e.clientX, e.clientY); drag.target = null;
+  if (!under) return dragMark(null);
+  if (drag.kind === 'grp') {
+    const d = under.closest('details.catgrp');
+    if (!d || d === drag.src) return dragMark(null);
+    const r = d.getBoundingClientRect(); drag.pos = e.clientY < r.top + r.height / 2 ? 'before' : 'after'; drag.target = d.dataset.g;
+    return dragMark(d, 'drop-' + drag.pos);
+  }
+  const row = under.closest('tr[data-cat]');
+  if (row && row !== drag.src) { const r = row.getBoundingClientRect(); drag.pos = e.clientY < r.top + r.height / 2 ? 'before' : 'after'; drag.target = row.dataset.cat; return dragMark(row, 'drop-' + drag.pos); }
+  const d = under.closest('details.catgrp');
+  if (d && !row) { drag.pos = 'into'; drag.target = d.dataset.g; return dragMark(d, 'drop-into'); }
+  dragMark(null);
+}
+async function dragEnd() {
+  const D = drag; if (!D) return; drag = null;
+  window.removeEventListener('pointermove', dragMove); window.removeEventListener('pointerup', dragEnd); window.removeEventListener('pointercancel', dragEnd);
+  D.ghost.remove(); D.src.classList.remove('dragging'); document.body.classList.remove('isdragging'); dragMark(null);
+  if (!D.target) return;
+  if (D.kind === 'grp') {
+    const o = allGroups().filter(x => x !== D.g); o.splice(o.indexOf(D.target) + (D.pos === 'after' ? 1 : 0), 0, D.g);
+    await saveCatGroups(o); render(); return;
+  }
+  const c = cat(D.id); if (!c) return;
+  const from = c.grp, list = S.categories.filter(x => x !== c);
+  if (D.pos === 'into') {
+    c.grp = D.target; const last = list.map(x => x.grp).lastIndexOf(D.target);
+    list.splice(last < 0 ? list.length : last + 1, 0, c);
+  } else {
+    const t = cat(D.target); c.grp = t.grp; list.splice(list.indexOf(t) + (D.pos === 'after' ? 1 : 0), 0, c);
+  }
+  S.categories = list; await call('saveColl', 'categories', S.categories);
+  if (from !== c.grp) toast(`${c.name} → ${c.grp}`);
+  render();
 }
 async function saveCatGroups(order) { S.settings.catGroups = order; await call('setSetting', 'catGroups', order); }
 
@@ -1181,7 +1236,9 @@ async function loadArchives(ys) {
 
 // ---------- events ----------
 const M = document.getElementById('main');
+M.addEventListener('pointerdown', e => { const g = e.target.closest('.grip[data-drag]'); if (g && e.button === 0 && S.role === 'admin') dragStart(e, g); });
 M.addEventListener('click', async e => {
+  if (e.target.closest('.grip')) { e.preventDefault(); return; }
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
   const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
   const id = el.dataset.id, act = el.dataset.act, t = S.tx.find(x => x.id === id);
