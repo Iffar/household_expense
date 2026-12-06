@@ -127,7 +127,11 @@ with sync_playwright() as p:
     row('LIDL').first.locator('[data-act=shareAll]').click(); pg.wait_for_timeout(300)
     row('Netflix').locator('select').select_option('fun'); pg.wait_for_timeout(300)
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'tx.png',full_page=True)
-    row('SPAR').locator('[data-act=delTx]').click(); pg.click('#mYes'); pg.wait_for_timeout(400)
+    row('IKEA').locator('[data-act=delTx]').click(); pg.wait_for_timeout(400)
+    print('toast after delete:', pg.inner_text('#toast'))
+    pg.click('#toast button'); pg.wait_for_timeout(400)
+    print('IKEA back after undo:', pg.locator('tr',has_text='IKEA').count())
+    row('SPAR').locator('[data-act=delTx]').click(); pg.wait_for_timeout(400)
     tabs=SHEETS['SS1']['tabs']
     print('tx rows in sheet:', len([r for r in tabs['Tranzakciók'] if r])-1)
     for r in tabs['Tranzakciók']:
