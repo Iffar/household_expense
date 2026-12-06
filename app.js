@@ -280,7 +280,7 @@ function periodLabel(f, to) {
   return `${fdate(f) || '…'} – ${fdate(to) || '…'}`;
 }
 // One period for every report page and Tranzakciók (ui.from/ui.to, remembered across pages and reloads).
-const PERIOD_PAGES = ['overview', 'categories', 'people', 'tx', 'regular'];
+const PERIOD_PAGES = ['overview', 'categories', 'people', 'tx', 'regular', 'advances'];
 const usesPeriod = () => PERIOD_PAGES.includes(ui.page) || (ui.page === 'balance' && !ui.balAll);
 function periodBar(key = 'rep') {
   const P = ui;
@@ -1438,7 +1438,8 @@ async function advSet(advId, itemId, paid) {
 }
 function vAdvances() {
   const all0 = (S.settings.advances || []).map(a => ({ a, t: S.tx.find(x => x.id === a.tx) })).filter(x => x.t).sort((x, y) => y.t.date.localeCompare(x.t.date));
-  const pend = all0.filter(x => x.a.auto), all = all0.filter(x => !x.a.auto);
+  const pend = all0.filter(x => x.a.auto), allP = all0.filter(x => !x.a.auto), all = allP.filter(x => inRange(x.t.date, ui.from, ui.to));
+  const outside = allP.filter(x => !inRange(x.t.date, ui.from, ui.to) && advOpen(x.a).length).length;
   const open = all.filter(x => advOpen(x.a).length), done = all.filter(x => !advOpen(x.a).length);
   const owed = sum(open, x => advOpen(x.a).reduce((s, i) => s + i.amount, 0));
   const person = (a, i) => {
@@ -1457,7 +1458,8 @@ function vAdvances() {
   ${pend.length ? `<div class="card attn-card"><h2>Ellenőrizd: szabály szerint megelőlegezés (${pend.length})</h2><p class="small mute" style="margin-top:0">Ezeket egy szabály jelölte meg. Ha rendben van, hagyd jóvá, ha kell, írd át a neveket és összegeket, vagy jelöld, hogy nem az. Amit itt elutasítasz, azt a szabály nem jelöli meg újra.</p>
     <table>${pend.map(x => `<tr><td style="white-space:nowrap">${fdate(x.t.date)}</td><td>${h(x.t.desc)}<div class="sub">${x.a.items.length ? x.a.items.map(i => `${h(i.name)} ${fmt(i.amount)}`).join(', ') : 'még nincs megadva, kinek'}</div></td><td class="n">${fmt(hufOf(x.t))}</td>
       <td class="n" style="white-space:nowrap">${x.a.items.length ? `<button class="b small p" data-act="advOk" data-id="${x.t.id}">Rendben</button> ` : ''}<button class="b small ${x.a.items.length ? '' : 'p'}" data-act="advEdit" data-id="${x.t.id}">${x.a.items.length ? 'Módosítás' : 'Megadom'}</button> <button class="b small" data-act="advNotOne" data-id="${x.t.id}">Nem az</button></td></tr>`).join('')}</table></div>` : ''}
-  ${open.map(event).join('') || (all.length ? `<div class="card">${empty('Minden rendezve ✓', '<div class="small">Senki nem tartozik.</div>')}</div>` : `<div class="card">${empty('Még nincs megelőlegezett költés.', '<div class="small">A Tranzakciók oldalon egy kiadás sorában a 👥 gombbal adhatod meg, ki mennyivel tartozik.</div>', '<button class="b" data-go="tx">Tranzakciók</button>')}</div>`)}
+  ${outside ? `<p class="note sun small">${outside} nyitott számla a választott időszakon kívül esik. <button class="b small" data-act="preset" data-p="all">Teljes időszak</button></p>` : ''}
+  ${open.map(event).join('') || (all.length ? `<div class="card">${empty('Minden rendezve ✓', '<div class="small">Senki nem tartozik.</div>')}</div>` : `<div class="card">${empty(allP.length ? 'Ebben az időszakban nincs szétosztott számla.' : 'Még nincs szétosztott számla.', '<div class="small">A Tranzakciók oldalon egy kiadás sorában a 👥 gombbal adhatod meg, ki mennyivel tartozik.</div>', '<button class="b" data-go="tx">Tranzakciók</button>')}</div>`)}
   ${done.length ? `<details><summary class="lnk" style="cursor:pointer;margin:6px 0 12px">Rendezett számlák (${done.length})</summary>${done.map(event).join('')}</details>` : ''}
   ${friendsCard()}
   <p class="small mute">Az összeg vagy a név alapján ajánlom fel a bejövő utalásokat, a költés utáni ${ADV_DAYS} napból. Csak azoknál a számláknál keresek, ahol a bejövő pénz használata be van kapcsolva (Számlák oldal).</p>`;
@@ -1588,10 +1590,12 @@ function tripCandidates(tr) {
   return S.tx.filter(t => counted(t) && !isSummary(t) && !tripOf(t) && !advOf(t) && t.date >= f && t.date <= to).sort((a, b) => a.date.localeCompare(b.date));
 }
 function tripsCard() {
-  const l = [...trips()].sort((a, b) => tripStart(b).localeCompare(tripStart(a)));
+  const inP = tr => (!ui.to || tripStart(tr) <= ui.to) && (!ui.from || tripEnd(tr) >= ui.from);
+  const l = [...trips()].filter(inP).sort((a, b) => tripStart(b).localeCompare(tripStart(a))), hid = trips().filter(tr => !inP(tr)), hidOpen = hid.filter(tr => tripStatus(tr).open.length).length;
   return `<div class="card"><div class="row"><h2 style="margin:0">Közös programok</h2><span class="spacer"></span><button class="b small p" data-act="tripNew">+ Új program</button></div>
     <p class="small mute">Utazás, szilveszter, hétvégi kirándulás: ha ti is és a barátok is fizettek (szállás, éttermek, benzin, belépők), és a végén számoltok el. A ti kiadásaitokat a kivonatból rendeled hozzá, a barátokét kézzel írod be, a végén pedig megmutatom, ki kinek mennyit utaljon.</p>
-    ${l.length ? `<table>${l.map(tr => { const s = tripStatus(tr), n = s.c.net.hh; return `<tr class="click" data-act="tripOpen" data-id="${tr.id}"><td><b>${h(tr.name)}</b><div class="sub">${tr.from ? (!tr.to || tr.to === tr.from ? fdate(tr.from) : `${fdate(tr.from)} – ${fdate(tr.to)}`) + ', ' : ''}${tr.friends.length + tr.hh.length} fő, ${tr.items.length} tétel</div></td><td class="n">${fmt(s.c.total)}</td><td class="n">${!s.mine.length ? '<span class="small mute">nincs teendő</span>' : !s.open.length ? '<span class="pos"><b>Elszámolva ✓</b></span>' : n > 0 ? `<span class="warn small"><b>${fmt(n)} jár nektek</b></span>` : `<span class="neg small"><b>${fmt(-n)}-tal tartoztok</b></span>`}</td></tr>`; }).join('')}</table>` : ''}</div>`;
+    ${l.length ? `<table>${l.map(tr => { const s = tripStatus(tr), n = s.c.net.hh; return `<tr class="click" data-act="tripOpen" data-id="${tr.id}"><td><b>${h(tr.name)}</b><div class="sub">${tr.from ? (!tr.to || tr.to === tr.from ? fdate(tr.from) : `${fdate(tr.from)} – ${fdate(tr.to)}`) + ', ' : ''}${tr.friends.length + tr.hh.length} fő, ${tr.items.length} tétel</div></td><td class="n">${fmt(s.c.total)}</td><td class="n">${!s.mine.length ? '<span class="small mute">nincs teendő</span>' : !s.open.length ? '<span class="pos"><b>Elszámolva ✓</b></span>' : n > 0 ? `<span class="warn small"><b>${fmt(n)} jár nektek</b></span>` : `<span class="neg small"><b>${fmt(-n)}-tal tartoztok</b></span>`}</td></tr>`; }).join('')}</table>` : ''}
+    ${hid.length ? `<p class="small mute" style="margin-bottom:0">${hid.length} program a választott időszakon kívül${hidOpen ? `, ebből <b class="warn">${hidOpen} még nincs elszámolva</b>` : ''}. <a class="lnk" data-act="preset" data-p="all">Mind mutatása</a></p>` : ''}</div>`;
 }
 function vTrip() {
   const tr = tripById(ui.trip); if (!tr) { ui.page = 'advances'; return vAdvances(); }
