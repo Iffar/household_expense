@@ -630,7 +630,7 @@ function showStart(step) {
     <div class="card"><h2>Meglévő háztartás megnyitása</h2><p class="small mute">Ha már van táblázatod, vagy egy családtag megosztotta veled.</p><button class="b p" data-st="pick">Táblázat kiválasztása…</button></div>`;
   else body = `<p>Jelentkezz be a Google-fiókoddal. Az adatok a saját Google Drive-odban lesznek, egy táblázatban, amelyet te osztasz meg, akivel akarsz.</p>
     <button class="b p" data-st="signin" style="font-size:16px;padding:10px 18px">${localStorage.getItem('hz-signed') ? 'Folytatás Google-fiókkal' : 'Bejelentkezés Google-fiókkal'}</button>${demoBtn}`;
-  main.innerHTML = `<div class="startbox"><div class="logo">🏠</div><h1>Háztartási kiadások</h1>${body}<p id="stErr" class="warn" hidden></p></div>`;
+  main.innerHTML = `<div class="startbox"><div class="logo">🏠</div><h1>Háztartási kiadások</h1>${body}<p id="stErr" class="warn" hidden></p><p class="small mute" style="margin-top:30px"><a href="adatvedelem.html">Adatvédelem / Privacy policy</a></p></div>`;
 }
 document.getElementById('main').addEventListener('click', async e => {
   const b = e.target.closest('[data-st]'); if (!b) return;
