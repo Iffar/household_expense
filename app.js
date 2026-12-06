@@ -574,7 +574,7 @@ M.addEventListener('click', async e => {
       await call('unshare', id); accessCache = null; break;
     }
     case 'copyLink': navigator.clipboard.writeText(location.origin + location.pathname).then(() => toast('Link a vágólapon.')); return;
-    case 'switchHh': localStorage.removeItem('hz-sheet'); DB = null; accessCache = null; showStart('household'); return;
+    case 'switchHh': DB = null; accessCache = null; showStart('household'); return;
     case 'signOut': Auth.signOut(); DB = null; showStart('login'); return;
     case 'exitDemo': localStorage.removeItem('hz-mode'); DB = null; showStart('login'); return;
     case 'reset': {
@@ -628,6 +628,7 @@ async function reload() {
   ui.imp = null; ui.keep.clear(); ui.catPath = []; ui.pplCat = null;
   if (ui.ppl) ui.ppl = ui.ppl.filter(person);
   document.getElementById('hhName').textContent = S.title || '';
+  document.getElementById('hhSwitch').hidden = !!S.demo;
   render();
 }
 
@@ -641,12 +642,24 @@ function showStart(step) {
   if (!configured()) body = `<p>Az app Google-bejelentkezése még nincs beállítva, ezért most csak próba módban működik.</p><button class="b p" data-st="demo">Kipróbálom</button>`;
   else if (step === 'household' && localStorage.getItem('hz-invite')) body = `<div class="card"><h2>Meghívtak egy háztartásba</h2><p class="small mute">Kattints a gombra, majd a felugró ablakban válaszd ki a táblázatot (már ki van jelölve), és kattints a Kiválasztás gombra.</p><button class="b p" data-st="pickInvite" style="font-size:16px;padding:10px 18px">Háztartás megnyitása</button></div>
     <p class="small mute"><a class="lnk" data-st="skipInvite">Inkább saját háztartást hozok létre</a></p>`;
-  else if (step === 'household') body = `<p>Hol legyenek az adataid?</p>
-    <div class="card"><h2>Új háztartás</h2><p class="small mute">Létrehoz egy új Google-táblázatot a Drive-odban.</p><div class="row"><input type="text" id="hhNew" value="Háztartási kiadások" style="flex:1;min-width:200px"><button class="b p" data-st="create">Létrehozás</button></div></div>
-    <div class="card"><h2>Meglévő háztartás megnyitása</h2><p class="small mute">Ha már van táblázatod, vagy egy családtag megosztotta veled.</p><button class="b p" data-st="pick">Táblázat kiválasztása…</button></div>`;
+  else if (step === 'household') {
+    body = `<div class="card"><h2>Háztartásaid</h2><div id="hhList"><p class="small mute">Betöltés…</p></div>
+      <p class="small mute" style="margin:12px 0 0">Valaki megosztott veled egy háztartást, de nincs a listában? <a class="lnk" data-st="pick">Keresés a velem megosztottak között</a>. Elég egyszer kiválasztani, utána mindig itt lesz.</p></div>
+    <div class="card"><h2>Új háztartás</h2><p class="small mute">Létrehoz egy új Google-táblázatot a Drive-odban.</p><div class="row"><input type="text" id="hhNew" value="Háztartási kiadások" style="flex:1;min-width:200px"><button class="b" data-st="create">Létrehozás</button></div></div>`;
+    setTimeout(fillHouseholds, 0);
+  }
   else body = `<p>Jelentkezz be a Google-fiókoddal. Az adatok a saját Google Drive-odban lesznek, egy táblázatban, amelyet te osztasz meg, akivel akarsz.</p>
     <button class="b p" data-st="signin" style="font-size:16px;padding:10px 18px">${localStorage.getItem('hz-signed') ? 'Folytatás Google-fiókkal' : 'Bejelentkezés Google-fiókkal'}</button>${demoBtn}`;
   main.innerHTML = `<div class="startbox"><div class="logo">🏠</div><h1>Háztartási kiadások</h1>${body}<p id="stErr" class="warn" hidden></p><p class="small mute" style="margin-top:30px"><a href="adatvedelem.html">Adatvédelem / Privacy policy</a></p></div>`;
+}
+async function fillHouseholds() {
+  const el = document.getElementById('hhList'); if (!el) return;
+  try {
+    const list = await SheetStore.list();
+    const cur = localStorage.getItem('hz-sheet');
+    el.innerHTML = list.length ? `<table>${list.map(f => `<tr class="click" data-st="open" data-id="${h(f.id)}"><td><b>${h(f.name)}</b><div class="small mute">${f.ownedByMe ? 'saját' : 'megosztotta: ' + h(((f.owners || [])[0] || {}).displayName || '')}</div></td><td class="n">${f.id === cur ? '<span class="small pos">most ez van megnyitva</span>' : '<span class="lnk">Megnyitás</span>'}</td></tr>`).join('')}</table>`
+      : '<p class="small mute">Még nincs háztartásod. Hozz létre egyet lent, vagy keresd meg, amit megosztottak veled.</p>';
+  } catch (x) { el.innerHTML = `<p class="warn small">Nem sikerült lekérni a listát: ${h(x.message || x)}</p>`; }
 }
 document.getElementById('main').addEventListener('click', async e => {
   const b = e.target.closest('[data-st]'); if (!b) return;
@@ -671,6 +684,7 @@ document.getElementById('main').addEventListener('click', async e => {
         const id = await pickSheet(localStorage.getItem('hz-invite')); if (!id) return;
         DB = new SheetStore(id); await enter(); localStorage.setItem('hz-sheet', id); localStorage.removeItem('hz-invite'); break;
       }
+      case 'open': DB = new SheetStore(b.dataset.id); await enter(); localStorage.setItem('hz-sheet', b.dataset.id); break;
       case 'pick': {
         const id = await pickSheet(); if (!id) return;
         DB = new SheetStore(id); await enter(); localStorage.setItem('hz-sheet', id); break;
@@ -678,7 +692,7 @@ document.getElementById('main').addEventListener('click', async e => {
     }
   } catch (x) {
     if (b.dataset.st === 'create') { b.disabled = false; b.textContent = 'Létrehozás'; }
-    if (b.dataset.st === 'pick' || b.dataset.st === 'signin') { localStorage.removeItem('hz-sheet'); }
+    if (['pick', 'signin', 'open', 'pickInvite'].includes(b.dataset.st)) { localStorage.removeItem('hz-sheet'); }
     DB = null; document.body.classList.add('start');
     err('Hiba: ' + (x.message || x));
   }
@@ -686,10 +700,12 @@ document.getElementById('main').addEventListener('click', async e => {
 async function enter() {
   document.body.classList.remove('start');
   await reload();
+  if (DB && DB.tag && !S.demo) DB.tag();
   if (!ui._init) { [ui.from, ui.to] = presetRange('thisM'); ui._init = 1; }
   if (!S.tx.length && !S.accounts.length) ui.page = 'overview';
   render();
 }
+document.getElementById('hhSwitch').onclick = () => { if (!DB || S.demo) return; document.body.classList.remove('menu'); DB = null; accessCache = null; showStart('household'); };
 document.getElementById('menuBtn').onclick = () => document.body.classList.toggle('menu');
 document.getElementById('side').addEventListener('click', e => { if (e.target.closest('[data-page]')) document.body.classList.remove('menu'); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

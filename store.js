@@ -100,9 +100,9 @@ async function pickSheet(fileId) {
   await new Promise(r => gapi.load('picker', r));
   return new Promise(res => {
     let view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST);
-    if (fileId && view.setFileIds) view = view.setFileIds(fileId); else view = view.setQuery('Háztartás');
+    if (fileId && view.setFileIds) view = view.setFileIds(fileId); else view = view.setOwnedByMe(false).setLabel('Megosztva velem');
     const picker = new google.picker.PickerBuilder()
-      .addView(view).addView(new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS))
+      .addView(view).addView(new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setLabel('Összes táblázat'))
       .setOAuthToken(Auth.token).setDeveloperKey(CONFIG.apiKey).setAppId(CONFIG.appId)
       .setLocale('hu').setTitle('Válaszd ki a háztartás táblázatát')
       .setCallback(d => {
@@ -129,6 +129,7 @@ class SheetStore {
     catch (e) { delete body.developerMetadata; ss = await gfetch(SAPI, { method: 'POST', body: JSON.stringify(body) }); }
     const st = new SheetStore(ss.spreadsheetId);
     await st._writeAll(d);
+    await st.tag();
     return st;
   }
 
@@ -221,6 +222,16 @@ class SheetStore {
     await this._writeRows('settings', Object.entries(this.settings).map(([key, value]) => ({ key, value })));
   }
   replaceAll(d) { return this._writeAll(d); }
+
+  // Households this user can open with the app: the ones they created, and shared ones they opened once.
+  static async list() {
+    const q = encodeURIComponent("mimeType='application/vnd.google-apps.spreadsheet' and trashed=false");
+    const r = await gfetch(`${DAPI}?q=${q}&orderBy=name&pageSize=100&fields=files(id,name,ownedByMe,owners(displayName,emailAddress),appProperties)&supportsAllDrives=true&includeItemsFromAllDrives=true`);
+    return (r.files || []).filter(f => !f.appProperties || f.appProperties.app !== 'other');
+  }
+  async tag() { // marks the sheet as a household of this app (helps future listing)
+    try { await gfetch(`${DAPI}/${this.id}?supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ appProperties: { app: APP_TAG } }) }); } catch (e) {}
+  }
 
   // ---- sharing (Drive permissions on this sheet) ----
   async listAccess() {

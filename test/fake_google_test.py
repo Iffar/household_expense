@@ -65,7 +65,13 @@ def handle(route, request):
 
 PERMS={}
 def drive(route, request):
-    u=urllib.parse.urlparse(request.url); parts=u.path.split('/'); fid=parts[4]
+    u=urllib.parse.urlparse(request.url); parts=u.path.split('/')
+    if len(parts)==4:  # files.list
+        files=[{'id':k,'name':v['title'],'ownedByMe':True,'owners':[{'displayName':'Én'}]} for k,v in SHEETS.items()]
+        return route.fulfill(status=200,content_type='application/json',body=json.dumps({'files':files}))
+    fid=parts[4]
+    if len(parts)==5:  # PATCH tag
+        SHEETS[fid]['tag']=json.loads(request.post_data); return route.fulfill(status=200,content_type='application/json',body='{}')
     L=PERMS.setdefault(fid,[{'id':'own','emailAddress':'owner@example.com','displayName':'Tulaj','role':'owner','type':'user'}])
     if request.method=='GET': return route.fulfill(status=200,content_type='application/json',body=json.dumps({'permissions':L}))
     if request.method=='POST':
@@ -136,4 +142,14 @@ with sync_playwright() as p:
     pg2=ctx.new_page(); pg2.goto('http://127.0.0.1:8899/?h=SS1abcdefghijklmnopqrstuvwxyz'); pg2.wait_for_timeout(400)
     pg2.click('[data-st=signin]'); pg2.wait_for_timeout(500)
     print('invite screen:', pg2.inner_text('main')[:120].replace('\n',' | '), '| url:', pg2.url)
+    # household list + switch
+    pg2.close(); pg.goto('http://127.0.0.1:8899/'); pg.evaluate("localStorage.removeItem('hz-invite')"); pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(600)
+    pg.evaluate("document.getElementById('hhSwitch').click()") ; pg.wait_for_timeout(600)
+    print('household list:', pg.inner_text('#hhList').replace('\n',' | '))
+    pg.fill('#hhNew','Második háztartás'); pg.click('[data-st=create]'); pg.wait_for_timeout(900)
+    pg.evaluate("document.getElementById('hhSwitch').click()"); pg.wait_for_timeout(600)
+    print('household list 2:', pg.inner_text('#hhList').replace('\n',' | '))
+    pg.click('tr[data-st=open] >> nth=0'); pg.wait_for_timeout(800)
+    print('opened:', pg.inner_text('#hhName'), '| tagged:', [k for k,v in SHEETS.items() if 'tag' in v])
+    pg.screenshot(path=T+('m-' if mobile else 'w-')+'after-switch.png')
     print('ERRS',errs)
