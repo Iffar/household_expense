@@ -67,8 +67,10 @@ const Parse = (() => {
 
   function guessMap(hdr) {
     const f = re => hdr.findIndex(x => re.test(String(x).toLowerCase()));
-    const date = f(/könyvelés dátum|tranzakció dátum|completed date|^date|dátum|date|értéknap|started/);
-    let date2 = f(/tranzakció időpont|időpont|tranzakció dátum|könyvelés dátum|értéknap|started date|completed date/);
+    // The day of the purchase (tranzakció időpontja) comes first; the booking date is only the fallback when it is empty.
+    const first = (...res) => { for (const re of res) { const i = f(re); if (i >= 0) return i; } return -1; };
+    const date = first(/tranzakció időpont|tranzakció dátum/, /könyvelés dátum|completed date|^date|dátum|date|értéknap|started/);
+    let date2 = first(/könyvelés dátum/, /értéknap|tranzakció dátum|időpont|started date|completed date/);
     if (date2 === date) date2 = hdr.findIndex((x, i) => i !== date && /dátum|date|időpont|értéknap/i.test(String(x)));
     const amount = f(/^összeg|^amount|összeg|amount|terhelés/);
     const d1 = f(/közlemény|leírás|description|megnevezés|merchant|payee|kereskedő/);
