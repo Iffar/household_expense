@@ -453,7 +453,7 @@ const HELP = [
     <p>Minden tételnél választhatsz: egyenlően oszlik meg mindenki vagy csak néhányan között, vagy tételesen, összegekkel. Az <b>Elszámolás</b> a lehető legkevesebb utalást mutatja. A nektek járó vagy általatok küldött utalásokat ugyanúgy megkeresem a kivonatban, mint a megelőlegezéseknél. A kimutatásokban csak a ti tényleges részetek számít.</p>`],
   ['transfer', 'Belső átutalások', `<p>Ha a saját számláitok között mozgatsz pénzt (például OTP-ről Revolutra), az nem költés. Az app ezeket párosítja (egy kiadás és egy ugyanakkora bejövő tétel a háztartás egy másik számláján), illetve kulcsszavak és banknevek alapján felajánlja. A jelölt tételeket a Tranzakciók oldal <b>Belső átutalások</b> szűrőjében találod, a párjukkal együtt; ott a <b>Megszüntetés</b> linkkel vissza is vonhatod. Bármelyik tételt kézzel is megjelölheted a sora végén lévő <b>⇄</b> gombbal, és kiválaszthatod a másik oldalát. A felismerés szabályait a <b>Belső átutalás</b> fülön állíthatod.</p>`],
   ['cash', 'Készpénz', `<p>A készpénzes költés nem jelenik meg a kivonatban. Rögzítsd a jobb alsó sarokban lévő <b>+</b> gombbal: összeg, kategória, kik használják, és kész. Telefonon is pár másodperc.</p>`],
-  ['regular', 'Rendszeres kiadások', `<p>Az app magától megkeresi a nagyjából azonos összeggel, rendszeresen ismétlődő tételeket (előfizetések, rezsi, biztosítás), és szól, ha egy közüzemi számla a szokásosnál jóval magasabb.</p>`],
+  ['regular', 'Rendszeres kiadások', `<p>Itt látod a rezsi alakulását (szól, ha egy hónap a szokásosnál jóval magasabb), és az <b>Előfizetések</b> kategóriájú tételeket havi és éves összesítéssel. Ami rendszeresen, hasonló összeggel ismétlődik, azt javaslatként felajánlja: a ✓ előfizetésnek jelöli (és szabályt készít), a ✕ végleg eltünteti a javaslatok közül (például banki díjaknál).</p>`],
   ['roles', 'Szerepkörök és meghívás', `<p>A <b>Személyek és meghívás</b> oldalon Google-fiók alapján hívhatod meg a családtagokat. Háromféle hozzáférés van:</p>
     <ul><li><b>Megtekintő</b>: csak a kimutatásokat látja.</li><li><b>Tag</b>: egy személyhez kötött, importálhat a saját kártyáira, besorolhat, szabályt készíthet.</li><li><b>Admin</b>: mindent beállíthat. A táblázat tulajdonosa mindig admin.</li></ul>
     <p>A barátoknak az appot is odaadhatod (Általános oldal): ők a saját háztartásukat a saját Drive-jukon kezelik, a ti adataitokat nem látják.</p>`],
@@ -1290,20 +1290,58 @@ function vRegular() {
   const ms = utilMonths(ui.from, ui.to), max = Math.max(1, ...ms.map(m => m.v)), short = v => v >= 1e6 ? (v / 1e6).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' M' : v >= 1000 ? Math.round(v / 1000) + ' e' : Math.round(v) + '';
   const spikes = ms.filter(m => m.spike && m.inP), rec = recurring(ui.to), active = rec.filter(r => !r.late);
   const cid = utilCat(), pl = periodLabel(ui.from, ui.to), uSum = sum(S.tx.filter(t => counted(t) && t.category === cid && inRange(t.date, ui.from, ui.to)));
-  return `<h1>Rendszeres kiadások ${helpQ('regular')}</h1><p class="lead">A rezsi alakulása, és amit rendszeresen fizettek: előfizetések, számlák, biztosítások.</p>
+  return `<h1>Rendszeres kiadások ${helpQ('regular')}</h1><p class="lead">A rezsi alakulása és az előfizetéseitek. Az app javaslatot is tesz: ami rendszeresen ismétlődik, arról megkérdezi, előfizetés-e.</p>
   <div class="card"><h2>Közművek havonta</h2>
     ${cid ? `<p class="small" style="margin-top:0">${h(pl)}: <b>${fmt(uSum)}</b> közműre.</p>` : ''}
     ${spikes.length ? spikes.map(m => `<p class="note warn small">${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}, ez ${Math.round((m.v / m.avg - 1) * 100)}%-kal több az előző hónapok átlagánál (${fmt(m.avg)}). <a class="lnk" data-act="utilMonth" data-y="${m.y}" data-m="${m.m}">Mi volt benne?</a></p>`).join('') : ''}
     ${cid && ms.some(m => m.v) ? `<div class="months">${ms.map(m => `<div class="m ${m.spike ? 'sel' : ''} ${m.inP ? '' : 'outp'}" data-act="utilMonth" data-y="${m.y}" data-m="${m.m}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><span class="tip">${short(m.v)}</span><div class="col" style="height:${m.v / max * 100}%;${m.spike ? 'background:var(--plum)' : ''}"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div>
       <p class="small mute" style="margin:10px 0 0">A piros hónap szokatlanul magas: legalább 30%-kal több, mint az előző hónapok átlaga (ehhez a választott időszak előtti hónapokat is figyelembe veszem). A halvány hónapok a választott időszakon kívül esnek. Kattints egy hónapra a tételekért.</p>`
     : empty('Még nincs közmű kiadás az elmúlt 12 hónapban.', '<div class="small">A „Közművek” kategóriájú tételek jelennek meg itt.</div>')}</div>
-  <div class="card"><h2>Ismétlődő tételek</h2>
-    ${rec.length ? `<div class="stats"><div class="stat"><div class="l">Havonta összesen</div><div class="v">${fmt(sum(active, r => r.monthly))}</div></div><div class="stat"><div class="l">Évente összesen</div><div class="v">${fmt(sum(active, r => r.monthly) * 12)}</div></div><div class="stat"><div class="l">${h(pl)}</div><div class="v">${fmt(sum(rec, r => r.pSum))}</div></div><div class="stat"><div class="l">Tételek</div><div class="v">${active.length}</div></div></div>
-      <table><tr><th>Mi</th><th>Milyen gyakran</th><th class="n">Szokásos összeg</th><th class="n">Havonta</th><th class="n">Az időszakban</th><th>Utoljára</th></tr>${rec.map(r => `<tr class="${S.canEdit === false ? '' : 'click'}" ${S.canEdit === false ? '' : `data-act="findTx" data-q="${h(r.key)}"`} style="${r.late ? 'opacity:.6' : ''}"><td>${h(r.t.desc)}<div class="sub">${pdot(r.t.payer)}${h(pname(r.t.payer))}, ${h(catName(r.t.category))}${isShared(r.t) ? ', közös' : ''}</div></td><td>${r.freq}<div class="sub">${r.n} alkalom</div></td><td class="n">${fmt(r.avg)}</td><td class="n">${r.late ? '<span class="small mute">megszűnt?</span>' : fmt(r.monthly)}</td><td class="n">${r.pN ? `${fmt(r.pSum)}<div class="sub">${r.pN}×</div>` : '<span class="small mute">–</span>'}</td><td style="white-space:nowrap">${fdate(r.t.date)}</td></tr>`).join('')}</table>
-      <p class="small mute" style="margin-bottom:0">Az app magától ismeri fel azokat a tételeket, amelyek nagyjából azonos összeggel, rendszeresen ismétlődnek. A halvány sorok egy ideje nem jöttek: lehet, hogy lemondtátok őket. A felismeréshez mindig az időszak vége előtti egy év tételeit nézem, az „Az időszakban” oszlop a választott időszakban fizetett összeg.</p>`
-    : empty('Még nem találtam ismétlődő tételt.', '<div class="small">Legalább 2-3 hónap kivonata kell hozzá.</div>')}</div>`;
+  ${subsCard(rec)}`;
 }
 
+// ---------- SUBSCRIPTIONS: items of the Előfizetések category; recurring items are offered as suggestions ----------
+const subsCat = () => cat('subs') ? 'subs' : (S.categories.find(c => /előfizet/i.test(c.name)) || {}).id;
+const keyTx = k => S.tx.filter(t => counted(t) && !isSummary(t) && suggestKey(t.desc) === k);
+async function subsYes(k) {
+  let cid = subsCat();
+  if (!cid) { S.categories.push({ id: 'subs', name: 'Előfizetések', grp: (cat('gift') || {}).grp || 'Extrák', use: null }); await call('saveColl', 'categories', S.categories); cid = 'subs'; }
+  const l = keyTx(k), snap = snapTx(l), sample = (l[l.length - 1] || {}).desc || '';
+  const word = k.split(' ').sort((a, b) => b.length - a.length)[0];
+  const match = lc(sample).includes(k) ? k : word;
+  l.forEach(t => { t.category = cid; t.catSrc = 'manual'; });
+  await call('updateTxMany', l.map(t => ({ id: t.id, category: cid, catSrc: 'manual' })));
+  let rule = null;
+  if (match && match.length >= 3 && !S.rules.some(r => lc(r.match) === lc(match) && r.category === cid)) { const st = stamp(); rule = { id: uid(), match, category: cid, shared_by: null, created_by: st.by, created_at: st.at, updated_by: st.by, updated_at: st.at }; S.rules.unshift(rule); await call('saveColl', 'rules', S.rules); }
+  toast(`Előfizetés: ${l.length} tétel átkerült az Előfizetések kategóriába${rule ? `, és a „${match}” szabály a jövőbelieket is oda sorolja` : ''}.`, { action: { label: 'Visszavonás', fn: async () => { if (rule) { S.rules = S.rules.filter(r => r !== rule); await call('saveColl', 'rules', S.rules); } await restoreTx(snap); } } });
+}
+async function subsNo(k, on) {
+  S.settings.subsNo = on ? [...new Set([...(S.settings.subsNo || []), k])] : (S.settings.subsNo || []).filter(x => x !== k);
+  await call('setSetting', 'subsNo', S.settings.subsNo);
+}
+function subsCard(rec) {
+  const cid = subsCat(), no = new Set(S.settings.subsNo || []), util = utilCat();
+  const subs = rec.filter(r => cid && r.t.category === cid);
+  // Előfizetések items that are not (yet) recognised as recurring, e.g. a yearly one paid once so far
+  const since = Parse.ymd(new Date(Date.now() - 400 * 864e5)), seen = new Set(subs.map(r => r.key)), extra = new Map();
+  if (cid) S.tx.filter(t => counted(t) && !isSummary(t) && t.category === cid && t.date >= since).forEach(t => { const k = suggestKey(t.desc); if (!seen.has(k) && (!extra.has(k) || extra.get(k).t.date < t.date)) extra.set(k, { key: k, t, n: (extra.get(k) || { n: 0 }).n + 1 }); });
+  const sugg = rec.filter(r => r.t.category !== cid && r.t.category !== util && !no.has(r.key));
+  const active = subs.filter(r => !r.late), pl = periodLabel(ui.from, ui.to);
+  const rowMeta = r => `${pdot(r.t.payer)}${h(pname(r.t.payer))}${isShared(r.t) ? ', közös' : ''}`;
+  const click = r => S.canEdit === false ? '' : `class="click" data-act="findTx" data-q="${h(r.key)}"`;
+  const pSumOf = k => { const l = keyTx(k).filter(t => inRange(t.date, ui.from, ui.to)); return [sum(l, val), l.length]; };
+  return `<div class="card"><h2>Előfizetések</h2>
+    ${subs.length || extra.size ? `<div class="stats"><div class="stat"><div class="l">Havonta összesen</div><div class="v">${fmt(sum(active, r => r.monthly))}</div></div><div class="stat"><div class="l">Évente összesen</div><div class="v">${fmt(sum(active, r => r.monthly) * 12)}</div></div><div class="stat"><div class="l">${h(pl)}</div><div class="v">${fmt(sum([...subs, ...extra.values()], r => pSumOf(r.key)[0]))}</div></div></div>
+      <table><tr><th>Mi</th><th>Milyen gyakran</th><th class="n">Szokásos összeg</th><th class="n">Havonta</th><th class="n">Az időszakban</th><th>Utoljára</th></tr>
+      ${subs.map(r => { const [ps, pn] = pSumOf(r.key); return `<tr ${click(r)} style="${r.late ? 'opacity:.6' : ''}"><td>${h(r.t.desc)}<div class="sub">${rowMeta(r)}</div></td><td>${r.freq}<div class="sub">${r.n} alkalom</div></td><td class="n">${fmt(r.avg)}</td><td class="n">${r.late ? '<span class="small mute">megszűnt?</span>' : fmt(r.monthly)}</td><td class="n">${pn ? `${fmt(ps)}<div class="sub">${pn}×</div>` : '<span class="small mute">–</span>'}</td><td style="white-space:nowrap">${fdate(r.t.date)}</td></tr>`; }).join('')}
+      ${[...extra.values()].map(r => { const [ps, pn] = pSumOf(r.key); return `<tr ${click(r)}><td>${h(r.t.desc)}<div class="sub">${rowMeta(r)}</div></td><td><span class="small mute">még nem ismétlődött</span><div class="sub">${r.n} alkalom</div></td><td class="n">${fmt(hufOf(r.t))}</td><td class="n"><span class="small mute">–</span></td><td class="n">${pn ? fmt(ps) : '<span class="small mute">–</span>'}</td><td style="white-space:nowrap">${fdate(r.t.date)}</td></tr>`; }).join('')}</table>
+      <p class="small mute" style="margin-bottom:0">Az Előfizetések kategóriájú tételek. A halvány sorok egy ideje nem jöttek: lehet, hogy lemondtátok őket. Kattints egy sorra a tételekért.</p>`
+    : empty('Még nincs előfizetés.', `<div class="small">${sugg.length ? 'Nézd át lent a javaslatokat, vagy sorold' : 'Sorold'} a tételeket az Előfizetések kategóriába a Tranzakciók oldalon.</div>`)}</div>
+  ${sugg.length ? `<div class="card"><h2>Ezek előfizetések? (${sugg.length})</h2><p class="small mute" style="margin-top:0">Ezek a tételek rendszeresen, hasonló összeggel ismétlődnek. Ha előfizetés, a ✓ az összeset az Előfizetések kategóriába teszi, és szabályt is készít a következőkre. Ha nem (például banki díj), a ✕ eltünteti a listából.</p>
+    <table>${sugg.map(r => `<tr><td>${h(r.t.desc)}<div class="sub">${rowMeta(r)}, ${h(catName(r.t.category))}</div></td><td>${r.freq}<div class="sub">${r.n} alkalom</div></td><td class="n">${fmt(r.avg)}</td>
+      <td class="n edit-only" style="white-space:nowrap"><button class="b small p" data-act="subsYes" data-k="${h(r.key)}">✓ Előfizetés</button> <button class="x" data-act="subsNo" data-k="${h(r.key)}" title="Nem előfizetés, ne ajánld többé" aria-label="Nem előfizetés">✕</button></td></tr>`).join('')}</table></div>` : ''}
+  ${no.size ? `<p class="small mute"><a class="lnk edit-only" data-act="subsReset">Elrejtett javaslatok visszahozása (${no.size})</a></p>` : ''}`;
+}
 // ---------- ADVANCES (Megelőlegezések) ----------
 const norm = x => lc(x).normalize('NFD').replace(/[̀-ͯ]/g, '');
 const nameHit = (desc, name) => { const d = norm(desc), w = norm(name).split(/\s+/).filter(x => x.length >= 3); return w.length > 0 && w.every(x => d.includes(x)); };
@@ -1855,6 +1893,9 @@ M.addEventListener('click', async e => {
     case 'tripUnpay': { const n = el.dataset.n; await tripUpd(el.dataset.t, x => { const p = { ...(x.paid || {}) }; delete p[norm(n)]; x.paid = p; return x; }); break; }
     case 'tripDel': { const tr = tripById(el.dataset.t); if (!(await modal('Utazás törlése', `<p>Törlöd a(z) <b>${h(tr.name)}</b> programot? A banki tételek megmaradnak, csak az utazáshoz rendelés és az elszámolás tűnik el.</p>`, 'Törlés', true))) return;
       const before = trips(); await saveTrips(before.filter(x => x.id !== tr.id)); toast('Program törölve.', { action: { label: 'Visszavonás', fn: () => saveTrips(before).then(() => { ui.trip = tr.id; go('trip'); }) } }); go('advances'); return; }
+    case 'subsYes': await subsYes(el.dataset.k); break;
+    case 'subsNo': { const k = el.dataset.k; await subsNo(k, true); toast('Nem ajánlom többé.', { action: { label: 'Visszavonás', fn: async () => { await subsNo(k, false); render(); } } }); break; }
+    case 'subsReset': { const old = S.settings.subsNo || []; S.settings.subsNo = []; await call('setSetting', 'subsNo', []); toast(`${old.length} javaslat visszahozva.`); break; }
     case 'advCash': await advSet(el.dataset.a, el.dataset.i, { cash: today() }); toast('Készpénzben rendezve.'); break;
     case 'advUnpay': await advSet(el.dataset.a, el.dataset.i, null); break;
     case 'groupRename': await groupRename(el.dataset.id); return;
@@ -2206,7 +2247,7 @@ function roleOf(S) {
   if (S.demo || S.ownedByMe) return 'admin';
   return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
 }
-const EDIT_ACTS = ['tripNew', 'tripRename', 'tripHh', 'tripFriendAdd', 'tripGroup', 'tripFriendDel', 'tripAddTx', 'tripAddFriend', 'tripSplit', 'tripItemDel', 'tripMatch', 'tripCash', 'tripUnpay', 'tripDel', 'tripPick', 'internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
+const EDIT_ACTS = ['subsYes', 'subsNo', 'subsReset', 'tripNew', 'tripRename', 'tripHh', 'tripFriendAdd', 'tripGroup', 'tripFriendDel', 'tripAddTx', 'tripAddFriend', 'tripSplit', 'tripItemDel', 'tripMatch', 'tripCash', 'tripUnpay', 'tripDel', 'tripPick', 'internalEdit', 'internalOff', 'aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');
