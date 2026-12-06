@@ -75,7 +75,8 @@ def drive(route, request):
         return route.fulfill(status=200,content_type='application/json',body=json.dumps({'files':files}))
     fid=parts[4]
     if len(parts)==5 and request.method=='GET':
-        return route.fulfill(status=200,content_type='application/json',body=json.dumps({'ownedByMe':OWNED[0],'capabilities':{'canEdit':not VIEWER[0],'canShare':not VIEWER[0]}}))
+        if fid not in SHEETS: return route.fulfill(status=404,content_type='application/json',body='{"error":{"message":"File not found"}}')
+        return route.fulfill(status=200,content_type='application/json',body=json.dumps({'ownedByMe':OWNED[0],'trashed':SHEETS[fid].get('trashed',False),'capabilities':{'canEdit':not VIEWER[0],'canShare':not VIEWER[0]}}))
     if len(parts)==5:  # PATCH tag
         SHEETS[fid]['tag']=json.loads(request.post_data); return route.fulfill(status=200,content_type='application/json',body='{}')
     L=PERMS.setdefault(fid,[{'id':'own','emailAddress':'owner@example.com','displayName':'Tulaj','role':'owner','type':'user'}])

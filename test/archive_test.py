@@ -66,4 +66,11 @@ with sync_playwright() as p:
     pg.evaluate("localStorage.setItem('hz-tok', JSON.stringify({token:'TOKEN',exp:Date.now()-1000}))"); pg.reload(); pg.wait_for_timeout(500)
     print('expired token -> button:', pg.inner_text('[data-st=signin]'))
     pg.click('[data-st=signin]'); pg.wait_for_timeout(900); print('one click opens household:', pg.inner_text('#hhName'))
+    SHEETS['SS1']['trashed']=True; pg.reload(); pg.wait_for_timeout(900)
+    print('trashed ->', pg.inner_text('main')[:260].replace('\n',' | '))
+    pg.screenshot(path=T+'gone.png')
+    SHEETS['SS1']['trashed']=False; pg.evaluate("localStorage.setItem('hz-sheet','SS1')")
+    del SHEETS['SS1']; pg.reload(); pg.wait_for_timeout(900)
+    print('deleted ->', pg.inner_text('main')[:200].replace('\n',' | '), '| remembered:', pg.evaluate("localStorage.getItem('hz-sheet')"))
+    errs[:]=[e for e in errs if '404' not in e]
     print('ERRS', errs)

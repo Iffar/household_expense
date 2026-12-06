@@ -95,7 +95,7 @@ async function gfetch(url, opts = {}) {
     try { const j = await r.json(); msg = (j.error && j.error.message) || msg; } catch (e) {}
     if (r.status === 403) msg = 'Nincs jogosultságod ehhez a táblázathoz (lehet, hogy csak megtekintésre osztották meg). ' + msg;
     if (r.status === 404) msg = 'A táblázat nem található. ' + msg;
-    throw new Error(msg);
+    const err = new Error(msg); err.status = r.status; throw err;
   }
   return r.status === 204 ? null : r.json();
 }
@@ -148,7 +148,7 @@ class SheetStore {
     const [res, meta, caps] = await Promise.all([
       gfetch(`${SAPI}/${this.id}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE`),
       gfetch(`${SAPI}/${this.id}?fields=properties.title,spreadsheetUrl`),
-      gfetch(`${DAPI}/${this.id}?fields=ownedByMe,capabilities(canEdit,canShare)&supportsAllDrives=true`).catch(() => ({ ownedByMe: false, capabilities: { canEdit: true, canShare: true } })),
+      gfetch(`${DAPI}/${this.id}?fields=ownedByMe,trashed,capabilities(canEdit,canShare)&supportsAllDrives=true`).catch(e => { if (e.needAuth || e.status === 404) throw e; return { ownedByMe: false, capabilities: { canEdit: true, canShare: true } }; }),
     ]);
     if (!SheetStore.me) SheetStore.me = await gfetch(`https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)`).then(r => r.user).catch(() => ({}));
     this.meta = { title: meta.properties.title, url: meta.spreadsheetUrl };
@@ -167,6 +167,7 @@ class SheetStore {
         rows.map(r => fromRow(k, r)).forEach(s => { if (s.key) out.settings[s.key] = s.value; });
       } else out[k] = rows.map(r => fromRow(k, r)).filter(o => o.id);
     });
+    if (caps && caps.trashed) { const e = new Error('A táblázat a Drive kukájában van.'); e.status = 410; throw e; }
     if (!out.people) throw new Error('Ez a táblázat nem háztartás-táblázat.');
     out.title = this.meta.title; out.url = this.meta.url;
     const c = (caps && caps.capabilities) || {};

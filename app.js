@@ -83,7 +83,19 @@ const initials = n => { const w = String(n || '?').trim().split(/\s+/); return (
 const empty = (title, text = '', actions = '') => `<div class="empty"><b>${title}</b>${text}${actions ? `<div class="row">${actions}</div>` : ''}</div>`;
 const emptyPeriod = key => empty('Nincs kiadás ebben az időszakban.', '<div class="small">Válassz másik hónapot, vagy nézd a teljes időszakot.</div>', `<button class="b small" data-act="preset" data-k="${key}" data-p="all">Teljes időszak</button>`);
 
-let DB = null;
+let DB = null, opening = false, startMsg = '';
+// Friendly explanation when a remembered household can't be opened.
+function goneMsg(x) {
+  const st = x && x.status;
+  if (st === 404 || st === 410) return 'A legutóbb megnyitott háztartás táblázata már nem érhető el: törölték, kukába került, vagy megszűnt a hozzáférésed. Válassz egy másikat, vagy hozz létre újat.';
+  if (st === 403) return 'Ehhez a háztartáshoz már nincs hozzáférésed. Kérd meg a tulajdonost, hogy ossza meg veled újra, vagy válassz másikat.';
+  return 'Nem sikerült megnyitni a háztartást: ' + ((x && x.message) || x) + ' Válassz másikat, vagy próbáld újra.';
+}
+async function openFailed(x) {
+  localStorage.removeItem('hz-sheet'); DB = null; S = null; accessCache = null;
+  startMsg = goneMsg(x);
+  showStart(Auth.valid() ? 'household' : 'login');
+}
 // ---- saving / loading indicator ----
 let pending = 0, lastSaved = null, syncErr = false;
 function setSync(state) {
@@ -103,6 +115,8 @@ async function call(op, ...args) {
           if (ok) { try { await Auth.signIn(''); continue; } catch (x) { /* fall through */ } }
         }
         syncErr = !reading;
+        if (opening) throw e;
+        if (e.status === 404 || e.status === 410) { toast('A háztartás táblázata már nem érhető el (törölték, vagy megszűnt a hozzáférésed).', { err: true, action: { label: 'Másik háztartás', fn: () => { localStorage.removeItem('hz-sheet'); DB = null; accessCache = null; showStart('household'); } } }); throw e; }
         toast((reading ? 'Nem sikerült betölteni: ' : 'Nem sikerült menteni: ') + (e.message || e), { err: true, action: { label: 'Adatok újratöltése', fn: () => refresh() } });
         throw e;
       }
@@ -1166,7 +1180,8 @@ function showStart(step) {
   }
   else body = `<p>Jelentkezz be a Google-fiókoddal. Az adatok a saját Google Drive-odban lesznek, egy táblázatban, amelyet te osztasz meg, akivel akarsz.</p>
     <button class="b p" data-st="signin" style="font-size:16px;padding:10px 18px">${localStorage.getItem('hz-signed') ? 'Folytatás Google-fiókkal' : 'Bejelentkezés Google-fiókkal'}</button>${demoBtn}`;
-  main.innerHTML = `<div class="startbox"><div class="logo"><img src="icon-192.png" alt=""><div><h1>Háztartási kiadások</h1><span>Ki mennyit költött, és kinek a kártyája jön.</span></div></div>${/^\s*<div class="card"/.test(body) ? body : `<div class="card">${body}</div>`}<p id="stErr" class="note warn" hidden></p><p class="small mute foot" style="margin-top:30px"><a href="adatvedelem.html">Adatvédelem / Privacy policy</a></p></div>`;
+  const note = startMsg ? `<p class="note warn">${h(startMsg)}</p>` : ''; startMsg = '';
+  main.innerHTML = `<div class="startbox"><div class="logo"><img src="icon-192.png" alt=""><div><h1>Háztartási kiadások</h1><span>Ki mennyit költött, és kinek a kártyája jön.</span></div></div>${note}${/^\s*<div class="card"/.test(body) ? body : `<div class="card">${body}</div>`}<p id="stErr" class="note warn" hidden></p><p class="small mute foot" style="margin-top:30px"><a href="adatvedelem.html">Adatvédelem / Privacy policy</a></p></div>`;
 }
 async function fillHouseholds() {
   const el = document.getElementById('hhList'); if (!el) return;
@@ -1208,15 +1223,17 @@ document.getElementById('main').addEventListener('click', async e => {
     }
   } catch (x) {
     if (b.dataset.st === 'create') { b.disabled = false; b.textContent = 'Létrehozás'; }
-    if (['pick', 'signin', 'open', 'pickInvite'].includes(b.dataset.st)) { localStorage.removeItem('hz-sheet'); }
+    if (['pick', 'signin', 'open', 'pickInvite'].includes(b.dataset.st) && DB) { await openFailed(x); return; }
     DB = null; document.body.classList.add('start');
+    if (!document.getElementById('stErr')) showStart(Auth.valid() ? 'household' : 'login');
     err('Hiba: ' + (x.message || x));
   }
 });
 async function enter() {
   document.body.classList.remove('start');
   document.getElementById('main').innerHTML = '<div class="loading"><i></i><span>Háztartás betöltése…</span></div>';
-  await reload();
+  opening = true;
+  try { await reload(); } finally { opening = false; }
   if (S.me && S.me.emailAddress) localStorage.setItem('hz-email', S.me.emailAddress);
   if (DB && DB.tag && !S.demo) DB.tag();
   repairCurrencies().catch(() => {});
@@ -1236,7 +1253,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
   else if (!localStorage.getItem('hz-invite') && localStorage.getItem('hz-sheet') && Auth.restore()) {
     // still signed in from earlier (token not expired): open the household straight away
     try { DB = new SheetStore(localStorage.getItem('hz-sheet')); await enter(); }
-    catch (e) { DB = null; document.body.classList.add('start'); showStart('login'); }
+    catch (e) { if (e.needAuth) { DB = null; showStart('login'); } else await openFailed(e); }
   }
   else showStart('login');
 })();
