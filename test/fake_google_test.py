@@ -142,6 +142,7 @@ with sync_playwright() as p:
     print('stErr:', pg.inner_text('#main')[-300:]); print('calls', calls[-5:])
     print('created sheets:', {k:{t:len([r for r in v if r]) for t,v in s['tabs'].items()} for k,s in SHEETS.items()})
     def nav(page):
+        if page=='balance': pg.evaluate("go('balance')"); return
         if mobile: pg.click('#menuBtn'); pg.wait_for_timeout(250)
         pg.click(f'[data-page={page}]')
     nav('accts')

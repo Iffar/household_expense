@@ -366,3 +366,4 @@ tr.ign td .intrl a{color:var(--ink2)}
 /* one period picker for all report pages, stays visible while scrolling */
 .gperiod{position:sticky;top:0;z-index:5;background:var(--paper);padding:10px 0;margin:-10px 0 18px;border-bottom:1px solid var(--line2)}
 .months .m.outp{opacity:.4}
+h2.secth{font-size:20px;margin:26px 0 12px}
