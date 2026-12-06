@@ -7,7 +7,7 @@ const PAGE = 50;           // rows per page in long lists
 const ui = Object.assign({
   page: 'overview', from: '', to: '', balAll: true, scope: 'all', catPath: [], catPage: 0,
   ppl: null, pplCat: null, pplPage: 0,
-  txF: { from: '', to: '', payer: '', status: 'all', q: '', page: 0 },
+  txF: { payer: '', status: 'all', q: '', page: 0 },
 }, JSON.parse(localStorage.getItem('hz-ui') || '{}'));
 ui.keep = new Set(); ui.imp = null; ui.showManual = false;
 const saveUi = () => localStorage.setItem('hz-ui', JSON.stringify({ page: ui.page, from: ui.from, to: ui.to, balAll: ui.balAll, scope: ui.scope, ppl: ui.ppl, _init: 1 }));
@@ -279,19 +279,21 @@ function periodLabel(f, to) {
   if (f && to && f.endsWith('-01-01') && to.endsWith('-12-31') && f.slice(0, 4) === to.slice(0, 4)) return f.slice(0, 4) + '. év';
   return `${fdate(f) || '…'} – ${fdate(to) || '…'}`;
 }
-function periodBar(key) {
-  const P = key === 'tx' ? ui.txF : ui;
+// One period for every report page and Tranzakciók (ui.from/ui.to, remembered across pages and reloads).
+const PERIOD_PAGES = ['overview', 'categories', 'people', 'tx', 'regular'];
+const usesPeriod = () => PERIOD_PAGES.includes(ui.page) || (ui.page === 'balance' && !ui.balAll);
+function periodBar(key = 'rep') {
+  const P = ui;
   const presets = [['thisM', 'Ez a hónap'], ['lastM', 'Előző hónap'], ['thisY', 'Idei év'], ['last12', '12 hónap'], ['all', 'Mind']];
   const active = presets.find(([k]) => { const [f, t] = presetRange(k); return f === P.from && t === P.to; });
-  return `<div class="period"><div class="step"><button data-act="mstep" data-k="${key}" data-d="-1" title="Előző hónap (← billentyű)" aria-label="Előző hónap">◀</button>
+  return `<div class="period gperiod"><div class="step"><button data-act="mstep" data-k="${key}" data-d="-1" title="Előző hónap (← billentyű)" aria-label="Előző hónap">◀</button>
     <span class="lbl">${h(periodLabel(P.from, P.to))}</span>
     <button data-act="mstep" data-k="${key}" data-d="1" title="Következő hónap (→ billentyű)" aria-label="Következő hónap">▶</button></div>
     <div class="segs">${presets.map(([k, l]) => `<button class="seg ${active && active[0] === k ? 'on' : ''}" data-act="preset" data-k="${key}" data-p="${k}">${l}</button>`).join('')}
     <details><summary class="${!active && monthOf(P.from, P.to) == null ? 'on' : ''}">Egyéni…</summary><div class="custom"><input type="date" data-pf="${key}" data-w="from" value="${P.from}" aria-label="Kezdete"> – <input type="date" data-pf="${key}" data-w="to" value="${P.to}" aria-label="Vége"></div></details></div></div>`;
 }
 function setPeriod(key, f, to) {
-  if (key === 'tx') { ui.txF.from = f; ui.txF.to = to; ui.txF.page = 0; ui.keep.clear(); }
-  else { ui.from = f; ui.to = to; ui.catPage = 0; ui.pplPage = 0; }
+  ui.from = f; ui.to = to; ui.catPage = 0; ui.pplPage = 0; ui.txF.page = 0; ui.keep.clear();
 }
 
 // ---------- shell ----------
@@ -314,7 +316,7 @@ function render() {
   const needsData = ['overview', 'balance', 'categories', 'people', 'regular'].includes(ui.page) && !S.tx.length;
   const wn = document.getElementById('wizNav'); if (wn) wn.hidden = !(S.role === 'admin' && !obDone());
   const fab = document.getElementById('fab'); if (fab) fab.hidden = S.canEdit === false || ui.page === 'welcome';
-  document.getElementById('main').innerHTML = `<div class="wrap">${needsData ? (S.role === 'admin' && !obDone() ? vWizard() : vWelcome()) : views[ui.page]()}</div>`;
+  document.getElementById('main').innerHTML = `<div class="wrap">${needsData ? (S.role === 'admin' && !obDone() ? vWizard() : vWelcome()) : (usesPeriod() ? periodBar() : '') + views[ui.page]()}</div>`;
   const on = document.querySelector('#side [data-page].on');
   document.getElementById('topTitle').textContent = on ? on.firstChild.textContent.trim() : 'Háztartás';
   saveUi();
@@ -525,7 +527,6 @@ function vOverview() {
   return `<h1>Áttekintés</h1><p class="lead">A közös kassza állása és a kiválasztott időszak legfontosabb számai.</p>
   ${B.P.length > 1 ? nextPayerHero(B, true) : ''}
   ${(() => { const sp = utilMonths().slice(-2).filter(m => m.spike).pop(); return sp ? `<p class="note warn">A közművek ${sp.y}. ${MONTHS[sp.m]} hónapban szokatlanul magasak: ${fmt(sp.v)}, ${Math.round((sp.v / sp.avg - 1) * 100)}%-kal több a szokásosnál. <a class="lnk" data-go="regular">Részletek</a></p>` : ''; })()}
-  ${periodBar('rep')}
   <div class="stats">
     <div class="stat"><div class="l">Összes kiadás</div><div class="v">${fmt(total)}</div></div>
     <div class="stat"><div class="l">Ebből közös</div><div class="v">${fmt(shared)}</div></div>
@@ -547,8 +548,8 @@ function vBalance() {
   const sug = []; let i = 0, j = 0;
   while (i < deb.length && j < cre.length) { const x = Math.min(deb[i].v, cre[j].v); sug.push({ from: deb[i].id, to: cre[j].id, v: Math.round(x) }); deb[i].v -= x; cre[j].v -= x; if (deb[i].v < 0.5) i++; if (cre[j].v < 0.5) j++; }
   return `<h1>Ki következik? ${helpQ('balance')}</h1><p class="lead">Ki mennyit fizetett a közös dolgokból, és ehhez képest mennyi lett volna a része.</p>
-  <div class="segs" style="margin-bottom:16px"><button class="seg ${ui.balAll ? 'on' : ''}" data-act="balAll" data-v="1">Kezdettől fogva</button><button class="seg ${!ui.balAll ? 'on' : ''}" data-act="balAll" data-v="0">Csak egy időszak</button></div>
-  ${ui.balAll ? '' : periodBar('rep')}
+  <div class="segs" style="margin-bottom:16px"><button class="seg ${ui.balAll ? 'on' : ''}" data-act="balAll" data-v="1">Kezdettől fogva</button><button class="seg ${!ui.balAll ? 'on' : ''}" data-act="balAll" data-v="0">Csak a választott időszak</button></div>
+  <p class="small mute" style="margin:-6px 0 14px">${ui.balAll ? 'Az egyenleg a kezdetektől számít, az időszakválasztó itt nem számít.' : `Csak ${h(periodLabel(ui.from, ui.to))} közös költései és átutalásai számítanak. Az időszakot fent állíthatod.`}</p>
   ${nextPayerHero(B, false)}
   <div class="card"><h2>Részletesen</h2><table><tr><th>${B.P.some(x => x.unit) ? 'Kassza' : 'Személy'}</th><th class="n">Fizetett közös dolgokra</th><th class="n">${B.P.some(x => x.unit) ? "Rá eső rész" : "Az ő része"}</th><th class="n">Átutalások</th><th class="n">Egyenleg</th></tr>
     ${B.order.map(p => `<tr><td style="white-space:nowrap">${pdotP(p)}${h(p.name)}${p.unit ? '<div class="sub">közös kassza</div>' : ''}</td><td class="n">${fmt(B.paid[p.id])}</td><td class="n">${fmt(B.share[p.id])}</td><td class="n">${B.settle[p.id] ? fmt(B.settle[p.id]) : '–'}</td><td class="n ${B.net[p.id] >= 0 ? 'pos' : 'neg'}">${B.net[p.id] >= 0.5 ? '+' : ''}${fmt(B.net[p.id])}</td></tr>`).join('')}</table>
@@ -588,7 +589,7 @@ function vCategories() {
       <div class="card">${rows.length ? `<table>${rows.map(([k, v]) => barRow(h(k), v, max, `<td class="n mute small">${Math.round(v / (tot || 1) * 100)}%</td>`, `data-act="catPath" data-p="${h(k)}"`)).join('')}</table>
       <p class="small mute" style="margin-bottom:0">Kattints egy témára a részletekért.</p>` : emptyPeriod('rep')}</div>`;
   }
-  return `<h1>Témák szerint</h1><p class="lead">Mire ment el a pénz: közművek, otthon, étel, extrák…</p>${periodBar('rep')}${scopeBar()}${crumb}${body}`;
+  return `<h1>Témák szerint</h1><p class="lead">Mire ment el a pénz: közművek, otthon, étel, extrák…</p>${scopeBar()}${crumb}${body}`;
 }
 
 // ---------- PEOPLE ----------
@@ -600,7 +601,7 @@ function vPeople() {
   const items = list.filter(t => part(t) > 0);
   const chips = S.people.map(p => `<span class="chip pchip ${sel.includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" role="button" tabindex="0" aria-pressed="${sel.includes(p.id)}" data-act="pplToggle" data-p="${p.id}">${h(p.name)}</span>`).join('')
     + (S.people.length > 2 ? ` <a class="lnk small" data-act="pplAll">${sel.length === S.people.length ? 'Senki' : 'Mindenki'}</a>` : '');
-  const head = `<h1>Személyek szerint</h1><p class="lead">Mennyit költött egy vagy több személy, és mire. A saját vásárlás teljes egészében az övé, a közösből a ráeső rész számít.</p>${periodBar('rep')}
+  const head = `<h1>Személyek szerint</h1><p class="lead">Mennyit költött egy vagy több személy, és mire. A saját vásárlás teljes egészében az övé, a közösből a ráeső rész számít.</p>
     <div class="row" style="margin-bottom:14px">${chips}</div>`;
   if (!sel.length) return head + `<div class="card">${empty('Válassz ki legalább egy személyt.', '<div class="small">Több személyt is kijelölhetsz, például egy párt, és együtt látod a költéseiket.</div>')}</div>`;
   const tiles = `<div class="stats">${sel.length > 1 ? `<div class="stat"><div class="l">Együtt</div><div class="v">${fmt(sum(items, part))}</div></div>` : ''}${sel.map(p => `<div class="stat"><div class="l">${pdot(p)}${h(pname(p))}</div><div class="v">${fmt(sum(items, t => portion(t, p)))}</div></div>`).join('')}</div>`;
@@ -620,7 +621,7 @@ function vPeople() {
 // ---------- TRANSACTIONS ----------
 function txList() {
   const F = ui.txF;
-  let list = S.tx.filter(t => !isSummary(t) && !incOff(t) && inRange(t.date, F.from, F.to) && (!F.payer || t.payer === F.payer));
+  let list = S.tx.filter(t => !isSummary(t) && !incOff(t) && inRange(t.date, ui.from, ui.to) && (!F.payer || t.payer === F.payer));
   const keep = t => ui.keep.has(t.id);
   if (F.status === 'untagged') list = list.filter(t => (t.amount < 0 && !t.category) || keep(t));
   if (F.status === 'shared') list = list.filter(t => (counted(t) && isShared(t)) || keep(t));
@@ -635,14 +636,13 @@ function vTx() {
   const F = ui.txF, list = txList();
   const pages = Math.max(1, Math.ceil(list.length / PAGE)); if (F.page >= pages) F.page = pages - 1;
   const shown = list.slice(F.page * PAGE, (F.page + 1) * PAGE);
-  const nUntag = S.tx.filter(t => t.amount < 0 && !t.category && inRange(t.date, F.from, F.to) && (!F.payer || t.payer === F.payer)).length;
-  const nNoRate = S.tx.filter(noRate).length, nTr = transferCandidates().length, nInt = S.tx.filter(t => isInternal(t) && !isSummary(t) && !incOff(t) && inRange(t.date, F.from, F.to)).length;
+  const nUntag = S.tx.filter(t => t.amount < 0 && !t.category && inRange(t.date, ui.from, ui.to) && (!F.payer || t.payer === F.payer)).length;
+  const nNoRate = S.tx.filter(noRate).length, nTr = transferCandidates().length, nInt = S.tx.filter(t => isInternal(t) && !isSummary(t) && !incOff(t) && inRange(t.date, ui.from, ui.to)).length;
   const sts = [['all', 'Mind'], ['untagged', `Besorolandó${nUntag ? ' (' + nUntag + ')' : ''}`], ['shared', 'Közösek'], ['personal', 'Sajátok'], ['ignored', 'Kihagyott / bejövő'], ...(nInt || F.status === 'transfers' ? [['transfers', `Belső átutalások (${nInt})`]] : []), ...(nNoRate || F.status === 'norate' ? [['norate', `Árfolyam hiányzik (${nNoRate})`]] : []), ...(nTr || F.status === 'internal' ? [['internal', `Belső átutalás? (${nTr})`]] : [])];
   const emptyMsg = F.q ? empty(`Nincs „${h(F.q)}” szöveget tartalmazó tétel.`, '', '<button class="b small" data-act="clearQ">Keresés törlése</button>')
     : F.status === 'untagged' ? empty('Minden tétel be van sorolva.', '<div class="small">Ebben az időszakban nincs teendő. Szép munka!</div>', '<button class="b small" data-go="overview">Áttekintés</button>')
     : empty('Nincs ilyen tétel ebben az időszakban.', '', `<button class="b small" data-act="preset" data-k="tx" data-p="all">Teljes időszak</button><button class="b small" data-go="import">Importálás</button>`);
   return `<h1>Tranzakciók ${helpQ('split')}</h1><p class="lead">Jelöld be, kik használják az adott dolgot: ha több embert jelölsz, közös lesz, és egyenlően oszlik meg köztük. A <b>Megjegyez</b> gomb szabályt készít, így a hasonló tételek legközelebb maguktól besorolódnak.</p>
-  ${periodBar('tx')}
   <div class="segs" style="margin-bottom:12px">${sts.map(([k, l]) => `<button class="seg ${F.status === k ? 'on' : ''}" data-act="txStatus" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="row" style="margin-bottom:14px">
     <select data-f="payer" aria-label="Ki fizette">${personOpts(F.payer, 'Bárki fizette')}</select>
@@ -1250,17 +1250,23 @@ function vTransfers() {
 
 // ---------- REGULAR COSTS: utilities trend and recurring items ----------
 const utilCat = () => cat('util') ? 'util' : (S.categories.find(c => /közm|rezsi/i.test(c.name)) || {}).id;
-function utilMonths() {
-  const cid = utilCat(), d = new Date(), ms = [];
-  for (let i = 11; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); ms.push({ y: x.getFullYear(), m: x.getMonth(), key: Parse.ymd(x).slice(0, 7), v: 0 }); }
+// Months shown: those of the period (at least 12, ending with the period's last month). Six earlier months are counted too, as the spike baseline.
+function utilMonths(from = '', to = '') {
+  const cid = utilCat(), now = new Date(), ms = [];
+  const firstTx = S.tx.reduce((m, t) => !m || t.date < m ? t.date : m, '');
+  const end = to && to < Parse.ymd(now) ? new Date(+to.slice(0, 4), +to.slice(5, 7) - 1, 1) : new Date(now.getFullYear(), now.getMonth(), 1);
+  const start = from || firstTx ? new Date(+(from || firstTx).slice(0, 4), +(from || firstTx).slice(5, 7) - 1, 1) : end;
+  const n = Math.min(60, Math.max(12, (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth() + 1));
+  for (let i = n + 5; i >= 0; i--) { const x = new Date(end.getFullYear(), end.getMonth() - i, 1); ms.push({ y: x.getFullYear(), m: x.getMonth(), key: Parse.ymd(x).slice(0, 7), v: 0 }); }
   if (cid) S.tx.forEach(t => { if (counted(t) && t.category === cid) { const m = ms.find(m => m.key === t.date.slice(0, 7)); if (m) m.v += val(t); } });
   // a month is a spike when it is 30% (and at least 5000 Ft) above the average of the previous 6 months that had any utility cost
-  ms.forEach((m, i) => { const prev = ms.slice(Math.max(0, i - 6), i).filter(x => x.v > 0); m.avg = prev.length >= 3 ? sum(prev, x => x.v) / prev.length : 0; m.spike = m.avg && m.v > m.avg * 1.3 && m.v - m.avg > 5000; });
-  return ms;
+  ms.forEach((m, i) => { const prev = ms.slice(Math.max(0, i - 6), i).filter(x => x.v > 0); m.avg = prev.length >= 3 ? sum(prev, x => x.v) / prev.length : 0; m.spike = m.avg && m.v > m.avg * 1.3 && m.v - m.avg > 5000; m.inP = (!from || m.key >= from.slice(0, 7)) && (!to || m.key <= to.slice(0, 7)); });
+  return ms.slice(6);
 }
-function recurring() {
-  const since = Parse.ymd(new Date(Date.now() - 400 * 864e5)), by = {};
-  S.tx.filter(t => counted(t) && !isSummary(t) && t.date >= since).forEach(t => { const k = suggestKey(t.desc); if (k.length > 2) (by[k] = by[k] || []).push(t); });
+// Recurring items are recognised from the 400 days before the period's end (or today), whatever period is chosen.
+function recurring(to = '') {
+  const endD = to && to < today() ? new Date(to) : new Date(), since = Parse.ymd(new Date(endD - 400 * 864e5)), until = Parse.ymd(endD), by = {};
+  S.tx.filter(t => counted(t) && !isSummary(t) && t.date >= since && t.date <= until).forEach(t => { const k = suggestKey(t.desc); if (k.length > 2) (by[k] = by[k] || []).push(t); });
   const out = [];
   for (const [k, l] of Object.entries(by)) {
     l.sort((a, b) => a.date.localeCompare(b.date));
@@ -1272,25 +1278,27 @@ function recurring() {
     const gaps = l.slice(1).map((t, i) => (new Date(t.date) - new Date(l[i].date)) / 864e5).sort((a, b) => a - b), gap = gaps[Math.floor(gaps.length / 2)];
     const freq = gap >= 24 && gap <= 38 ? ['havonta', 1] : gap >= 50 && gap <= 70 ? ['kéthavonta', 2] : gap >= 80 && gap <= 100 ? ['negyedévente', 3] : gap >= 170 && gap <= 200 ? ['félévente', 6] : gap >= 340 && gap <= 390 ? ['évente', 12] : null;
     if (!freq || (freq[1] === 1 && l.length < 3)) continue;
-    const last = l[l.length - 1], late = (Date.now() - new Date(last.date)) / 864e5 > gap * 1.6;
-    out.push({ key: k, t: last, n: l.length, freq: freq[0], avg, monthly: avg / freq[1], late });
+    const last = l[l.length - 1], late = (endD - new Date(last.date)) / 864e5 > gap * 1.6;
+    const inP = S.tx.filter(t => counted(t) && !isSummary(t) && suggestKey(t.desc) === k && inRange(t.date, ui.from, ui.to));
+    out.push({ key: k, t: last, n: l.length, freq: freq[0], avg, monthly: avg / freq[1], late, pSum: sum(inP, val), pN: inP.length });
   }
   return out.sort((a, b) => (a.late - b.late) || b.monthly - a.monthly);
 }
 function vRegular() {
-  const ms = utilMonths(), max = Math.max(1, ...ms.map(m => m.v)), short = v => v >= 1e6 ? (v / 1e6).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' M' : v >= 1000 ? Math.round(v / 1000) + ' e' : Math.round(v) + '';
-  const spikes = ms.filter(m => m.spike), rec = recurring(), active = rec.filter(r => !r.late);
-  const cid = utilCat();
+  const ms = utilMonths(ui.from, ui.to), max = Math.max(1, ...ms.map(m => m.v)), short = v => v >= 1e6 ? (v / 1e6).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' M' : v >= 1000 ? Math.round(v / 1000) + ' e' : Math.round(v) + '';
+  const spikes = ms.filter(m => m.spike && m.inP), rec = recurring(ui.to), active = rec.filter(r => !r.late);
+  const cid = utilCat(), pl = periodLabel(ui.from, ui.to), uSum = sum(S.tx.filter(t => counted(t) && t.category === cid && inRange(t.date, ui.from, ui.to)));
   return `<h1>Rendszeres kiadások ${helpQ('regular')}</h1><p class="lead">A rezsi alakulása, és amit rendszeresen fizettek: előfizetések, számlák, biztosítások.</p>
   <div class="card"><h2>Közművek havonta</h2>
+    ${cid ? `<p class="small" style="margin-top:0">${h(pl)}: <b>${fmt(uSum)}</b> közműre.</p>` : ''}
     ${spikes.length ? spikes.map(m => `<p class="note warn small">${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}, ez ${Math.round((m.v / m.avg - 1) * 100)}%-kal több az előző hónapok átlagánál (${fmt(m.avg)}). <a class="lnk" data-act="utilMonth" data-y="${m.y}" data-m="${m.m}">Mi volt benne?</a></p>`).join('') : ''}
-    ${cid && ms.some(m => m.v) ? `<div class="months">${ms.map(m => `<div class="m ${m.spike ? 'sel' : ''}" data-act="utilMonth" data-y="${m.y}" data-m="${m.m}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><span class="tip">${short(m.v)}</span><div class="col" style="height:${m.v / max * 100}%;${m.spike ? 'background:var(--plum)' : ''}"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div>
-      <p class="small mute" style="margin:10px 0 0">A piros hónap szokatlanul magas: legalább 30%-kal több, mint az előző hónapok átlaga. Kattints egy hónapra a tételekért.</p>`
+    ${cid && ms.some(m => m.v) ? `<div class="months">${ms.map(m => `<div class="m ${m.spike ? 'sel' : ''} ${m.inP ? '' : 'outp'}" data-act="utilMonth" data-y="${m.y}" data-m="${m.m}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><span class="tip">${short(m.v)}</span><div class="col" style="height:${m.v / max * 100}%;${m.spike ? 'background:var(--plum)' : ''}"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div>
+      <p class="small mute" style="margin:10px 0 0">A piros hónap szokatlanul magas: legalább 30%-kal több, mint az előző hónapok átlaga (ehhez a választott időszak előtti hónapokat is figyelembe veszem). A halvány hónapok a választott időszakon kívül esnek. Kattints egy hónapra a tételekért.</p>`
     : empty('Még nincs közmű kiadás az elmúlt 12 hónapban.', '<div class="small">A „Közművek” kategóriájú tételek jelennek meg itt.</div>')}</div>
   <div class="card"><h2>Ismétlődő tételek</h2>
-    ${rec.length ? `<div class="stats"><div class="stat"><div class="l">Havonta összesen</div><div class="v">${fmt(sum(active, r => r.monthly))}</div></div><div class="stat"><div class="l">Évente összesen</div><div class="v">${fmt(sum(active, r => r.monthly) * 12)}</div></div><div class="stat"><div class="l">Tételek</div><div class="v">${active.length}</div></div></div>
-      <table><tr><th>Mi</th><th>Milyen gyakran</th><th class="n">Szokásos összeg</th><th class="n">Havonta</th><th>Utoljára</th></tr>${rec.map(r => `<tr class="${S.canEdit === false ? '' : 'click'}" ${S.canEdit === false ? '' : `data-act="findTx" data-q="${h(r.key)}"`} style="${r.late ? 'opacity:.6' : ''}"><td>${h(r.t.desc)}<div class="sub">${pdot(r.t.payer)}${h(pname(r.t.payer))}, ${h(catName(r.t.category))}${isShared(r.t) ? ', közös' : ''}</div></td><td>${r.freq}<div class="sub">${r.n} alkalom</div></td><td class="n">${fmt(r.avg)}</td><td class="n">${r.late ? '<span class="small mute">megszűnt?</span>' : fmt(r.monthly)}</td><td style="white-space:nowrap">${fdate(r.t.date)}</td></tr>`).join('')}</table>
-      <p class="small mute" style="margin-bottom:0">Az app magától ismeri fel azokat a tételeket, amelyek nagyjából azonos összeggel, rendszeresen ismétlődnek. A halvány sorok egy ideje nem jöttek: lehet, hogy lemondtátok őket.</p>`
+    ${rec.length ? `<div class="stats"><div class="stat"><div class="l">Havonta összesen</div><div class="v">${fmt(sum(active, r => r.monthly))}</div></div><div class="stat"><div class="l">Évente összesen</div><div class="v">${fmt(sum(active, r => r.monthly) * 12)}</div></div><div class="stat"><div class="l">${h(pl)}</div><div class="v">${fmt(sum(rec, r => r.pSum))}</div></div><div class="stat"><div class="l">Tételek</div><div class="v">${active.length}</div></div></div>
+      <table><tr><th>Mi</th><th>Milyen gyakran</th><th class="n">Szokásos összeg</th><th class="n">Havonta</th><th class="n">Az időszakban</th><th>Utoljára</th></tr>${rec.map(r => `<tr class="${S.canEdit === false ? '' : 'click'}" ${S.canEdit === false ? '' : `data-act="findTx" data-q="${h(r.key)}"`} style="${r.late ? 'opacity:.6' : ''}"><td>${h(r.t.desc)}<div class="sub">${pdot(r.t.payer)}${h(pname(r.t.payer))}, ${h(catName(r.t.category))}${isShared(r.t) ? ', közös' : ''}</div></td><td>${r.freq}<div class="sub">${r.n} alkalom</div></td><td class="n">${fmt(r.avg)}</td><td class="n">${r.late ? '<span class="small mute">megszűnt?</span>' : fmt(r.monthly)}</td><td class="n">${r.pN ? `${fmt(r.pSum)}<div class="sub">${r.pN}×</div>` : '<span class="small mute">–</span>'}</td><td style="white-space:nowrap">${fdate(r.t.date)}</td></tr>`).join('')}</table>
+      <p class="small mute" style="margin-bottom:0">Az app magától ismeri fel azokat a tételeket, amelyek nagyjából azonos összeggel, rendszeresen ismétlődnek. A halvány sorok egy ideje nem jöttek: lehet, hogy lemondtátok őket. A felismeréshez mindig az időszak vége előtti egy év tételeit nézem, az „Az időszakban” oszlop a választott időszakban fizetett összeg.</p>`
     : empty('Még nem találtam ismétlődő tételt.', '<div class="small">Legalább 2-3 hónap kivonata kell hozzá.</div>')}</div>`;
 }
 
@@ -1517,7 +1525,7 @@ async function closeYear(y) {
   const inYear = all.filter(t => t.date.startsWith(y) && !isSummary(t)), active = inYear.filter(t => !t.deleted);
   if (!active.length) { toast(`${y}-ben nincs tétel.`, true); return; }
   const untag = active.filter(t => t.amount < 0 && !t.category).length;
-  if (untag) { toast(`${y}-ben még ${untag} tétel nincs besorolva. Előbb sorold be őket, hogy az összesítés pontos legyen.`, { err: true, action: { label: 'Átnézem', fn: () => { ui.txF = { from: y + '-01-01', to: y + '-12-31', payer: '', status: 'untagged', q: '', page: 0 }; go('tx'); } } }); return; }
+  if (untag) { toast(`${y}-ben még ${untag} tétel nincs besorolva. Előbb sorold be őket, hogy az összesítés pontos legyen.`, { err: true, action: { label: 'Átnézem', fn: () => { ui.from = y + '-01-01'; ui.to = y + '-12-31'; ui.txF = { payer: '', status: 'untagged', q: '', page: 0 }; go('tx'); } } }); return; }
   const total = sum(active.filter(counted)), name = `${S.title} – ${y} archívum`;
   const ok = await modal(`${y} lezárása`, `<p>A(z) ${y}. év <b>${active.length} tétele</b> (${fmt(total)} kiadás) átkerül egy új táblázatba a Drive-odban: <b>${h(name)}</b>. Ugyanazok férnek hozzá, akik ehhez a háztartáshoz.</p>
     <p>Ebben a táblázatban havi összesítés marad helyettük, így a kimutatások és az egyenlegek nem változnak. A tételeket csak azután veszem ki innen, hogy ellenőriztem: mind megvan az archívumban. Később újranyithatod az évet.</p>
@@ -1594,7 +1602,7 @@ M.addEventListener('click', async e => {
   switch (act) {
     case 'preset': { const [f, to] = presetRange(el.dataset.p); setPeriod(el.dataset.k, f, to); break; }
     case 'mstep': {
-      const P = el.dataset.k === 'tx' ? ui.txF : ui; const mo = monthOf(P.from, P.to); const d = new Date();
+      const P = ui; const mo = monthOf(P.from, P.to); const d = new Date();
       const base = mo ? new Date(mo.y, mo.m + (+el.dataset.d), 1) : (P.from ? new Date(P.from.slice(0, 4), +P.from.slice(5, 7) - 1, 1) : new Date(d.getFullYear(), d.getMonth(), 1));
       setPeriod(el.dataset.k, Parse.ymd(base), Parse.ymd(new Date(base.getFullYear(), base.getMonth() + 1, 0))); break;
     }
@@ -1603,13 +1611,13 @@ M.addEventListener('click', async e => {
       if (k === 'tx') { ui.txF.page = Math.max(0, ui.txF.page + d); ui.keep.clear(); } else if (k === 'cat') ui.catPage = Math.max(0, ui.catPage + d); else ui.pplPage = Math.max(0, ui.pplPage + d);
       render(); M.scrollTop = 0; return;
     }
-    case 'findTx': if (S.canEdit === false) return; ui.txF = { from: '', to: '', payer: '', status: 'all', q: el.dataset.q, page: 0 }; go('tx'); return;
+    case 'findTx': if (S.canEdit === false) return; ui.from = ''; ui.to = ''; ui.txF = { payer: '', status: 'all', q: el.dataset.q, page: 0 }; go('tx'); return;
     case 'catTab': ui.catTab = el.dataset.v; break;
     case 'accSel': ui.accSel = id; ui.accNew = false; break;
     case 'accNew': ui.accNew = true; break;
     case 'accNewOff': ui.accNew = false; break;
-    case 'reviewTransfers': ui.txF = { from: '', to: '', payer: '', status: 'internal', q: '', page: 0 }; go('tx'); return;
-    case 'reviewUntagged': ui.txF = { from: '', to: '', payer: '', status: 'untagged', q: '', page: 0 }; go('tx'); return;
+    case 'reviewTransfers': ui.from = ''; ui.to = ''; ui.txF = { payer: '', status: 'internal', q: '', page: 0 }; go('tx'); return;
+    case 'reviewUntagged': ui.txF = { payer: '', status: 'untagged', q: '', page: 0 }; go('tx'); return;
     case 'openGroup': ui.catPath = [el.dataset.g]; go('categories'); return;
     case 'openMonth': { const y = +el.dataset.y, m = +el.dataset.m; ui.from = Parse.ymd(new Date(y, m, 1)); ui.to = Parse.ymd(new Date(y, m + 1, 0)); ui.catPath = []; go('categories'); return; }
     case 'catPath': ui.catPath = el.dataset.p ? [el.dataset.p] : []; ui.catPage = 0; break;
@@ -1858,7 +1866,7 @@ M.addEventListener('change', async e => {
   if (el.id === 'rInlMatch') { const v = el.value.trim(), r = S.rules.find(x => x.id === el.dataset.id); ui.rInl = null; if (v && r && v !== r.match) await ruleUpdate(r.id, { match: v }); render(); return; }
   if (el.id === 'ruleBy') { ui.ruleBy = el.value; render(); return; }
   if (el.id === 'impFile' && el.files[0]) { onFile(el.files[0]); return; }
-  if (el.dataset.pf) { const P = el.dataset.pf === 'tx' ? ui.txF : ui; setPeriod(el.dataset.pf, el.dataset.w === 'from' ? el.value : P.from, el.dataset.w === 'to' ? el.value : P.to); render(); return; }
+  if (el.dataset.pf) { const P = ui; setPeriod(el.dataset.pf, el.dataset.w === 'from' ? el.value : P.from, el.dataset.w === 'to' ? el.value : P.to); render(); return; }
   if (el.dataset.f) { ui.txF[el.dataset.f] = el.value; ui.txF.page = 0; ui.keep.clear(); render(); return; }
   if (ui.imp && ui.imp.rows) {
     const I = ui.imp;
