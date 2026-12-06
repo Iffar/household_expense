@@ -356,3 +356,6 @@ ol.wiz li.ok .n{background:var(--lake-t);color:var(--lake)}
 .wrap{padding-bottom:96px}
 .chip.advchip{background:var(--sun-t);border-color:var(--sun);color:var(--sun-d)}
 .attn-card{border:2px solid var(--sun)}
+.chip.alias{gap:4px;padding-right:4px;background:var(--line2);border-color:var(--line);color:var(--ink2);font-weight:600}
+.aliasx{background:none;border:0;padding:0 2px;cursor:pointer;color:var(--mute);font-size:11px}
+.aliasx:hover{color:var(--plum)}

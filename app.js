@@ -1252,7 +1252,7 @@ const inWindow = (a, d) => { const t = S.tx.find(x => x.id === a.tx); return t &
 function repayCands(a, i) {
   const used = advMap().repaid;
   return S.tx.filter(u => u.amount > 0 && !isSummary(u) && !incOff(u) && !used.has(u.id) && inWindow(a, u.date))
-    .map(u => ({ u, name: nameHit(u.desc, i.name), amt: Math.abs(hufOf(u) - i.amount) <= 1 }))
+    .map(u => ({ u, name: friendHit(u.desc, i.name), amt: Math.abs(hufOf(u) - i.amount) <= 1 }))
     .filter(c => c.name || c.amt).sort((x, y) => (y.name + y.amt) - (x.name + x.amt) || x.u.date.localeCompare(y.u.date));
 }
 // Friends remembered from earlier advances, most used first. Hidden names (settings.friendsHidden) are not offered.
@@ -1367,9 +1367,9 @@ function friendsCard() {
     ${gs.length ? `<h3 style="margin:12px 0 4px">Csoportok</h3><table>${gs.map(g => `<tr><td><b>${h(g.name)}</b><div class="sub">${h(g.members.join(', '))}</div></td><td class="n" style="white-space:nowrap"><button class="b small" data-act="groupRename" data-id="${g.id}">Átnevezés</button> <button class="x" data-act="groupDel" data-id="${g.id}" title="Csoport törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>
     <p class="small mute">A tagokat a 👥 ablakban módosíthatod: töltsd be a csoportot, javítsd a neveket, majd mentsd el ugyanazzal a csoportnévvel.</p>` : `<p class="small mute">Csoportot a 👥 ablakban menthetsz: írd be a neveket, adj nevet a csoportnak, és nyomd meg a „Mentés csoportként” gombot.</p>`}
     <h3 style="margin:12px 0 4px">Nevek</h3>
-    <table style="margin-top:10px">${fr.map(f => `<tr><td>${h(f.name)}</td><td class="small mute">${f.n} alkalom</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="friendRename" data-name="${h(f.name)}">Átnevezés</button> <button class="x" data-act="friendHide" data-name="${h(f.name)}" title="Ne ajánlja fel többé" aria-label="Eltávolítás">✕</button></td></tr>`).join('')}</table>
+    <table style="margin-top:10px">${fr.map(f => `<tr><td>${h(f.name)}<div class="pills" style="margin-top:4px">${aliasesOf(f.name).map(a => `<span class="chip ro alias" title="Más néven">${h(a)}<button type="button" class="aliasx" data-act="aliasDel" data-name="${h(f.name)}" data-a="${h(a)}" aria-label="Más név törlése">✕</button></span>`).join('')}<button type="button" class="lnk small" data-act="aliasAdd" data-name="${h(f.name)}" style="background:none;border:0;cursor:pointer">+ más név</button></div></td><td class="small mute">${f.n} alkalom</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="friendRename" data-name="${h(f.name)}">Átnevezés</button> <button class="x" data-act="friendHide" data-name="${h(f.name)}" title="Ne ajánlja fel többé" aria-label="Eltávolítás">✕</button></td></tr>`).join('')}</table>
     ${hid.length ? `<p class="small mute">Nem ajánlom fel: ${hid.map(n => `${h(n)} <a class="lnk" data-act="friendShow" data-name="${h(n)}">visszaállítás</a>`).join(', ')}</p>` : ''}
-    <p class="small mute" style="margin-bottom:0">Az átnevezés minden korábbi megelőlegezésben is javítja a nevet. Ha valakit kétféleképp írtál be, nevezd át az egyiket a másikra, és összevonom őket. A nevet úgy érdemes megadni, ahogy a banki utalásban megjelenik.</p></details>`;
+    <p class="small mute" style="margin-bottom:0">Az átnevezés minden korábbi megelőlegezésben is javítja a nevet. Ha valakit kétféleképp írtál be, nevezd át az egyiket a másikra, és összevonom őket. Ha a bank máshogy írja ki valakinek a nevét, adj hozzá <b>más nevet</b>: a visszafizetések keresésénél azt is figyelem.</p></details>`;
 }
 async function groupRename(id) {
   const g = fgroups().find(x => x.id === id); if (!g) return;
@@ -1382,12 +1382,37 @@ async function groupDel(id) {
   await saveGroups(before.filter(x => x.id !== id));
   toast(`${g.name}: csoport törölve.`, { action: { label: 'Visszavonás', fn: () => saveGroups(before).then(render) } }); render();
 }
+// Aliases: other spellings of a friend's name as different banks show it (settings.friendAliases, keyed by the normalised name).
+const aliasesOf = name => (S.settings.friendAliases || {})[norm(name)] || [];
+const friendHit = (desc, name) => nameHit(desc, name) || aliasesOf(name).some(a => nameHit(desc, a));
+async function saveAliases(name, list) {
+  const m = { ...(S.settings.friendAliases || {}) }, k = norm(name);
+  const clean = [...new Map(list.map(x => x.trim()).filter(x => x && norm(x) !== k).map(x => [norm(x), x])).values()];
+  if (clean.length) m[k] = clean; else delete m[k];
+  S.settings.friendAliases = m; await call('setSetting', 'friendAliases', m);
+}
+// The name part of a bank line: the text before the first " · ", without "Transfer from" style prefixes.
+const bankName = desc => String(desc || '').split(' · ')[0].replace(/^(transfer (from|to)|payment from|from|átutalás|utalás|jóváírás)\s*:?\s*/i, '').trim().slice(0, 60);
+async function aliasAdd(name, suggest) {
+  const v = await modal(`Más név: ${h(name)}`, `<p class="small">Ha a bank máshogy írja ki a nevét (például „KOLLÁTH MÁTÉ” vagy „Máté K”), add meg itt. A visszafizetések keresésénél ezt is figyelem, a kis- és nagybetű, illetve az ékezet nem számít.</p><input type="text" value="${h(suggest || '')}" placeholder="ahogy a kivonatban szerepel" style="width:100%">`, 'Mentés');
+  const a = (v || '').trim(); if (!a) return;
+  if (nameHit(a, name) && nameHit(name, a)) { toast('Ezt a nevet már így is felismerem.'); return; }
+  await saveAliases(name, [...aliasesOf(name), a]); toast(`${name}: „${a}” is felismerem mostantól.`); render();
+}
+// After a match is confirmed: if the bank line did not contain the friend's name, offer to remember it.
+function offerAlias(advId, itemId, txId) {
+  const a = (S.settings.advances || []).find(x => x.id === advId), i = a && a.items.find(x => x.id === itemId), u = S.tx.find(x => x.id === txId);
+  if (!i || !u || friendHit(u.desc, i.name)) { toast('Párosítva.'); return; }
+  const sug = bankName(u.desc);
+  toast(`Párosítva. A banki tételben nem „${i.name}” szerepel.`, { action: { label: `Megjegyzem: ${sug.slice(0, 24)}`, fn: () => aliasAdd(i.name, sug) } });
+}
 async function friendRename(name) {
   const v = await modal('Átnevezés', `<p class="small">Minden megelőlegezésben átírom, ahol <b>${h(name)}</b> szerepel.</p><input type="text" value="${h(name)}" style="width:100%">`, 'Átnevezés');
   const nn = (v || '').trim(); if (!nn || nn === name) return;
   S.settings.advances = (S.settings.advances || []).map(a => ({ ...a, items: a.items.map(i => norm(i.name) === norm(name) ? { ...i, name: nn } : i) }));
   await call('setSetting', 'advances', S.settings.advances);
   if (fgroups().some(g => g.members.some(m => norm(m) === norm(name)))) await saveGroups(fgroups().map(g => ({ ...g, members: [...new Map(g.members.map(m => norm(m) === norm(name) ? nn : m).map(m => [norm(m), m])).values()] })));
+  const al = aliasesOf(name); if (al.length) { await saveAliases(name, []); await saveAliases(nn, [...aliasesOf(nn), ...al, ...(norm(nn) !== norm(name) ? [name] : [])]); }
   toast(`Átnevezve: ${nn}`); render();
 }
 async function friendHidden(name, hide) {
@@ -1572,7 +1597,9 @@ M.addEventListener('click', async e => {
     case 'utilMonth': { const y = +el.dataset.y, m = +el.dataset.m, c = utilCat(); ui.from = Parse.ymd(new Date(y, m, 1)); ui.to = Parse.ymd(new Date(y, m + 1, 0)); ui.catPath = c ? [(cat(c) || {}).grp, c] : []; ui.catPage = 0; go('categories'); return; }
     case 'trReset': S.settings.transfer = { ...TRANSFER_DEFAULTS }; await call('setSetting', 'transfer', S.settings.transfer); toast('Alapbeállítás visszaállítva.'); break;
     case 'advEdit': await advEdit(t); return;
-    case 'advMatch': await advSet(el.dataset.a, el.dataset.i, { tx: el.dataset.u }); toast('Párosítva.'); break;
+    case 'advMatch': await advSet(el.dataset.a, el.dataset.i, { tx: el.dataset.u }); offerAlias(el.dataset.a, el.dataset.i, el.dataset.u); break;
+    case 'aliasAdd': await aliasAdd(el.dataset.name, ''); return;
+    case 'aliasDel': { const n = el.dataset.name, old = aliasesOf(n); await saveAliases(n, old.filter(x => x !== el.dataset.a)); toast('Más név törölve.', { action: { label: 'Visszavonás', fn: async () => { await saveAliases(n, old); render(); } } }); break; }
     case 'advCash': await advSet(el.dataset.a, el.dataset.i, { cash: today() }); toast('Készpénzben rendezve.'); break;
     case 'advUnpay': await advSet(el.dataset.a, el.dataset.i, null); break;
     case 'groupRename': await groupRename(el.dataset.id); return;
@@ -1830,7 +1857,7 @@ M.addEventListener('change', async e => {
     case 'rmatch_': S.rules.find(r => r.id === id).match = el.value.trim(); await call('saveColl', 'rules', S.rules); return;
     case 'rcat': S.rules.find(r => r.id === id).category = el.value; await call('saveColl', 'rules', S.rules); return;
     case 'catmap': { const a = acct(ui.accSel); if (!canEditAcct(a)) return; a.catMap = { ...(a.catMap || {}), [id]: el.value }; await call('saveColl', 'accounts', S.accounts); return; }
-    case 'advPick': if (!el.value) return; await advSet(el.dataset.a, el.dataset.i, { tx: el.value }); toast('Párosítva.'); render(); return;
+    case 'advPick': if (!el.value) return; await advSet(el.dataset.a, el.dataset.i, { tx: el.value }); offerAlias(el.dataset.a, el.dataset.i, el.value); render(); return;
     case 'trSet': {
       if (S.role !== 'admin') return;
       const C = trCfg(), k = id;
@@ -1922,7 +1949,7 @@ function roleOf(S) {
   if (S.demo || S.ownedByMe) return 'admin';
   return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
 }
-const EDIT_ACTS = ['advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
+const EDIT_ACTS = ['aliasAdd', 'aliasDel', 'advOk', 'advNotOne', 'groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');

@@ -273,4 +273,28 @@ with sync_playwright() as p:
     check(pg.evaluate("!advOf(S.tx.find(t=>t.id==='pz2'))"), 'a removed advance is not added again by the rule')
     pg.click('[data-page=setCats]'); pg.wait_for_timeout(300); pg.click('[data-act=catTab][data-v=rules]'); pg.wait_for_timeout(300)
     check('Megelőlegezés: Pizzások' in pg.locator('main table.rules tr').first.inner_text(), 'rule sentence shows the advance chip')
+    # friend aliases: a repayment found by amount only offers to remember the bank's spelling
+    pg.evaluate('''(async()=>{
+      const mk=(id,desc,amt)=>({id,date:today(),payer:'p1',accountId:'otp',desc,amount:amt,currency:'HUF',category:null,sharedBy:null,splitSrc:'',catSrc:'',bankCat:'',deleted:false});
+      const L=[mk('al1','ALIASTESZT vacsora',-8000), mk('al2','KATALIN K · visszautalás',4321)]; await call('addTx',L); S.tx.push(...L);
+      S.settings.advances=[...(S.settings.advances||[]),{id:'aal',tx:'al1',items:[{id:'ial',name:'Kiss Kata',amount:4321,paid:null}]}];
+      await call('setSetting','advances',S.settings.advances);
+    })()'''); pg.wait_for_timeout(300)
+    check(pg.evaluate("(()=>{const a=S.settings.advances.find(x=>x.id==='aal');const c=repayCands(a,a.items[0]);return c.length>0&&c[0].u.id==='al2'&&!c[0].name})()"), 'repayment found by amount only before an alias')
+    pg.click('[data-page=advances]'); pg.wait_for_timeout(300)
+    pg.click('main [data-act=advMatch][data-a=aal]'); pg.wait_for_timeout(500)
+    tt=pg.inner_text('#toast'); print('alias toast:', tt)
+    check('Megjegyzem' in tt and 'KATALIN K' in tt, 'toast offers to remember the bank name')
+    pg.click('#toast button'); pg.wait_for_timeout(300)
+    check(pg.input_value('#modal input')=='KATALIN K', 'alias dialog is prefilled with the bank name')
+    pg.click('#mYes'); pg.wait_for_timeout(500)
+    check(pg.evaluate("JSON.stringify(S.settings.friendAliases)")=='{"kiss kata":["KATALIN K"]}', 'alias saved under the friend')
+    check(pg.evaluate("friendHit('katalin k utalas','Kiss Kata') && friendHit('Kátalin K.','Kiss Kata')"), 'alias matches case- and accent-insensitively')
+    pg.click('main details.card summary:has-text("Ismerősök és csoportok")'); pg.wait_for_timeout(300)
+    pg.screenshot(path=T+'aliases.png', full_page=True)
+    check(pg.locator('main .chip.alias').count()==1, 'alias chip shown in the friends card')
+    pg.click('main [data-act=aliasDel]'); pg.wait_for_timeout(400)
+    check(pg.evaluate("aliasesOf('Kiss Kata').length")==0, 'alias can be removed')
+    pg.click('#toast button'); pg.wait_for_timeout(400)
+    check(pg.evaluate("aliasesOf('Kiss Kata')[0]")=='KATALIN K', 'undo restores the alias')
     finish(errs)
