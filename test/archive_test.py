@@ -8,6 +8,7 @@ with sync_playwright() as p:
     ctx.route('https://accounts.google.com/**',lambda r,q:r.fulfill(status=200,body='',content_type='text/javascript'))
     ctx.route('https://sheets.googleapis.com/**',handle)
     ctx.route('https://www.googleapis.com/drive/**',drive)
+    ctx.route('https://api.frankfurter.dev/**',fx)
     ctx.route('**/config.js',lambda r,q:r.fulfill(status=200,content_type='text/javascript',body="window.CONFIG={clientId:'test.apps.googleusercontent.com',apiKey:'k',appId:'1'};"))
     ctx.add_init_script(GOOGLE_STUB)
     pg=ctx.new_page(); errs=[]

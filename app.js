@@ -28,8 +28,25 @@ const catName = id => id ? (cat(id) || { name: id }).name : 'Kategória nélkül
 const acct = id => S.accounts.find(a => a.id === id);
 const groups = () => [...new Set(S.categories.map(c => c.grp))];
 const rates = () => S.settings.rates || {};
-const rate = c => c === 'HUF' ? 1 : (rates()[c] ?? 1);
-const val = t => t.amount < 0 ? -t.amount * rate(t.currency || 'HUF') : 0;
+// Exchange rate to HUF. Automatic mode: the ECB monthly average for the item's month (cached in the sheet);
+// manual mode, or when no ECB rate is known: the rate typed on the Háztartás page.
+const fxAuto = () => S.settings.fxMode !== 'manual';
+const fxMonths = c => ((S.settings.fx || {}).monthly || {})[c];
+function rate(c, d) {
+  if (!c || c === 'HUF') return 1;
+  const m = fxAuto() && fxMonths(c);
+  if (m) {
+    const keys = Object.keys(m).sort(), k = (d || today()).slice(0, 7);
+    if (m[k]) return m[k];
+    const before = keys.filter(x => x < k);
+    if (before.length) return m[before[before.length - 1]];
+    if (keys.length) return m[keys[0]];
+  }
+  return rates()[c] ?? 1;
+}
+// Forint value of an item. Foreign items get their forint value fixed once, at the ECB rate of their own day (column "huf").
+const hufOf = t => (!t.currency || t.currency === 'HUF') ? Math.abs(t.amount) : (fxAuto() && t.huf != null ? t.huf : Math.abs(t.amount) * rate(t.currency, t.date));
+const val = t => t.amount < 0 ? hufOf(t) : 0;
 const counted = t => t.amount < 0 && t.category !== IGNORE;
 const shareOf = t => (t.sharedBy && t.sharedBy.length) ? t.sharedBy : [t.payer];
 const isShared = t => { const s = shareOf(t); return !(s.length === 1 && s[0] === t.payer); };
@@ -417,7 +434,7 @@ function txRow(t) {
   const a = acct(t.accountId);
   const cls = ui.keep.has(t.id) ? 'done' : (!inc && !t.category ? 'untag' : '');
   return `<tr class="${cls}"><td style="white-space:nowrap">${fdate(t.date)}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td>${h(t.desc)}<div class="sub">${h(a ? a.name : 'Készpénz / kézi')}${t.bankCat ? ', bank: ' + h(t.bankCat) : ''}</div></td>
-    <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute">≈ ${fmt(Math.abs(t.amount) * rate(t.currency))}</div>` : 'Ft'}</td>
+    <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute">≈ ${fmt(hufOf(t))}${t.huf != null && fxAuto() ? '' : ' (becsült)'}</div>` : 'Ft'}</td>
     <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${t.id}" style="max-width:190px" aria-label="Kategória">${catOpts(t.category)}</select>`}</td>
     <td style="white-space:nowrap">${inc || t.category === IGNORE ? '' : chips}</td>
     <td style="white-space:nowrap">${inc ? '' : `<button class="b small" data-act="remember" data-id="${t.id}" title="Szabály készítése: a hasonló tételek legközelebb maguktól ezt kapják">Megjegyez</button>`}<button class="x" data-act="delTx" data-id="${t.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`;
@@ -522,6 +539,7 @@ async function doImport() {
   const left = p.add.filter(t => !t.category).length;
   ui.imp = { acct: I.acct, msg: `<b>${p.add.length} tétel importálva</b> ide: „${h(a.name)}”. Ebből ${n} magától kategóriát kapott.${left ? ` ${left} vár besorolásra. <a class="lnk" data-act="reviewUntagged">Átnézem</a>` : ''} Jöhet a következő fájl.` };
   toast(`${p.add.length} tétel importálva.`);
+  if (p.add.some(t => t.currency !== 'HUF')) updateFx().catch(() => {});
   render();
 }
 
@@ -623,10 +641,72 @@ function vSetData() {
     viewer: 'Ebben a háztartásban csak a kimutatásokat látod. Ha szerkesztenéd, kérd meg az admint, hogy kössön össze egy személlyel.' }[S.role]}</p>
     ${S.role === 'admin' && !S.demo ? '<button class="b" data-go="setPeople">Családtagok meghívása</button>' : ''}</div>
   <div class="card"><h2>Barátoknak</h2><p class="small">Az app linkjét bárkinek elküldheted. Ők a saját háztartásukat hozzák létre a saját Google Drive-jukban, a te adataidat nem látják.</p><button class="b" data-act="copyLink">App linkjének másolása</button></div>
-  <div class="card edit-only admin-only"><h2>Árfolyamok (forintra)</h2><p class="small mute">A Wise és Revolut nem forintos tételeihez. Állítsd nagyjából az aktuális árfolyamra.</p>
-    <div class="row">${Object.entries(rates()).map(([c, v]) => `<label>${c} <input type="number" step="0.01" data-act="rate" data-id="${c}" value="${v}" style="width:100px"></label>`).join('')}</div></div>
+  ${vRates()}
   ${S.role === 'admin' ? vArchive() : ''}
   <div class="card edit-only admin-only"><h2>Minden adat törlése</h2><p class="small mute">${S.demo ? '' : 'A Google verzióelőzményeiből visszaállítható.'}</p><button class="b d" data-act="reset">Minden adat törlése</button></div>`;
+}
+
+// ---------- EXCHANGE RATES ----------
+const FX_URL = 'https://api.frankfurter.dev/v1/';
+const usedCurrencies = () => [...new Set(S.tx.filter(t => !isSummary(t) && t.currency && t.currency !== 'HUF').map(t => t.currency))].sort();
+let fxBusy = false;
+// Fetches daily ECB rates for the currencies in use and stores monthly averages. Sends only currency codes and dates.
+async function updateFx(force) {
+  if (fxBusy || !S || !fxAuto() || S.role === 'viewer') return;
+  const fx = S.settings.fx || {}, curs = usedCurrencies();
+  const thisM = today().slice(0, 7);
+  const unfixed = c => S.tx.filter(t => t.currency === c && !isSummary(t) && t.huf == null);
+  const need = curs.filter(c => force || fx.checked !== today() || !(fx.monthly || {})[c] || unfixed(c).length);
+  if (!need.length) return;
+  fxBusy = true;
+  const monthly = { ...(fx.monthly || {}) }, failed = [], fixes = [];
+  try {
+    for (const c of need) {
+      const have = monthly[c] || {}, open = unfixed(c);
+      // from the oldest item without a fixed value (a week earlier, for weekends and holidays), or else the first missing month
+      let from = (S.tx.filter(t => t.currency === c).map(t => t.date).sort()[0] || today()).slice(0, 7);
+      while (have[from] && from < thisM) { const [y, m] = from.split('-').map(Number); from = Parse.ymd(new Date(y, m, 1)).slice(0, 7); }
+      from += '-01';
+      if (open.length) { const o = open.map(t => t.date).sort()[0], d = new Date(o); d.setDate(d.getDate() - 7); if (Parse.ymd(d) < from) from = Parse.ymd(d); }
+      try {
+        const r = await fetch(`${FX_URL}${from}..?base=${encodeURIComponent(c)}&symbols=HUF`, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!r.ok) throw new Error(r.status);
+        const j = await r.json(), daily = {}, acc = {};
+        Object.entries(j.rates || {}).forEach(([d, v]) => { if (v && v.HUF) { daily[d] = v.HUF; (acc[d.slice(0, 7)] = acc[d.slice(0, 7)] || []).push(v.HUF); } });
+        const days = Object.keys(daily).sort();
+        if (!days.length) throw new Error('nincs adat');
+        monthly[c] = { ...have };
+        Object.entries(acc).forEach(([k, l]) => { monthly[c][k] = Math.round(l.reduce((a, b) => a + b, 0) / l.length * 100) / 100; });
+        // the ECB rate of the item's own day; on weekends and holidays the last working day before it
+        for (const t of open) {
+          const before = days.filter(d => d <= t.date), d = before.length ? before[before.length - 1] : (t.date < days[0] ? null : days[0]);
+          if (!d || t.date > today()) continue;
+          t.huf = Math.round(Math.abs(t.amount) * daily[d] * 100) / 100;
+          fixes.push({ id: t.id, huf: t.huf });
+        }
+      } catch (e) { failed.push(c); }
+    }
+    if (failed.length === need.length) { if (force) toast('Nem sikerült lekérni az árfolyamokat. Addig a kézi árfolyamokat használom.', true); return; }
+    if (fixes.length && S.role !== 'viewer') await call('updateTxMany', fixes);
+    S.settings.fx = { monthly, checked: today() };
+    await call('setSetting', 'fx', S.settings.fx);
+    if (force) toast('Árfolyamok frissítve.' + (fixes.length ? ` ${fixes.length} tétel forintértékét rögzítettem.` : '') + (failed.length ? ' Nem sikerült: ' + failed.join(', ') : ''));
+    render();
+  } catch (e) { /* call() already reported */ } finally { fxBusy = false; }
+}
+function vRates() {
+  if (S.role !== 'admin') return '';
+  const auto = fxAuto(), curs = [...new Set([...usedCurrencies(), ...Object.keys(rates())])];
+  const fx = S.settings.fx || {}, m = today().slice(0, 7);
+  return `<div class="card"><h2>Árfolyamok</h2>
+    <p class="small mute">Ezekkel számolom át forintra a nem forintos tételeket, például a Wise és Revolut euróban fizetett vásárlásait. Az OTP és Erste tételei már eleve forintban vannak.</p>
+    <div class="segs" style="margin-bottom:12px"><button class="seg ${auto ? 'on' : ''}" data-act="fxMode" data-v="auto">Automatikus</button><button class="seg ${auto ? '' : 'on'}" data-act="fxMode" data-v="manual">Kézi</button></div>
+    ${auto ? `<p class="small">Minden nem forintos tétel a saját napjának árfolyamán számít (az Európai Központi Bank hivatalos napi árfolyama; hétvégén az előző munkanapé). A forintértéket egyszer kiszámolom, és a tétel mellé elmentem a táblázatba, így később sem változik. Az árfolyamokat a frankfurter.dev ingyenes szolgáltatásból kérem le: csak a pénznem és a dátum megy el, semmi más.</p>
+      <table style="width:auto">${curs.map(c => { const mm = fxMonths(c); return `<tr><td><b>${c}</b></td><td class="n">${mm ? rate(c, today()).toLocaleString('hu-HU') + ' Ft' : `<span class="small mute">még nincs lekérve, addig kézi: ${rates()[c] ?? '–'} Ft</span>`}</td><td class="small mute">${mm ? (mm[m] ? 'e havi átlag, tájékoztatásul' : 'legutóbbi ismert havi átlag') : ''}</td></tr>`; }).join('')}</table>
+      ${(() => { const n = S.tx.filter(t => t.currency && t.currency !== 'HUF' && !isSummary(t) && t.huf == null).length; return n ? `<p class="note sun small">${n} tételnek még nincs rögzített forintértéke, addig becsült értékkel számolok.</p>` : ''; })()}
+      <div class="row" style="margin-top:10px"><button class="b small" data-act="fxRefresh">Frissítés most</button><span class="small mute">${fx.checked ? 'Utoljára ellenőrizve: ' + fdate(fx.checked) : ''}</span></div>`
+    : `<p class="small">Kézi módban minden nem forintos tétel ezen az árfolyamon számít, a dátumától függetlenül (a rögzített forintértékek megmaradnak, és az Automatikus módra visszaváltva újra érvényesek).</p>
+      <div class="row">${Object.entries(rates()).map(([c, v]) => `<label>${c} <input type="number" step="0.01" data-act="rate" data-id="${c}" value="${v}" style="width:100px"></label>`).join('')}</div>`}</div>`;
 }
 
 // ---------- YEAR ARCHIVE ----------
@@ -782,6 +862,8 @@ M.addEventListener('click', async e => {
       toast(`Törölve: ${t.desc || 'tétel'}`, { action: { label: 'Visszavonás', fn: async () => { await call('updateTx', id, { deleted: false }); S.tx.push(t); render(); toast('Visszaállítva.'); } } }); break;
     }
     case 'reapply': { const ch = applyRules(S.tx); if (ch.length) { await call('updateTxMany', ch); if (ui.page === 'tx') ch.forEach(c => ui.keep.add(c.id)); } toast(ch.length ? ch.length + ' tétel kapott kategóriát.' : 'Nem volt olyan tétel, amire szabály vagy banki kategória illett volna.'); break; }
+    case 'fxMode': S.settings.fxMode = el.dataset.v; await call('setSetting', 'fxMode', el.dataset.v); if (el.dataset.v === 'auto') updateFx(true); break;
+    case 'fxRefresh': await updateFx(true); break;
     case 'closeYear': await closeYear(document.getElementById('arcYear').value); break;
     case 'reopenYear': await reopenYear(el.dataset.y); break;
     case 'loadArc': await loadArchives(el.dataset.y.split(',')); toast('Tételek betöltve az archívumból.'); break;
@@ -893,7 +975,7 @@ M.addEventListener('click', async e => {
   } catch (x) { render(); return; }
   render();
 });
-const BUSY_ACTS = ['loadArc', 'addSettle', 'addManual', 'addAcct', 'addCat', 'addRule', 'reapply', 'doImport', 'addPerson', 'delTx'];
+const BUSY_ACTS = ['fxRefresh', 'loadArc', 'addSettle', 'addManual', 'addAcct', 'addCat', 'addRule', 'reapply', 'doImport', 'addPerson', 'delTx'];
 async function rememberTx(t) {
   const sh = t.sharedBy ? ` és közös lesz: ${t.sharedBy.map(pname).map(h).join(', ')}` : '';
   const m = await modal('Szabály készítése', `<p>Minden tétel, amelynek leírása tartalmazza ezt a szöveget, a(z) <b>${h(catName(t.category))}</b> kategóriát kapja${sh}. Rövidítheted is.</p><input type="text" value="${h(suggestKey(t.desc))}">`, 'Szabály mentése');
@@ -1023,7 +1105,7 @@ M.addEventListener('drop', e => { const z = document.getElementById('dropZone');
 // ---------- start: sign in, choose household ----------
 const EDIT_PAGES = ['tx', 'import', 'setPeople', 'setCats', 'accts'];
 const ADMIN_PAGES = ['setPeople', 'setCats'];
-const ADMIN_ACTS = ['closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare'];
+const ADMIN_ACTS = ['fxMode', 'fxRefresh', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare'];
 const lc = x => String(x || '').toLowerCase();
 function roleOf(S) {
   if (S.canEdit === false) return 'viewer';
@@ -1101,6 +1183,7 @@ async function enter() {
   await reload();
   if (DB && DB.tag && !S.demo) DB.tag();
   repairCurrencies().catch(() => {});
+  updateFx().catch(() => {});
   if (!ui._init) { [ui.from, ui.to] = presetRange('thisM'); ui._init = 1; }
   if (!S.tx.length && !S.accounts.length) ui.page = 'overview';
   render();

@@ -90,6 +90,16 @@ def drive(route, request):
         return route.fulfill(status=200,content_type='application/json',body='{}')
     if request.method=='DELETE':
         PERMS[fid]=[x for x in L if x['id']!=parts[6]]; return route.fulfill(status=204,body='')
+FXCALLS=[]; FXSHIFT=[0]
+def fx(route, request):
+    FXCALLS.append(request.url)
+    import datetime
+    u=urllib.parse.urlparse(request.url); start=u.path.split('/')[-1].split('..')[0]
+    d=datetime.date.fromisoformat(start); out={}
+    while d<=datetime.date(2026,12,5):
+        if d.weekday()<5: out[d.isoformat()]={'HUF':round(380+d.day*0.1+FXSHIFT[0],2)}
+        d+=datetime.timedelta(days=1)
+    route.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body=json.dumps({'amount':1,'base':'EUR','start_date':start,'rates':out}))
 GOOGLE_STUB='''
 window.google={accounts:{oauth2:{initTokenClient:(o)=>({callback:null,requestAccessToken(){setTimeout(()=>this.callback({access_token:'TOKEN',expires_in:3600}),10)}}),revoke(){}}}};
 '''
@@ -100,6 +110,7 @@ with sync_playwright() as p:
     ctx.route('https://accounts.google.com/**',lambda r,q:r.fulfill(status=200,body='',content_type='text/javascript'))
     ctx.route('https://sheets.googleapis.com/**',handle)
     ctx.route('https://www.googleapis.com/drive/**',drive)
+    ctx.route('https://api.frankfurter.dev/**',fx)
     ctx.route('**/config.js',lambda r,q:r.fulfill(status=200,content_type='text/javascript',body="window.CONFIG={clientId:'test.apps.googleusercontent.com',apiKey:'k',appId:'1'};"))
     ctx.add_init_script(GOOGLE_STUB)
     pg=ctx.new_page(); errs=[]
@@ -146,6 +157,12 @@ with sync_playwright() as p:
     print(pg.inner_text('main')[:600])
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'balance.png',full_page=True)
     nav('overview'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'overview.png',full_page=True)
+    ik=[r for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and 'IKEA' in str(r[4])][0]
+    print('IKEA huf column:', ik[12] if len(ik)>12 else None, '| expected (Fri 13th rate 381.3):', round(120.5*381.3,2))
+    FXSHIFT[0]=50; pg.evaluate("updateFx(true)"); pg.wait_for_timeout(800)
+    ik=[r for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and 'IKEA' in str(r[4])][0]
+    print('IKEA huf after rates change (must be same):', ik[12])
+    print('fx calls:', FXCALLS, '| IKEA value:', pg.evaluate("fmt(val(S.tx.find(t=>/IKEA/.test(t.desc))))"), '| cached:', pg.evaluate("JSON.stringify(S.settings.fx)")[:120])
     nav('people'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'people.png',full_page=True)
     nav('setData'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'setdata.png',full_page=True)
     nav('setPeople'); pg.wait_for_timeout(300)
