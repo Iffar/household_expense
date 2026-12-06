@@ -317,3 +317,5 @@ button.inl.kw:hover{background:var(--sun-t);box-shadow:0 0 0 1px var(--sun-d)}
 button.inl .chip.ro{cursor:pointer}
 .inlin{font-size:14px;padding:4px 8px;max-width:240px}
 .inlpick{background:var(--lake-t);padding:4px 6px;border-radius:10px}
+.srch{font-size:11px;color:var(--mute);margin-top:2px}
+.nodef{font-style:italic}

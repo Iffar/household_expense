@@ -65,6 +65,17 @@ const val = t => t.amount < 0 ? Math.max(0, hufOf(t) - advTotal(advOf(t))) : 0;
 const incOff = t => t.amount > 0 && (S.settings.noIncoming || []).includes(t.accountId);
 const counted = t => t.amount < 0 && t.category !== IGNORE;
 const shareOf = t => (t.sharedBy && t.sharedBy.length) ? t.sharedBy : [t.payer];
+// Split defaults. Precedence: manual choice on the item > rule > category default > the payer alone.
+// t.splitSrc tells where the current split came from: 'manual', 'rule', 'cat' or '' (unknown / older data).
+const useToShared = u => !u || !u.length || u[0] === 'payer' ? null : [...u];
+const canAuto = t => t.splitSrc === 'cat' || (!t.splitSrc && !(t.sharedBy && t.sharedBy.length));
+function catDefault(t) {
+  if (!canAuto(t)) return false;
+  const c = cat(t.category), u = c && c.use && c.use.length ? c.use : null;
+  const sb = u ? useToShared(u) : (t.splitSrc === 'cat' ? null : t.sharedBy), src = u ? 'cat' : '';
+  if (JSON.stringify(sb || null) === JSON.stringify(t.sharedBy || null) && (t.splitSrc || '') === src) return false;
+  t.sharedBy = sb; t.splitSrc = src; return true;
+}
 const isShared = t => { const s = shareOf(t); return !(s.length === 1 && s[0] === t.payer); };
 const inRange = (d, f, to) => (!f || d >= f) && (!to || d <= to);
 const portion = (t, p) => { const s = shareOf(t); return s.includes(p) ? val(t) / s.length : 0; };
@@ -174,11 +185,12 @@ function applyRules(list) {
     const r = S.rules.find(r => r.match && r.category && d.includes(r.match.toLowerCase()));
     if (r) {
       t.category = r.category;
-      if (r.shared_by && r.shared_by.length && !t.sharedBy) t.sharedBy = [...r.shared_by];
-      changed.push({ id: t.id, category: t.category, sharedBy: t.sharedBy });
+      if (t.splitSrc !== 'manual' && (t.splitSrc || !(t.sharedBy && t.sharedBy.length))) { t.sharedBy = r.shared_by && r.shared_by.length ? [...r.shared_by] : null; t.splitSrc = 'rule'; }
+      changed.push({ id: t.id, category: t.category, sharedBy: t.sharedBy, splitSrc: t.splitSrc || '' });
     } else if (t.bankCat && catMapOf(acct(t.accountId))[t.bankCat] && cat(catMapOf(acct(t.accountId))[t.bankCat])) {
       t.category = catMapOf(acct(t.accountId))[t.bankCat];
-      changed.push({ id: t.id, category: t.category, sharedBy: t.sharedBy });
+      catDefault(t);
+      changed.push({ id: t.id, category: t.category, sharedBy: t.sharedBy, splitSrc: t.splitSrc || '' });
     }
   }
   return changed;
@@ -465,6 +477,7 @@ function vTx() {
     ${shown.map(txRow).join('')}</table>` : emptyMsg}
     ${pager(list.length, F.page, 'tx')}</div>`}`;
 }
+const srcHint = t => t.splitSrc === 'rule' ? '<div class="srch" title="Ezt a szétosztást egy szabály adta. Ha átállítod, a tiéd marad.">szabályból</div>' : t.splitSrc === 'cat' ? `<div class="srch" title="A(z) ${h(catName(t.category))} kategória alapértéke. Ha átállítod, a tiéd marad.">a kategória alapértéke</div>` : t.splitSrc === 'manual' ? '<div class="srch">kézzel állítva</div>' : '';
 function txRow(t) {
   const inc = t.amount >= 0;
   const s = shareOf(t), shared = isShared(t);
@@ -474,7 +487,7 @@ function txRow(t) {
   return `<tr class="${cls}"><td style="white-space:nowrap">${fdate(t.date)}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td>${h(t.desc)}<div class="sub">${h(a ? a.name : 'Készpénz / kézi')}${t.bankCat ? ', bank: ' + h(t.bankCat) : ''}</div>${advLine(t)}</td>
     <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute"><a class="${t.huf == null ? 'warn' : ''}" data-act="setHuf" data-id="${t.id}" style="cursor:pointer" title="${t.huf == null ? 'Még nincs árfolyam ehhez a naphoz. Kattints, és add meg, hány forint volt.' : 'A tétel napjának árfolyamán rögzítve. Kattints, ha a bank más összeget terhelt.'}">≈ ${fmt(hufOf(t))}${t.huf == null ? ' (becsült)' : ''}</a></div>` : 'Ft'}</td>
     <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${t.id}" style="max-width:190px" aria-label="Kategória">${catOpts(t.category)}</select>`}</td>
-    <td style="white-space:nowrap">${inc ? '' : t.category === IGNORE ? '<span class="small">nem számít bele a költésekbe</span>' : chips}</td>
+    <td style="white-space:nowrap">${inc ? '' : t.category === IGNORE ? '<span class="small">nem számít bele a költésekbe</span>' : chips + srcHint(t)}</td>
     <td style="white-space:nowrap">${inc ? '' : `<button class="b small" data-act="remember" data-id="${t.id}" title="Szabály készítése: a hasonló tételek legközelebb maguktól ezt kapják">Megjegyez</button>${t.category === IGNORE ? '' : `<button class="x" data-act="advEdit" data-id="${t.id}" title="Megelőlegezted? (pl. a barátok később visszafizetik a részüket)" aria-label="Megelőlegezés">👥</button>`}`}<button class="x" data-act="delTx" data-id="${t.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`;
 }
 
@@ -674,13 +687,36 @@ function vSetCats() {
     <p class="small" style="margin:0">Ami ide kerül, az <b>semmilyen kimutatásba és egyenlegbe nem számít bele</b>: se a költésekbe, se a „Ki következik?” számításba. Ide valók a nem valódi költések: saját számlák közötti átutalás, megtakarításba tett pénz, készpénzfelvétel, amit később tételesen rögzítesz. A Tranzakciók oldalon ezek áthúzva, halványan látszanak, és a „Kihagyott / bejövő” szűrővel találod meg őket.</p></div>`;
   return `<h1>Kategóriák és szabályok</h1>${tabs}${vRules()}`;
 }
+const catPills = u => !u || !u.length ? '<span class="small mute nodef">nincs alapérték</span>' : usePills(useToShared(u));
+function catUseCell(c) {
+  const u = c.use && c.use.length ? c.use : null, specific = u && u[0] !== 'payer' && !isAll(u) ? u : [];
+  if (!(ui.cInl === c.id)) return `<button type="button" class="inl" data-act="cUseOpen" data-id="${c.id}" title="Kattints: ki használja alapból">${catPills(u)}</button>`;
+  const a = `data-act="cUse" data-id="${c.id}"`;
+  return `<span class="pills inlpick"><button type="button" class="chip ${!u ? 'on' : ''}" ${a} data-p="none">Nincs</button><button type="button" class="chip payer ${u && u[0] === 'payer' ? 'on' : ''}" ${a} data-p="payer">Aki fizette</button><button type="button" class="chip all ${u && isAll(u) ? 'on' : ''}" ${a} data-p="all">Mindenki</button><span class="pillsep"></span>${S.people.map(p => `<button type="button" class="chip ${specific.includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" ${a} data-p="${p.id}">${h(p.name)}</button>`).join('')}<button type="button" class="b small" data-act="cUseDone" style="margin-left:6px">Kész</button></span>`;
+}
+const nextCatUse = (u, p) => { if (p === 'none') return null; if (p === 'payer') return ['payer']; if (p === 'all') return S.people.map(x => x.id); let x = !u || u[0] === 'payer' || isAll(u) ? [] : u; x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; return x.length ? x : null; };
+async function setCatUse(id, u) {
+  const c = cat(id); if (!c) return;
+  const oldUse = c.use || null, affected = S.tx.filter(t => t.category === id && t.amount < 0 && !isSummary(t));
+  const before = affected.map(t => ({ id: t.id, sharedBy: t.sharedBy || null, splitSrc: t.splitSrc || '' }));
+  c.use = u; await call('saveColl', 'categories', S.categories);
+  const ch = affected.filter(t => catDefault(t)).map(t => ({ id: t.id, sharedBy: t.sharedBy, splitSrc: t.splitSrc || '' }));
+  if (ch.length) await call('updateTxMany', ch);
+  const kept = affected.filter(t => !canAuto(t)).length;
+  toast(`${c.name}: alapérték mentve.${ch.length ? ` ${ch.length} tétel frissült.` : ''}${kept ? ` ${kept} tételt nem írtam felül (kézzel vagy szabállyal állított).` : ''}`, { action: { label: 'Visszavonás', fn: async () => {
+    c.use = oldUse; await call('saveColl', 'categories', S.categories);
+    const back = before.filter(b => ch.some(x => x.id === b.id)); back.forEach(b => Object.assign(S.tx.find(t => t.id === b.id), b));
+    if (back.length) await call('updateTxMany', back); render();
+  } } });
+}
 function vCatGroups() {
   const gs = allGroups(), n = id => S.tx.filter(t => t.category === id && !isSummary(t)).length;
   const card = (g, k) => { const cs = S.categories.filter(c => c.grp === g && c.id !== IGNORE); return `<details class="card catgrp" open data-g="${h(g)}"><summary><span class="grip" data-drag="grp" data-g="${h(g)}" title="Húzd a csoport áthelyezéséhez" aria-hidden="true">⠿</span><span class="gname">${h(g)}</span> <span class="small mute">${cs.length} kategória</span><span class="spacer"></span>
       <span class="gact"><button class="b small" data-act="grpRename" data-g="${h(g)}">Átnevezés</button><button class="x" data-act="grpDel" data-g="${h(g)}" title="Csoport törlése" aria-label="Csoport törlése">✕</button></span></summary>
-    ${cs.length ? `<table><tr><th>Kategória</th><th class="n">Tételek</th><th></th></tr>${cs.map(c => `<tr data-cat="${c.id}"><td><div class="cn"><span class="grip" data-drag="cat" data-id="${c.id}" title="Húzd a kategória áthelyezéséhez (másik csoportba is)" aria-hidden="true">⠿</span><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:100%;max-width:300px" aria-label="Kategória neve"></div></td><td class="n small mute">${n(c.id) || ''}</td><td class="n"><button class="x" data-act="delCat" data-id="${c.id}" title="Kategória törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : '<p class="small mute">Még üres. Adj hozzá kategóriát, vagy húzz ide egy meglévőt.</p>'}
+    ${cs.length ? `<table><tr><th>Kategória</th><th>Ki használja (alapérték)</th><th class="n">Tételek</th><th></th></tr>${cs.map(c => `<tr data-cat="${c.id}"><td><div class="cn"><span class="grip" data-drag="cat" data-id="${c.id}" title="Húzd a kategória áthelyezéséhez (másik csoportba is)" aria-hidden="true">⠿</span><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:100%;max-width:300px" aria-label="Kategória neve"></div></td><td class="rinl">${catUseCell(c)}</td><td class="n small mute">${n(c.id) || ''}</td><td class="n"><button class="x" data-act="delCat" data-id="${c.id}" title="Kategória törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : '<p class="small mute">Még üres. Adj hozzá kategóriát, vagy húzz ide egy meglévőt.</p>'}
     <div class="row" style="margin-top:8px"><input type="text" class="ncName" data-g="${h(g)}" placeholder="Új kategória ebbe a csoportba" style="flex:1;max-width:300px"><button class="b small" data-act="addCat" data-g="${h(g)}">Hozzáadás</button></div></details>`; };
   return `<p class="lead" style="margin-top:0">A kategóriák csoportokba rendeződnek. A kimutatásokban a csoportok összesítve is látszanak (például minden „Otthon” csoportú költés együtt), és a kategóriaválasztóban is csoportonként jelennek meg. A sorrendet és azt, hogy melyik kategória melyik csoportba tartozik, a ⠿ fogantyúnál fogva húzással állíthatod (telefonon is).</p>
+  <p class="small mute">A <b>Ki használja</b> alapérték azt adja meg, hogyan oszlik meg egy ilyen kategóriájú tétel, ha más nem dönt róla. A sorrend: a tételnél kézzel beállított szétosztás nyer, utána a szabály, aztán a kategória alapértéke, végül az, hogy annak a kiadása, aki fizette. Vegyes kategóriáknál (például Élelmiszer) hagyd „nincs alapérték”-en.</p>
   ${gs.map(card).join('')}
   <div class="row" style="margin-bottom:16px"><button class="b" data-act="grpAdd">+ Új csoport</button></div>`;
 }
@@ -1262,7 +1298,7 @@ const M = document.getElementById('main');
 M.addEventListener('pointerdown', e => { const g = e.target.closest('.grip[data-drag]'); if (g && e.button === 0 && S.role === 'admin') dragStart(e, g); });
 M.addEventListener('click', async e => {
   if (e.target.closest('.grip')) { e.preventDefault(); return; }
-  if (ui.rInl && !e.target.closest('.rinl')) { ui.rInl = null; if (!e.target.closest('[data-act]')) { render(); return; } }
+  if ((ui.rInl || ui.cInl) && !e.target.closest('.rinl')) { ui.rInl = null; ui.cInl = null; if (!e.target.closest('[data-act]')) { render(); return; } }
   const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
   const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
   const id = el.dataset.id, act = el.dataset.act, t = S.tx.find(x => x.id === id);
@@ -1300,8 +1336,9 @@ M.addEventListener('click', async e => {
     case 'share': case 'shareAll': {
       if (act === 'shareAll') t.sharedBy = S.people.map(p => p.id);
       else { let s = [...shareOf(t)]; const p = el.dataset.p; s = s.includes(p) ? s.filter(x => x !== p) : [...s, p]; t.sharedBy = (!s.length || (s.length === 1 && s[0] === t.payer)) ? null : s; }
+      t.splitSrc = 'manual';
       if (ui.txF.status !== 'all') ui.keep.add(t.id);
-      await call('updateTx', t.id, { sharedBy: t.sharedBy }); break;
+      await call('updateTx', t.id, { sharedBy: t.sharedBy, splitSrc: 'manual' }); break;
     }
     case 'remember': if (!t.category) { toast('Előbb válassz kategóriát ennek a tételnek.', true); return; } await rememberTx(t); break;
     case 'delTx': {
@@ -1429,6 +1466,9 @@ M.addEventListener('click', async e => {
     case 'addRule': ui.ruleEd = { id: uid(), match: '', category: '', shared_by: null }; render(); document.getElementById('reMatch').focus(); return;
     case 'ruleEdit': { const r = S.rules.find(x => x.id === id); ui.ruleEd = { ...r, shared_by: r.shared_by ? [...r.shared_by] : null }; render(); document.getElementById('reMatch').focus(); return; }
     case 'reCancel': ui.ruleEd = null; break;
+    case 'cUseOpen': ui.cInl = id; break;
+    case 'cUseDone': ui.cInl = null; break;
+    case 'cUse': { const c = cat(id); if (!c) return; await setCatUse(id, nextCatUse(c.use && c.use.length ? c.use : null, el.dataset.p)); break; }
     case 'rInl': ui.rInl = { id, f: el.dataset.f }; render(); { const x = document.getElementById(el.dataset.f === 'match' ? 'rInlMatch' : 'rInlCat'); if (x) { x.focus(); if (x.select) x.select(); } } return;
     case 'rInlDone': ui.rInl = null; break;
     case 'rUse': { const r = S.rules.find(x => x.id === id); if (!r) return; await ruleUpdate(id, { shared_by: nextUse(r.shared_by, el.dataset.p) }); break; }
@@ -1549,9 +1589,9 @@ M.addEventListener('change', async e => {
       toast('Mentve.'); render(); return;
     }
     case 'cat':
-      t.category = el.value || null; if (t.category === IGNORE) t.sharedBy = null;
+      t.category = el.value || null; if (t.category === IGNORE) { t.sharedBy = null; t.splitSrc = ''; } else if (t.splitSrc !== 'manual' && t.splitSrc !== 'rule') catDefault(t);
       if (ui.txF.status !== 'all') ui.keep.add(t.id);
-      await call('updateTx', t.id, { category: t.category, sharedBy: t.sharedBy }); render();
+      await call('updateTx', t.id, { category: t.category, sharedBy: t.sharedBy, splitSrc: t.splitSrc || '' }); render();
       if (t.category && t.category !== IGNORE) {
         const k = suggestKey(t.desc), similar = k.length > 2 ? S.tx.filter(x => x !== t && x.amount < 0 && !x.category && lc(x.desc).includes(k)).length : 0;
         if (similar) toast(`Még ${similar} hasonló tétel vár besorolásra.`, { action: { label: 'Megjegyez szabályként', fn: async () => { await rememberTx(t); render(); } } });
@@ -1651,7 +1691,7 @@ M.addEventListener('drop', e => { const z = document.getElementById('dropZone');
 // ---------- start: sign in, choose household ----------
 const EDIT_PAGES = ['advances', 'tx', 'import', 'setPeople', 'setCats', 'accts'];
 const ADMIN_PAGES = ['setPeople', 'setCats'];
-const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare', 'rInl', 'rUse', 'grpAdd', 'grpRename', 'grpMove', 'grpDel', 'ruleEdit', 'reSave', 'reShare'];
+const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare', 'rInl', 'rUse', 'cUseOpen', 'cUse', 'grpAdd', 'grpRename', 'grpMove', 'grpDel', 'ruleEdit', 'reSave', 'reShare'];
 const lc = x => String(x || '').toLowerCase();
 function roleOf(S) {
   if (S.canEdit === false) return 'viewer';
