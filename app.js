@@ -290,7 +290,7 @@ function periodBar(key = 'rep') {
     <span class="lbl">${h(periodLabel(P.from, P.to))}</span>
     <button data-act="mstep" data-k="${key}" data-d="1" title="Következő hónap (→ billentyű)" aria-label="Következő hónap">▶</button></div>
     <div class="segs">${presets.map(([k, l]) => `<button class="seg ${active && active[0] === k ? 'on' : ''}" data-act="preset" data-k="${key}" data-p="${k}">${l}</button>`).join('')}
-    <details><summary class="${!active && monthOf(P.from, P.to) == null ? 'on' : ''}">Egyéni…</summary><div class="custom"><input type="date" data-pf="${key}" data-w="from" value="${P.from}" aria-label="Kezdete"> – <input type="date" data-pf="${key}" data-w="to" value="${P.to}" aria-label="Vége"></div></details></div></div>`;
+    <details><summary class="${!active && monthOf(P.from, P.to) == null ? 'on' : ''}">Egyéni…</summary><div class="custom"><input type="date" data-pf="${key}" data-w="from" value="${P.from}" aria-label="Kezdete"> – <input type="date" data-pf="${key}" data-w="to" value="${P.to}" aria-label="Vége"></div></details></div>${periodWarn()}</div>`;
 }
 function setPeriod(key, f, to) {
   ui.from = f; ui.to = to; ui.catPage = 0; ui.pplPage = 0; ui.txF.page = 0; ui.keep.clear();
@@ -527,7 +527,7 @@ function vOverview() {
   const short = v => v >= 1e6 ? (v / 1e6).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' M' : v >= 1000 ? Math.round(v / 1000) + ' e' : Math.round(v) + '';
   const selMonth = monthOf(ui.from, ui.to);
   return `<h1>Áttekintés</h1><p class="lead">A közös kassza állása és a kiválasztott időszak legfontosabb számai.</p>
-  ${staleNote()}
+  ${coverageNote()}
   ${B.P.length > 1 ? nextPayerHero(B, true) : ''}
   ${(() => { const sp = utilMonths().slice(-2).filter(m => m.spike).pop(); return sp ? `<p class="note warn">A közművek ${sp.y}. ${MONTHS[sp.m]} hónapban szokatlanul magasak: ${fmt(sp.v)}, ${Math.round((sp.v / sp.avg - 1) * 100)}%-kal több a szokásosnál. <a class="lnk" data-go="regular">Részletek</a></p>` : ''; })()}
   <div class="stats">
@@ -586,20 +586,35 @@ function vYear() {
     <div><h3 class="small">Kevesebbet költöttetek</h3><table>${moves.filter(x => x.d < 0).reverse().slice(0, 5).map(x => `<tr><td>${h(x.k ? catName(x.k) : 'Kategória nélkül')}</td><td class="n pos">−${fmt(-x.d)}</td></tr>`).join('') || '<tr><td class="mute small">semmire</td></tr>'}</table></div></div></div>` : ''}
   ${ppl.length > 1 ? `<div class="card"><h2>Személyenként</h2><p class="small mute" style="margin-top:0">A saját vásárlás az övé, a közösből a ráeső rész.</p><table><tr><th>Személy</th><th class="n">${py}</th><th class="n">${y}</th><th class="n">Változás</th></tr>${ppl.map(x => `<tr><td>${pdot(x.p.id)}${h(x.p.name)}</td><td class="n mute">${hasP ? fmt(x.pr) : '–'}</td><td class="n">${fmt(x.c)}</td><td class="n">${delta(x.c, x.pr)}</td></tr>`).join('')}</table></div>` : ''}`}`;
 }
-// ---------- import reminder: accounts whose latest item is old ----------
-const STALE_DAYS = 14;
-function staleAccounts() {
-  if (S.canEdit === false) return [];
-  const off = new Set(S.settings.noRemind || []), mine = S.role === 'member' ? new Set(myAccounts().map(a => a.id)) : null;
-  return S.accounts.filter(a => !off.has(a.id) && (!mine || mine.has(a.id))).map(a => {
-    const last = S.tx.filter(t => t.accountId === a.id && !isSummary(t)).reduce((m, t) => t.date > m ? t.date : m, '');
-    return { a, last, days: last ? Math.floor((new Date(today()) - new Date(last)) / 864e5) : null };
-  }).filter(x => x.days == null || x.days > STALE_DAYS).sort((x, y) => (y.days ?? 1e9) - (x.days ?? 1e9));
+// ---------- data coverage: each account's latest item, and whether the chosen period is fully imported ----------
+const lastOf = id => S.tx.filter(t => t.accountId === id && !isSummary(t)).reduce((m, t) => t.date > m ? t.date : m, '');
+const acctLabel = a => `${h(a.name)}${norm(a.name).includes(norm(pname(a.owner))) ? '' : ` (${h(pname(a.owner))})`}`;
+// Accounts whose data ends more than 3 days before the end of the chosen period (or today). Accounts with no items, or with the
+// warning switched off on Számlák (settings.noRemind), are left out.
+function missingAccounts() {
+  const end = !ui.to || ui.to > today() ? today() : ui.to, off = new Set(S.settings.noRemind || []);
+  return S.accounts.filter(a => !off.has(a.id) && a.id !== 'manual').map(a => ({ a, last: lastOf(a.id) }))
+    .filter(x => x.last && (new Date(end) - new Date(x.last)) / 864e5 > 3)
+    .sort((x, y) => x.last.localeCompare(y.last));
 }
-function staleNote() {
-  const l = staleAccounts(); if (!l.length) return '';
-  return `<div class="note sun small remind"><b>Ideje importálni:</b> ${l.length === 1 ? 'ennél a számlánál' : 'ezeknél a számláknál'} régi a legutóbbi tétel.
-    <div class="rlist">${l.map(x => `<span class="rchip"><button class="lnk" data-act="importAcct" data-id="${x.a.id}">${h(x.a.name)}${norm(x.a.name).includes(norm(pname(x.a.owner))) ? '' : ` (${h(pname(x.a.owner))})`}</button> <span class="mute">${x.last ? `${fdate(x.last)}, ${x.days} napja` : 'még nincs tétel'}</span><button class="x" data-act="remindOff" data-id="${x.a.id}" title="Erről a számláról ne emlékeztess" aria-label="Ne emlékeztess">✕</button></span>`).join('')}</div></div>`;
+// Small warning next to the period picker on every page, with the accounts that are not loaded until the period's end.
+function periodWarn() {
+  const l = missingAccounts(); if (!l.length) return '';
+  const tip = `Nem teljes időszak. Ezeknél a számláknál korábban érnek véget a tételek: ${l.map(x => `${x.a.name} (${fdate(x.last)})`).join(', ')}`;
+  return `<details class="pwarn"><summary title="${h(tip)}" aria-label="${h(tip)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.5"/><circle cx="12" cy="17" r=".6"/></svg><span>Nem teljes</span></summary>
+    <div class="pop"><b>Nem teljes az időszak.</b> Ezeknél a számláknál korábban érnek véget a betöltött tételek:<ul>${l.map(x => `<li>${S.canEdit === false ? acctLabel(x.a) : `<a class="lnk" data-act="importAcct" data-id="${x.a.id}">${acctLabel(x.a)}</a>`}: ${fdate(x.last)}</li>`).join('')}</ul></div></details>`;
+}
+function coverageNote() {
+  const l = missingAccounts(); if (!l.length) return '';
+  return `<div class="note sun small remind"><b>${h(periodLabel(ui.from, ui.to))}: még nem teljes.</b> ${l.length === 1 ? 'Ennél a számlánál' : 'Ezeknél a számláknál'} korábban véget érnek a betöltött tételek, ezért a számok kisebbek lehetnek a valósnál.
+    <div class="rlist">${l.map(x => `<span class="rchip">${S.canEdit === false ? `<b>${acctLabel(x.a)}</b>` : `<button class="lnk" data-act="importAcct" data-id="${x.a.id}">${acctLabel(x.a)}</button>`} <span class="mute">utolsó tétel: ${fdate(x.last)}</span></span>`).join('')}</div></div>`;
+}
+function lastImportsCard(accs) {
+  if (!accs.length) return '';
+  const rows = accs.map(a => ({ a, last: lastOf(a.id), imp: (S.settings.imports || []).filter(x => x.acct === a.id).map(x => x.at).sort().pop() })).sort((x, y) => (x.last || '').localeCompare(y.last || ''));
+  return `<div class="card"><h2>Meddig vannak betöltve a számlák</h2><table><tr><th>Számla</th><th>Utolsó tétel</th><th>Utolsó import</th><th></th></tr>
+    ${rows.map(r => `<tr><td>${acctLabel(r.a)}</td><td>${r.last ? `<b>${fdate(r.last)}</b>` : '<span class="mute">még nincs tétel</span>'}</td><td class="small mute">${r.imp ? fdate(Parse.ymd(new Date(r.imp))) : '–'}</td><td class="n"><button class="b small" data-act="importAcct" data-id="${r.a.id}">Ezt importálom</button></td></tr>`).join('')}</table>
+    <p class="small mute" style="margin-bottom:0">Az új kivonatot elég az utolsó tétel dátumától letölteni. Ha átfedés van, a már meglévő tételeket kihagyom.</p></div>`;
 }
 // ---------- BALANCE ----------
 function vBalance() {
@@ -750,7 +765,7 @@ function vImport() {
   if (!I || !I.rows) out += `<div class="card"><div class="row" style="margin-bottom:14px"><label for="impAcct"><b>Melyik számla kivonata?</b></label><select id="impAcct">${accs.map(a => `<option value="${a.id}" ${a.id === selA ? 'selected' : ''}>${h(a.name)} (${h(pname(a.owner))})</option>`).join('')}</select></div>
     <label class="drop" id="dropZone"><b>Húzd ide a kivonatfájlt</b><span class="small mute">vagy kattints a kiválasztáshoz (CSV, XLS, XLSX)</span><input type="file" id="impFile" accept=".csv,.txt,.xls,.xlsx" hidden></label></div>`;
   else out += `<div class="row" style="margin-bottom:12px"><span>Számla: <b>${h(acct(I.acct).name)}</b></span></div>`;
-  if (!I || !I.rows) out += importHistory();
+  if (!I || !I.rows) out += lastImportsCard(accs) + importHistory();
   if (I && I.rows) {
     const hdr = I.rows[I.hr] || [];
     const colOpts = sel => `<option value="-1">– nincs –</option>` + hdr.map((c, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${h(String(c) || (i + 1) + '. oszlop')}</option>`).join('');
@@ -1138,7 +1153,7 @@ function vAccts() {
     ${S.role === 'admin' ? `<label>Kié<select data-act="aowner" data-id="${a.id}">${personOpts(a.owner)}</select></label>` : `<div><span class="fl">Kié</span><b>${h(pname(a.owner))}</b></div>`}
     <div><span class="fl">Tételek</span><b>${S.tx.filter(t => t.accountId === a.id).length}</b></div>
     <label class="chkrow"><input type="checkbox" data-act="aincoming" data-id="${a.id}" ${(S.settings.noIncoming || []).includes(a.id) ? '' : 'checked'} ${canEditAcct(a) ? '' : 'disabled'} style="margin-top:3px"><span><b>Bejövő pénz használata</b><br><span class="small mute">A bejövő tételeket (fizetés, visszautalás, feltöltés) importáláskor mindig elmentem. Ha ez be van kapcsolva, látszanak a tranzakciók között, és felhasználom őket a megelőlegezések visszafizetéséhez és a saját számlák közötti átvezetések felismeréséhez. Kikapcsolva rejtve maradnak. Költésként sosem számítanak.</span></span></label>
-    <label class="chkrow"><input type="checkbox" data-act="aremind" data-id="${a.id}" ${(S.settings.noRemind || []).includes(a.id) ? '' : 'checked'} ${canEditAcct(a) ? '' : 'disabled'} style="margin-top:3px"><span><b>Emlékeztető importáláshoz</b><br><span class="small mute">Az Áttekintésen szólok, ha ennek a számlának a legutóbbi tétele ${STALE_DAYS} napnál régebbi.</span></span></label>
+    <label class="chkrow"><input type="checkbox" data-act="aremind" data-id="${a.id}" ${(S.settings.noRemind || []).includes(a.id) ? '' : 'checked'} ${canEditAcct(a) ? '' : 'disabled'} style="margin-top:3px"><span><b>Figyelmeztetés hiányos időszakra</b><br><span class="small mute">Az Áttekintésen szólok, ha a választott időszak végéig nincs betöltve ennek a számlának a kivonata. Kapcsold ki, ha a számlát már nem használjátok.</span></span></label>
     ${a.mapping && a.mapping.map && a.mapping.map.skipIncoming && !S.tx.some(t => t.accountId === a.id && t.amount > 0) ? `<p class="note sun small" style="flex-basis:100%;margin:0">Korábban ennél a számlánál a bejövő tételek kimaradtak az importból. Ha kellenek, importáld újra a kivonatokat: a már meglévő tételeket nem duplázom, csak a hiányzókat veszem fel.</p>` : ''}
     <div class="act">${a.mapping ? `<button class="b small" data-act="forgetMap" data-id="${a.id}" title="Az oszlopok párosítását a következő importnál újra megkérdezi">Oszlopbeállítás törlése</button>` : ''}<button class="b small d" data-act="delAcct" data-id="${a.id}">Számla törlése</button></div></div></div>
   <div class="card"><h2>Banki kategóriák párosítása</h2>
@@ -1964,7 +1979,7 @@ M.addEventListener('click', async e => {
     case 'yearStep': if (el.dataset.y) { ui.year = el.dataset.y; ui.yearOpen = []; } break;
     case 'yearGrp': { const g = +el.dataset.g, o = ui.yearOpen || []; ui.yearOpen = o.includes(g) ? o.filter(x => x !== g) : [...o, g]; break; }
     case 'importAcct': ui.impAcct = id; go('import'); return;
-    case 'remindOff': { const a = acct(id); S.settings.noRemind = [...new Set([...(S.settings.noRemind || []), id])]; await call('setSetting', 'noRemind', S.settings.noRemind);
+    case 'remindOffOld': { const a = acct(id); S.settings.noRemind = [...new Set([...(S.settings.noRemind || []), id])]; await call('setSetting', 'noRemind', S.settings.noRemind);
       toast(`${a.name}: nem emlékeztetlek többé. A Számlák oldalon visszakapcsolhatod.`, { action: { label: 'Visszavonás', fn: async () => { S.settings.noRemind = S.settings.noRemind.filter(x => x !== id); await call('setSetting', 'noRemind', S.settings.noRemind); render(); } } }); break; }
     case 'advCash': await advSet(el.dataset.a, el.dataset.i, { cash: today() }); toast('Készpénzben rendezve.'); break;
     case 'advUnpay': await advSet(el.dataset.a, el.dataset.i, null); break;
