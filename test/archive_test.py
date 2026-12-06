@@ -26,7 +26,7 @@ with sync_playwright() as p:
           ['a7','2025-08-02','p1','acc','Törölt',-999,'HUF','groc','','','1',''],
           ['b1','2026-02-01','p4','acc','Gyógyszer',-5000,'HUF','health','p4','','','']]
     tx.extend(rows)
-    pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(900)
+    pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(900)
     snap="JSON.stringify({net:balances('','').net, y25:Math.round(sum(S.tx.filter(t=>counted(t)&&t.date.startsWith('2025')))), mar:Math.round(sum(S.tx.filter(t=>counted(t)&&t.date.startsWith('2025-03')&&t.category==='groc'),t=>portion(t,'p2'))), n:S.tx.length})"
     before=json.loads(pg.evaluate(snap)); print('before:',before)
     pg.click('[data-page=setData]'); pg.wait_for_timeout(300)
@@ -62,5 +62,8 @@ with sync_playwright() as p:
     pg.click('[data-act=reopenYear]'); pg.click('#mYes'); pg.wait_for_timeout(1500)
     print('toast:', pg.inner_text('#toast'))
     print('main tx after reopen:', sorted(r[0][:8] for r in tx[1:] if r))
-    re=json.loads(pg.evaluate(snap)); print('SAME after reopen:', re==before or (all(abs(before['net'][k]-re['net'][k])<0.01 for k in before['net']) and re['y25']==before['y25']))
+    ro=json.loads(pg.evaluate(snap)); print('SAME after reopen:', ro==before or (all(abs(before['net'][k]-ro['net'][k])<0.01 for k in before['net']) and ro['y25']==before['y25']))
+    pg.evaluate("localStorage.setItem('hz-tok', JSON.stringify({token:'TOKEN',exp:Date.now()-1000}))"); pg.reload(); pg.wait_for_timeout(500)
+    print('expired token -> button:', pg.inner_text('[data-st=signin]'))
+    pg.click('[data-st=signin]'); pg.wait_for_timeout(900); print('one click opens household:', pg.inner_text('#hhName'))
     print('ERRS', errs)

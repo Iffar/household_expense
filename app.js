@@ -1217,6 +1217,7 @@ async function enter() {
   document.body.classList.remove('start');
   document.getElementById('main').innerHTML = '<div class="loading"><i></i><span>Háztartás betöltése…</span></div>';
   await reload();
+  if (S.me && S.me.emailAddress) localStorage.setItem('hz-email', S.me.emailAddress);
   if (DB && DB.tag && !S.demo) DB.tag();
   repairCurrencies().catch(() => {});
   updateFx().catch(() => {});
@@ -1232,6 +1233,11 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
   const inv = new URLSearchParams(location.search).get('h');
   if (inv && /^[\w-]{20,}$/.test(inv)) { localStorage.setItem('hz-invite', inv); localStorage.removeItem('hz-mode'); history.replaceState(null, '', location.pathname); }
   if (localStorage.getItem('hz-mode') === 'demo') { DB = new DemoStore(); await enter(); }
+  else if (!localStorage.getItem('hz-invite') && localStorage.getItem('hz-sheet') && Auth.restore()) {
+    // still signed in from earlier (token not expired): open the household straight away
+    try { DB = new SheetStore(localStorage.getItem('hz-sheet')); await enter(); }
+    catch (e) { DB = null; document.body.classList.add('start'); showStart('login'); }
+  }
   else showStart('login');
 })();
 // Tapping outside the phone menu closes it.

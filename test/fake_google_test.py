@@ -101,6 +101,10 @@ def fx(route, request):
         if d.weekday()<5: out[d.isoformat()]={'HUF':round(380+d.day*0.1+FXSHIFT[0],2)}
         d+=datetime.timedelta(days=1)
     route.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body=json.dumps({'amount':1,'base':'EUR','start_date':start,'rates':out}))
+def signin_if(pg):
+    pg.wait_for_timeout(300)
+    if pg.locator('[data-st=signin]').count(): print('  (sign-in needed after reload)'); pg.click('[data-st=signin]')
+    else: print('  (reload: still signed in)')
 GOOGLE_STUB='''
 window.google={accounts:{oauth2:{initTokenClient:(o)=>({callback:null,requestAccessToken(){setTimeout(()=>this.callback({access_token:'TOKEN',expires_in:3600}),10)}}),revoke(){}}}};
 '''
@@ -159,7 +163,7 @@ with sync_playwright() as p:
     for r in tabs['Tranzakciók']:
         if r: print('  ',r[1:])
     # reload page -> data must come back from sheet
-    pg.reload(); pg.wait_for_timeout(400); pg.click('[data-st=signin]'); pg.wait_for_timeout(800)
+    pg.reload(); pg.wait_for_timeout(400); signin_if(pg); pg.wait_for_timeout(800)
     nav('balance'); pg.wait_for_timeout(300)
     print(pg.inner_text('main')[:600])
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'balance.png',full_page=True)
@@ -198,7 +202,7 @@ with sync_playwright() as p:
     pg2.click('[data-st=signin]'); pg2.wait_for_timeout(500)
     print('invite screen:', pg2.inner_text('main')[:120].replace('\n',' | '), '| url:', pg2.url)
     # household list + switch
-    pg2.close(); pg.goto('http://127.0.0.1:8899/'); pg.evaluate("localStorage.removeItem('hz-invite')"); pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(600)
+    pg2.close(); pg.goto('http://127.0.0.1:8899/'); pg.evaluate("localStorage.removeItem('hz-invite')"); pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(600)
     pg.evaluate("document.getElementById('hhSwitch').click()") ; pg.wait_for_timeout(600)
     print('household list:', pg.inner_text('#hhList').replace('\n',' | '))
     pg.fill('#hhNew','Második háztartás'); pg.click('[data-st=create]'); pg.wait_for_timeout(900)
@@ -210,7 +214,7 @@ with sync_playwright() as p:
     # member mode: editor, not owner, not admin
     for r in SHEETS['SS1']['tabs']['Személyek']:
         if r and r[0]=='p1': r[2:]=['tag@example.com']
-    OWNED[0]=False; ME[0]='tag@example.com'; pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(900)
+    OWNED[0]=False; ME[0]='tag@example.com'; pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(900)
     print('member menu:', [a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()])
     nav('import'); pg.select_option('#impAcct',index=0); pg.set_input_files('#impFile',T+'otp2.csv'); pg.wait_for_timeout(500)
     print('member import preview:', pg.inner_text('main').split('Előnézet')[1][:260].replace('\n',' | '))
@@ -224,7 +228,7 @@ with sync_playwright() as p:
     # simulate an old wrongly imported EUR row on the OTP account and reload -> repair
     acc=json.loads(json.dumps(SHEETS['SS1']['tabs']['Számlák'][1][0]))
     SHEETS['SS1']['tabs']['Tranzakciók'].append(['old1','2026-11-30','p1',acc,'PAYPAL OLD',-3929,'EUR','fun','','','',''])
-    pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(1500)
+    pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(1500)
     print('repaired:', [r[6] for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and r[0]=='old1'], '| toast:', pg.inner_text('#toast'))
     nav('accts'); pg.wait_for_timeout(300)
     print('member accts tabs:', pg.locator('main button.seg').all_inner_texts())
@@ -233,11 +237,11 @@ with sync_playwright() as p:
     print('catMap saved:', [(r[1], r[5] if len(r)>5 else '') for r in accs])
     # admin promoted
     SHEETS['SS1']['tabs']['Beállítások'].append(['admins', json.dumps(['tag@example.com'])])
-    pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(900)
+    pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(900)
     print('promoted admin menu:', [a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()])
     OWNED[0]=True; ME[0]='owner@example.com'
     # viewer mode
-    VIEWER[0]=True; pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(800)
+    VIEWER[0]=True; pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(800)
     vis=[a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()]
     print('viewer menu:', vis)
     nav('balance'); pg.wait_for_timeout(200); print('viewer sees settle form:', pg.locator('#stAmt').is_visible())

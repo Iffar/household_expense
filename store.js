@@ -50,8 +50,13 @@ const lastCol = kind => colLetter(TABS[kind].cols.length - 1);
 const q = s => `'${s.replace(/'/g, "''")}'`;
 
 // ---------------- Google sign-in ----------------
+// The access token (valid for about an hour) is kept in this browser's storage, so a page reload does not ask for sign-in again.
 const Auth = {
   token: null, exp: 0, client: null,
+  restore() {
+    try { const t = JSON.parse(localStorage.getItem('hz-tok') || 'null'); if (t && t.exp > Date.now() + 60000) { this.token = t.token; this.exp = t.exp; } } catch (e) {}
+    return this.valid();
+  },
   ready() { return !!(window.google && google.accounts && google.accounts.oauth2); },
   init() {
     if (this.client) return;
@@ -65,16 +70,18 @@ const Auth = {
         if (r.error) return rej(new Error(r.error_description || r.error));
         this.token = r.access_token; this.exp = Date.now() + (r.expires_in - 120) * 1000;
         localStorage.setItem('hz-signed', '1');
+        localStorage.setItem('hz-tok', JSON.stringify({ token: this.token, exp: this.exp }));
         res(this.token);
       };
       this.client.error_callback = e => rej(new Error(e.message || e.type || 'A bejelentkezés megszakadt.'));
-      this.client.requestAccessToken({ prompt });
+      const hint = localStorage.getItem('hz-email');
+      this.client.requestAccessToken(hint && prompt !== 'consent' ? { prompt, login_hint: hint } : { prompt });
     });
   },
   valid() { return this.token && Date.now() < this.exp; },
   signOut() {
     if (this.token && this.ready()) google.accounts.oauth2.revoke(this.token, () => {});
-    this.token = null; this.exp = 0; localStorage.removeItem('hz-signed'); localStorage.removeItem('hz-sheet');
+    this.token = null; this.exp = 0; ['hz-signed', 'hz-sheet', 'hz-tok', 'hz-email'].forEach(k => localStorage.removeItem(k));
   },
 };
 class NeedAuth extends Error { constructor() { super('A Google-bejelentkezés lejárt.'); this.needAuth = true; } }
@@ -82,7 +89,7 @@ class NeedAuth extends Error { constructor() { super('A Google-bejelentkezés le
 async function gfetch(url, opts = {}) {
   if (!Auth.valid()) throw new NeedAuth();
   const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + Auth.token, 'Content-Type': 'application/json' } });
-  if (r.status === 401) { Auth.token = null; throw new NeedAuth(); }
+  if (r.status === 401) { Auth.token = null; localStorage.removeItem('hz-tok'); throw new NeedAuth(); }
   if (!r.ok) {
     let msg = r.status + '';
     try { const j = await r.json(); msg = (j.error && j.error.message) || msg; } catch (e) {}
