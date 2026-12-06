@@ -215,6 +215,7 @@ function vOverview() {
     <div class="big">${h(B.order[0].name)}</div>
     <p class="small mute">${h(B.order[0].name)} fizetett eddig a legkevesebbet a közös kiadásokból a saját részéhez képest (${fmt(B.net[B.order[0].id])}). <a class="lnk" data-go="balance">Részletek</a></p></div>
   <div class="card"><h2>Témák</h2><table>${gs.map(([g, v]) => barRow(h(g), v, gmax, '', g === 'Kategória nélkül' ? 'data-act="reviewUntagged"' : `data-act="openGroup" data-g="${h(g)}"`)).join('') || '<tr><td class="mute">Nincs kiadás ebben az időszakban.</td></tr>'}</table></div>
+  <div class="card"><h2>Legnagyobb tételek</h2><table>${[...list].sort((a, b) => val(b) - val(a)).slice(0, 8).map(t => `<tr class="click" data-act="findTx" data-q="${h((t.desc || '').slice(0, 40))}"><td class="small">${fdate(t.date)}</td><td>${h(t.desc)}<div class="small mute">${h(pname(t.payer))} · ${h((acct(t.accountId) || { name: 'Készpénz / kézi' }).name)} · ${h(catName(t.category))}</div></td><td class="n">${fmt(val(t))}${t.currency && t.currency !== 'HUF' ? `<div class="small mute">${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}</div>` : ''}</td></tr>`).join('') || '<tr><td class="mute">Nincs kiadás ebben az időszakban.</td></tr>'}</table></div>
   <div class="card"><h2>Az elmúlt 12 hónap</h2><div class="months">${ms.map(m => `<div class="m" data-act="openMonth" data-y="${m.y}" data-m="${m.m}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><div class="col" style="height:${m.v / mmax * 100}%"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div></div>`;
 }
 
@@ -334,7 +335,7 @@ function txRow(t) {
   const a = acct(t.accountId);
   const cls = ui.keep.has(t.id) ? 'done' : (!inc && !t.category ? 'untag' : '');
   return `<tr class="${cls}"><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(pname(t.payer))}</td><td>${h(t.desc)}<div class="small mute">${h(a ? a.name : 'Készpénz / kézi')}</div></td>
-    <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) : 'Ft'}</td>
+    <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute">≈ ${fmt(Math.abs(t.amount) * rate(t.currency))}</div>` : 'Ft'}</td>
     <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${t.id}" style="max-width:190px">${catOpts(t.category)}</select>`}</td>
     <td style="white-space:nowrap">${inc || t.category === IGNORE ? '' : chips}</td>
     <td style="white-space:nowrap">${inc ? '' : `<button class="b small" data-act="remember" data-id="${t.id}" title="Szabály készítése ebből">Megjegyez</button>`}<button class="x" data-act="delTx" data-id="${t.id}" title="Törlés">✕</button></td></tr>`;
@@ -365,7 +366,7 @@ function vImport() {
       <tr><td></td><td><label><input type="checkbox" id="mSkip" ${M.skipIncoming ? 'checked' : ''}> Bejövő pénz kihagyása (fizetés, visszatérítés, feltöltés)</label></td></tr>
     </table>
     <h2 style="margin-top:16px">Előnézet</h2>
-    <p>${prev.err ? `<span class="warn">${h(prev.err)}</span>` : `<b>${prev.add.length}</b> új tétel · ${prev.dup} már megvan · ${prev.skipped} bejövő kihagyva · ${prev.bad} sor kihagyva (nincs érvényes dátum vagy összeg, vagy visszavont fizetés)`}</p>
+    <p>${prev.err ? `<span class="warn">${h(prev.err)}</span>` : `<b>${prev.add.length}</b> új tétel · ${prev.dup} már megvan · ${prev.skipped} bejövő kihagyva · ${prev.bad} sor kihagyva (nincs érvényes dátum vagy összeg, vagy visszavont fizetés)<br>Az új kiadások összesen: <b>${fmt(sum(prev.add))}</b>${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').length ? ` <span class="warn small">Figyelem: nem forintos tételek (${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').join(', ')}), ezeket átváltom. Ha a számla valójában forintos, állítsd a pénznemet HUF-ra.</span>` : ''}`}</p>
     <table class="small">${prev.add.slice(0, 8).map(t => `<tr><td>${fdate(t.date)}</td><td>${h(t.desc)}</td><td class="n">${t.amount.toLocaleString('hu-HU')} ${h(t.currency)}</td></tr>`).join('')}</table>
     <div class="row" style="margin-top:12px"><button class="b p" data-act="doImport" ${prev.err || !prev.add.length ? 'disabled' : ''}>${prev.add.length} tétel importálása</button><button class="b" data-act="cancelImport">Mégse</button></div></div>`;
   }
@@ -490,6 +491,7 @@ M.addEventListener('click', async e => {
       if (k === 'tx') { ui.txF.page = Math.max(0, ui.txF.page + d); ui.keep.clear(); } else if (k === 'cat') ui.catPage = Math.max(0, ui.catPage + d); else ui.pplPage = Math.max(0, ui.pplPage + d);
       render(); M.scrollTop = 0; return;
     }
+    case 'findTx': if (S.canEdit === false) return; ui.txF = { from: '', to: '', payer: '', status: 'all', q: el.dataset.q, page: 0 }; go('tx'); return;
     case 'reviewUntagged': ui.txF = { from: '', to: '', payer: '', status: 'untagged', q: '', page: 0 }; go('tx'); return;
     case 'openGroup': ui.catPath = [el.dataset.g]; go('categories'); return;
     case 'openMonth': { const y = +el.dataset.y, m = +el.dataset.m; ui.from = Parse.ymd(new Date(y, m, 1)); ui.to = Parse.ymd(new Date(y, m + 1, 0)); ui.catPath = []; go('categories'); return; }
