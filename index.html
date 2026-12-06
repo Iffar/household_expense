@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f6f5e">
+<title>Háztartási kiadások</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="start">
+<div id="topbar"><button id="menuBtn" aria-label="Menü">☰</button><span>🏠 Háztartás</span></div>
+<aside id="side">
+  <div class="brand">🏠 Háztartás<div id="hhName" class="small mute"></div></div>
+  <div class="sec">Kimutatások</div>
+  <a data-page="overview">Áttekintés</a>
+  <a data-page="balance">Ki következik?</a>
+  <a data-page="categories">Témák szerint</a>
+  <a data-page="people">Személyek szerint</a>
+  <div class="sec">Adatok</div>
+  <a data-page="tx">Tranzakciók <span id="untagBadge" class="badge" hidden></span></a>
+  <a data-page="import">Importálás</a>
+  <div class="sec">Beállítások</div>
+  <a data-page="setPeople">Személyek és számlák</a>
+  <a data-page="setCats">Kategóriák és szabályok</a>
+  <a data-page="setData">Háztartás és megosztás</a>
+</aside>
+<main id="main"></main>
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="config.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="defaults.js"></script>
+<script src="parse.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

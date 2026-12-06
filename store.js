@@ -1,0 +1,257 @@
+"use strict";
+/* Data storage: a Google Sheet in the user's own Drive (or a local demo store).
+   The app only gets access to sheets it created or that the user picked (drive.file scope). */
+
+const SCOPES = 'https://www.googleapis.com/auth/drive.file';
+const SAPI = 'https://sheets.googleapis.com/v4/spreadsheets';
+const APP_TAG = 'haztartasi-kiadasok';
+
+// Tabs in the spreadsheet. Column headers are Hungarian so the sheet is readable by people too.
+const TABS = {
+  tx: { tab: 'Tranzakciók', cols: [['id', 'Azonosító'], ['date', 'Dátum'], ['payer', 'Fizette'], ['accountId', 'Számla'], ['desc', 'Leírás'], ['amount', 'Összeg'], ['currency', 'Pénznem'], ['category', 'Kategória'], ['sharedBy', 'Közös ezekkel'], ['manual', 'Kézi'], ['deleted', 'Törölve']] },
+  people: { tab: 'Személyek', cols: [['id', 'Azonosító'], ['name', 'Név']] },
+  accounts: { tab: 'Számlák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['bank', 'Bank'], ['owner', 'Tulajdonos'], ['mapping', 'Oszlopbeállítás (JSON)']] },
+  categories: { tab: 'Kategóriák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['grp', 'Csoport']] },
+  rules: { tab: 'Szabályok', cols: [['id', 'Azonosító'], ['match', 'A leírás tartalmazza'], ['category', 'Kategória'], ['shared_by', 'Közös ezekkel']] },
+  settlements: { tab: 'Átutalások', cols: [['id', 'Azonosító'], ['date', 'Dátum'], ['from_id', 'Fizette'], ['to_id', 'Kapta'], ['amount', 'Összeg']] },
+  settings: { tab: 'Beállítások', cols: [['key', 'Kulcs'], ['value', 'Érték (JSON)']] },
+};
+const LIST_FIELDS = ['sharedBy', 'shared_by'];
+const JSON_FIELDS = ['mapping', 'value'];
+
+function toRow(kind, o) {
+  return TABS[kind].cols.map(([k]) => {
+    const v = o[k];
+    if (LIST_FIELDS.includes(k)) return v && v.length ? v.join(',') : '';
+    if (JSON_FIELDS.includes(k)) return v == null ? '' : JSON.stringify(v);
+    if (typeof v === 'boolean') return v ? 1 : '';
+    return v ?? '';
+  });
+}
+function fromRow(kind, r) {
+  const o = {};
+  TABS[kind].cols.forEach(([k], i) => {
+    let v = r[i]; if (v === undefined) v = '';
+    if (LIST_FIELDS.includes(k)) v = v === '' ? null : String(v).split(',').map(s => s.trim()).filter(Boolean);
+    else if (JSON_FIELDS.includes(k)) { try { v = v === '' ? null : JSON.parse(v); } catch (e) { v = null; } }
+    else if (k === 'amount') v = typeof v === 'number' ? v : (parseFloat(v) || 0);
+    else if (k === 'manual' || k === 'deleted') v = !!v && v !== '0';
+    else if (k === 'category') v = v === '' ? null : String(v);
+    else v = String(v);
+    o[k] = v;
+  });
+  return o;
+}
+const colLetter = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const lastCol = kind => colLetter(TABS[kind].cols.length - 1);
+const q = s => `'${s.replace(/'/g, "''")}'`;
+
+// ---------------- Google sign-in ----------------
+const Auth = {
+  token: null, exp: 0, client: null,
+  ready() { return !!(window.google && google.accounts && google.accounts.oauth2); },
+  init() {
+    if (this.client) return;
+    this.client = google.accounts.oauth2.initTokenClient({ client_id: CONFIG.clientId, scope: SCOPES, callback: () => {} });
+  },
+  // Must be called from a click (opens Google's sign-in popup)
+  signIn(prompt = '') {
+    this.init();
+    return new Promise((res, rej) => {
+      this.client.callback = r => {
+        if (r.error) return rej(new Error(r.error_description || r.error));
+        this.token = r.access_token; this.exp = Date.now() + (r.expires_in - 120) * 1000;
+        localStorage.setItem('hz-signed', '1');
+        res(this.token);
+      };
+      this.client.error_callback = e => rej(new Error(e.message || e.type || 'A bejelentkezés megszakadt.'));
+      this.client.requestAccessToken({ prompt });
+    });
+  },
+  valid() { return this.token && Date.now() < this.exp; },
+  signOut() {
+    if (this.token && this.ready()) google.accounts.oauth2.revoke(this.token, () => {});
+    this.token = null; this.exp = 0; localStorage.removeItem('hz-signed'); localStorage.removeItem('hz-sheet');
+  },
+};
+class NeedAuth extends Error { constructor() { super('A Google-bejelentkezés lejárt.'); this.needAuth = true; } }
+
+async function gfetch(url, opts = {}) {
+  if (!Auth.valid()) throw new NeedAuth();
+  const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + Auth.token, 'Content-Type': 'application/json' } });
+  if (r.status === 401) { Auth.token = null; throw new NeedAuth(); }
+  if (!r.ok) {
+    let msg = r.status + '';
+    try { const j = await r.json(); msg = (j.error && j.error.message) || msg; } catch (e) {}
+    if (r.status === 403) msg = 'Nincs jogosultságod ehhez a táblázathoz (lehet, hogy csak megtekintésre osztották meg). ' + msg;
+    if (r.status === 404) msg = 'A táblázat nem található. ' + msg;
+    throw new Error(msg);
+  }
+  return r.status === 204 ? null : r.json();
+}
+
+// ---------------- Picker (choose an existing household sheet) ----------------
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Nem sikerült betölteni: ' + src)); document.head.appendChild(s); });
+}
+async function pickSheet() {
+  if (!window.gapi) await loadScript('https://apis.google.com/js/api.js');
+  await new Promise(r => gapi.load('picker', r));
+  return new Promise(res => {
+    const view = new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS).setMode(google.picker.DocsViewMode.LIST).setQuery('Háztartás');
+    const picker = new google.picker.PickerBuilder()
+      .addView(view).addView(new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS))
+      .setOAuthToken(Auth.token).setDeveloperKey(CONFIG.apiKey).setAppId(CONFIG.appId)
+      .setLocale('hu').setTitle('Válaszd ki a háztartás táblázatát')
+      .setCallback(d => {
+        if (d.action === google.picker.Action.PICKED) res(d.docs[0].id);
+        else if (d.action === google.picker.Action.CANCEL) res(null);
+      }).build();
+    picker.setVisible(true);
+  });
+}
+
+// ---------------- Sheet store ----------------
+class SheetStore {
+  constructor(id) { this.id = id; this.rowOf = {}; this.txCache = {}; this.meta = {}; }
+
+  static async create(title) {
+    const d = makeDefaults();
+    const body = {
+      properties: { title, locale: 'hu_HU' },
+      sheets: Object.keys(TABS).map((k, i) => ({ properties: { sheetId: i + 1, title: TABS[k].tab, index: i, gridProperties: { frozenRowCount: 1 } } })),
+      developerMetadata: [{ metadataKey: APP_TAG, metadataValue: '1', location: { spreadsheet: true }, visibility: 'DOCUMENT' }],
+    };
+    let ss;
+    try { ss = await gfetch(SAPI, { method: 'POST', body: JSON.stringify(body) }); }
+    catch (e) { delete body.developerMetadata; ss = await gfetch(SAPI, { method: 'POST', body: JSON.stringify(body) }); }
+    const st = new SheetStore(ss.spreadsheetId);
+    await st._writeAll(d);
+    return st;
+  }
+
+  async loadAll() {
+    const kinds = Object.keys(TABS);
+    const qs = kinds.map(k => 'ranges=' + encodeURIComponent(`${q(TABS[k].tab)}!A2:${lastCol(k)}`)).join('&');
+    const [res, meta] = await Promise.all([
+      gfetch(`${SAPI}/${this.id}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE`),
+      gfetch(`${SAPI}/${this.id}?fields=properties.title,spreadsheetUrl`),
+    ]);
+    this.meta = { title: meta.properties.title, url: meta.spreadsheetUrl };
+    const out = { settings: {} };
+    kinds.forEach((k, i) => {
+      const rows = res.valueRanges[i].values || [];
+      if (k === 'tx') {
+        this.rowOf = {}; this.txCache = {};
+        out.tx = [];
+        rows.forEach((r, j) => {
+          const t = fromRow('tx', r); if (!t.id) return;
+          this.rowOf[t.id] = j + 2; this.txCache[t.id] = t;
+          if (!t.deleted) out.tx.push(t);
+        });
+      } else if (k === 'settings') {
+        rows.map(r => fromRow(k, r)).forEach(s => { if (s.key) out.settings[s.key] = s.value; });
+      } else out[k] = rows.map(r => fromRow(k, r)).filter(o => o.id);
+    });
+    if (!out.people) throw new Error('Ez a táblázat nem háztartás-táblázat.');
+    out.title = this.meta.title; out.url = this.meta.url;
+    this.settings = out.settings;
+    return out;
+  }
+
+  async _refreshRows() {
+    const r = await gfetch(`${SAPI}/${this.id}/values/${encodeURIComponent(q(TABS.tx.tab) + '!A2:A')}?valueRenderOption=UNFORMATTED_VALUE`);
+    this.rowOf = {};
+    (r.values || []).forEach((v, j) => { if (v[0]) this.rowOf[v[0]] = j + 2; });
+  }
+  async _writeRows(kind, list) {
+    const range = `${q(TABS[kind].tab)}!A2:${lastCol(kind)}`;
+    await gfetch(`${SAPI}/${this.id}/values/${encodeURIComponent(range)}:clear`, { method: 'POST', body: '{}' });
+    if (list.length) await gfetch(`${SAPI}/${this.id}/values/${encodeURIComponent(q(TABS[kind].tab) + '!A2')}?valueInputOption=RAW`, { method: 'PUT', body: JSON.stringify({ values: list.map(o => toRow(kind, o)) }) });
+  }
+  async _writeAll(d) {
+    const data = Object.keys(TABS).map(k => ({ range: `${q(TABS[k].tab)}!A1`, values: [TABS[k].cols.map(c => c[1])] }));
+    await gfetch(`${SAPI}/${this.id}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+    const settings = Object.entries(d.settings || {}).map(([key, value]) => ({ key, value }));
+    for (const k of ['people', 'accounts', 'categories', 'rules', 'settlements']) await this._writeRows(k, d[k] || []);
+    await this._writeRows('settings', settings);
+    await this._writeRows('tx', d.tx || []);
+    this.settings = { ...(d.settings || {}) };
+  }
+
+  saveColl(name, list) { return this._writeRows(name, list); }
+  async addTx(list) {
+    if (!list.length) return;
+    const r = await gfetch(`${SAPI}/${this.id}/values/${encodeURIComponent(q(TABS.tx.tab) + '!A1')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+      { method: 'POST', body: JSON.stringify({ values: list.map(t => toRow('tx', t)) }) });
+    const m = /![A-Z]+(\d+)/.exec(r.updates.updatedRange);
+    list.forEach((t, i) => { this.txCache[t.id] = { ...t }; if (m) this.rowOf[t.id] = +m[1] + i; });
+  }
+  async updateTxMany(changes) {
+    if (!changes.length) return;
+    await this._refreshRows();
+    const data = [];
+    for (const c of changes) {
+      const t = Object.assign(this.txCache[c.id] || {}, c);
+      this.txCache[c.id] = t;
+      const row = this.rowOf[c.id]; if (!row) continue;
+      data.push({ range: `${q(TABS.tx.tab)}!A${row}:${lastCol('tx')}${row}`, values: [toRow('tx', t)] });
+    }
+    if (data.length) await gfetch(`${SAPI}/${this.id}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+  }
+  updateTx(id, f) { return this.updateTxMany([{ id, ...f }]); }
+  deleteTx(id) { return this.updateTxMany([{ id, deleted: true }]); }
+  async setAccountOwner(id, owner, accounts) {
+    await this.saveColl('accounts', accounts);
+    await this.updateTxMany(Object.values(this.txCache).filter(t => t.accountId === id && !t.deleted).map(t => ({ id: t.id, payer: owner })));
+  }
+  async deleteAccount(id, accounts) {
+    await this.saveColl('accounts', accounts);
+    await this.updateTxMany(Object.values(this.txCache).filter(t => t.accountId === id && !t.deleted).map(t => ({ id: t.id, deleted: true })));
+  }
+  async deleteCategory(id, categories, rules) {
+    await this.saveColl('categories', categories);
+    await this.saveColl('rules', rules);
+    await this.updateTxMany(Object.values(this.txCache).filter(t => t.category === id && !t.deleted).map(t => ({ id: t.id, category: null })));
+  }
+  async setSetting(key, value) {
+    this.settings = { ...(this.settings || {}), [key]: value };
+    await this._writeRows('settings', Object.entries(this.settings).map(([key, value]) => ({ key, value })));
+  }
+  replaceAll(d) { return this._writeAll(d); }
+}
+
+// ---------------- Demo store (in this browser only, for trying the app) ----------------
+class DemoStore {
+  constructor() { this.key = 'hz-demo'; this.d = JSON.parse(localStorage.getItem(this.key) || 'null') || makeDefaults(); this.d.tx = this.d.tx || []; }
+  _save() { localStorage.setItem(this.key, JSON.stringify(this.d)); }
+  async loadAll() { return { ...JSON.parse(JSON.stringify(this.d)), tx: this.d.tx.filter(t => !t.deleted), title: 'Próba háztartás', url: null, demo: true }; }
+  async saveColl(name, list) { this.d[name] = JSON.parse(JSON.stringify(list)); this._save(); }
+  async addTx(list) { this.d.tx.push(...JSON.parse(JSON.stringify(list))); this._save(); }
+  async updateTxMany(ch) { ch.forEach(c => { const t = this.d.tx.find(x => x.id === c.id); if (t) Object.assign(t, c); }); this._save(); }
+  updateTx(id, f) { return this.updateTxMany([{ id, ...f }]); }
+  deleteTx(id) { return this.updateTxMany([{ id, deleted: true }]); }
+  async setAccountOwner(id, owner, accounts) { this.d.accounts = accounts; this.d.tx.forEach(t => { if (t.accountId === id) t.payer = owner; }); this._save(); }
+  async deleteAccount(id, accounts) { this.d.accounts = accounts; this.d.tx.forEach(t => { if (t.accountId === id) t.deleted = true; }); this._save(); }
+  async deleteCategory(id, categories, rules) { this.d.categories = categories; this.d.rules = rules; this.d.tx.forEach(t => { if (t.category === id) t.category = null; }); this._save(); }
+  async setSetting(k, v) { this.d.settings = { ...(this.d.settings || {}), [k]: v }; this._save(); }
+  async replaceAll(d) { this.d = JSON.parse(JSON.stringify(d)); this.d.tx = this.d.tx || []; this._save(); }
+}
+
+// Converts a version-1 (browser file) backup into the current format
+function convertV1(d) {
+  if (!d || !d.v || !Array.isArray(d.tx)) throw new Error('Ez nem az 1. verzió mentésfájlja.');
+  const hu = makeDefaults();
+  const GROUPS = { Home: 'Otthon', Food: 'Étel', Extras: 'Extrák', Personal: 'Személyes', Other: 'Egyéb', Ignore: 'Kihagyva' };
+  const V1CAT = { util: 'Közművek (utilities)', homecost: 'Home costs (insurance, tax, fees)', repair: 'Repairs & maintenance', supplies: 'Household supplies', furn: 'Furniture & appliances', groc: 'Groceries', eatout: 'Restaurants & takeaway', fun: 'Entertainment & hobbies', shop: 'Clothes & shopping', travel: 'Travel', gift: 'Gifts', subs: 'Subscriptions', health: 'Health & pharmacy', transport: 'Transport & car', phone: 'Phone & internet', other: 'Other', ignore: 'Ignore (transfers, savings, own accounts)' };
+  const V1P = { Wife: 'Feleség', Mom: 'Anya', Grandma: 'Nagymama' };
+  return {
+    people: d.people.map(p => ({ id: p.id, name: V1P[p.name] || p.name })),
+    accounts: d.accounts || [],
+    categories: (d.categories || []).map(c => { const def = hu.categories.find(x => x.id === c.id); return { id: c.id, name: def && V1CAT[c.id] === c.name ? def.name : c.name, grp: GROUPS[c.group] || c.group }; }),
+    rules: (d.rules || []).map(r => ({ id: r.id, match: r.match, category: r.category, shared_by: r.sharedBy || null })),
+    settlements: (d.settlements || []).map(s => ({ id: s.id, date: s.date, from_id: s.from, to_id: s.to, amount: s.amount })),
+    tx: d.tx.map(t => ({ ...t, manual: !!t.manual, deleted: false })),
+    settings: { rates: Object.fromEntries(Object.entries(d.rates || {}).filter(([c]) => c !== 'HUF')) },
+  };
+}

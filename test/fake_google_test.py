@@ -1,0 +1,117 @@
+import json, re, threading, http.server, functools, urllib.parse, sys
+from playwright.sync_api import sync_playwright
+import os
+WEB=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T=os.environ.get('TEST_FILES','./test-files/')
+class Q(http.server.SimpleHTTPRequestHandler):
+    def __init__(self,*a,**k): super().__init__(*a,directory=WEB,**k)
+    def log_message(self,*a): pass
+srv=http.server.ThreadingHTTPServer(('127.0.0.1',8899),Q); threading.Thread(target=srv.serve_forever,daemon=True).start()
+
+# ---- fake Google Sheets ----
+SHEETS={}; calls=[]
+def prange(r):
+    r=urllib.parse.unquote(r)
+    m=re.match(r"^'((?:[^']|'')+)'!([A-Z]+)(\d+)(?::([A-Z]+)(\d*))?$",r)
+    assert m, r
+    return m.group(1).replace("''","'"), int(m.group(3)), (int(m.group(5)) if m.group(5) else None)
+def handle(route, request):
+    u=urllib.parse.urlparse(request.url); path=u.path; qs=urllib.parse.parse_qs(u.query); body=json.loads(request.post_data) if request.post_data else None
+    calls.append((request.method,path))
+    if request.headers.get('authorization')!='Bearer TOKEN': return route.fulfill(status=401,body='{}')
+    def ok(o): route.fulfill(status=200,content_type='application/json',body=json.dumps(o))
+    m=re.match(r'^/v4/spreadsheets/?$',path)
+    if m and request.method=='POST':
+        sid='SS%d'%(len(SHEETS)+1); SHEETS[sid]={'title':body['properties']['title'],'tabs':{s['properties']['title']:[] for s in body['sheets']}}
+        return ok({'spreadsheetId':sid})
+    m=re.match(r'^/v4/spreadsheets/([^/]+?)(/values.*|:?.*)?$',path)
+    sid=path.split('/')[3].split(':')[0]; rest=path[len('/v4/spreadsheets/'+sid):]
+    S=SHEETS.get(sid)
+    if not S: return route.fulfill(status=404,body='{"error":{"message":"not found"}}')
+    tabs=S['tabs']
+    def write(tab,row,values):
+        rows=tabs[tab]
+        for i,v in enumerate(values):
+            idx=row-1+i
+            while len(rows)<=idx: rows.append([])
+            rows[idx]=list(v)
+    def read(tab,start,end):
+        rows=tabs[tab][start-1:(end if end else None)]
+        while rows and not rows[-1]: rows=rows[:-1]
+        return rows
+    if rest=='' and request.method=='GET': return ok({'properties':{'title':S['title']},'spreadsheetUrl':'https://docs.google.com/spreadsheets/d/'+sid})
+    if rest=='/values:batchUpdate':
+        for d in body['data']:
+            tab,r,_=prange(d['range']); write(tab,r,d['values'])
+        return ok({})
+    if rest.startswith('/values:batchGet'):
+        out=[]
+        for r in qs['ranges']:
+            tab,s,e=prange(r); out.append({'values':read(tab,s,e)})
+        return ok({'valueRanges':out})
+    m=re.match(r'^/values/(.+?)(:clear|:append)?$',rest)
+    rng=m.group(1); op=m.group(2); tab,s,e=prange(rng)
+    if op==':clear':
+        rows=tabs[tab]
+        for i in range(s-1,len(rows)): rows[i]=[]
+        return ok({})
+    if op==':append':
+        rows=tabs[tab]; n=len(rows)
+        while n>0 and not rows[n-1]: n-=1
+        start=n+1; write(tab,start,body['values'])
+        return ok({'updates':{'updatedRange':"'%s'!A%d:K%d"%(tab,start,start+len(body['values'])-1)}})
+    if request.method=='PUT': write(tab,s,body['values']); return ok({})
+    if request.method=='GET': return ok({'values':[[r[0]] if r else [] for r in read(tab,s,e)]})
+    raise Exception('unhandled '+request.method+' '+path)
+
+GOOGLE_STUB='''
+window.google={accounts:{oauth2:{initTokenClient:(o)=>({callback:null,requestAccessToken(){setTimeout(()=>this.callback({access_token:'TOKEN',expires_in:3600}),10)}}),revoke(){}}}};
+'''
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
+    mobile='mobile' in sys.argv
+    ctx=b.new_context(viewport={'width':390,'height':844} if mobile else {'width':1300,'height':900}, locale='hu-HU', is_mobile=mobile, has_touch=mobile)
+    ctx.route('https://accounts.google.com/**',lambda r,q:r.fulfill(status=200,body='',content_type='text/javascript'))
+    ctx.route('https://sheets.googleapis.com/**',handle)
+    ctx.route('**/config.js',lambda r,q:r.fulfill(status=200,content_type='text/javascript',body="window.CONFIG={clientId:'test.apps.googleusercontent.com',apiKey:'k',appId:'1'};"))
+    ctx.add_init_script(GOOGLE_STUB)
+    pg=ctx.new_page(); errs=[]
+    pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console',lambda m:m.type=='error' and errs.append(m.text))
+    pg.goto('http://127.0.0.1:8899/'); pg.wait_for_timeout(500)
+    pg.screenshot(path=T+('m-' if mobile else 'w-')+'login.png')
+    pg.click('[data-st=signin]'); pg.wait_for_timeout(300)
+    pg.click('[data-st=create]'); pg.wait_for_timeout(800)
+    print('stErr:', pg.inner_text('#main')[-300:]); print('calls', calls[-5:])
+    print('created sheets:', {k:{t:len([r for r in v if r]) for t,v in s['tabs'].items()} for k,s in SHEETS.items()})
+    def nav(page):
+        if mobile: pg.click('#menuBtn'); pg.wait_for_timeout(250)
+        pg.click(f'[data-page={page}]')
+    nav('setPeople')
+    def acct(n,bk,o):
+        pg.fill('#naName',n);pg.select_option('#naBank',bk);pg.select_option('#naOwner',o);pg.click('[data-act=addAcct]');pg.wait_for_timeout(200)
+    acct('Én OTP','OTP','p1');acct('Párom Revolut','Revolut','p2');acct('3. személy Erste','Erste','p3')
+    def imp(i,f):
+        nav('import'); pg.select_option('#impAcct',index=i); pg.set_input_files('#impFile',T+f); pg.wait_for_timeout(500)
+        pg.click('[data-act=doImport]'); pg.wait_for_timeout(500)
+    imp(0,'otp.csv'); imp(1,'revolut.csv'); imp(2,'erste.xlsx')
+    nav('tx'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(200)
+    row=lambda n:pg.locator('tr',has_text=n)
+    row('IKEA').locator('[data-p=p1]').click(); pg.wait_for_timeout(300)
+    row('Gyógyszertár').locator('[data-p=p4]').click(); pg.wait_for_timeout(300)
+    row('Gyógyszertár').locator('[data-p=p1]').click(); pg.wait_for_timeout(300)
+    row('LIDL').first.locator('[data-act=shareAll]').click(); pg.wait_for_timeout(300)
+    row('Netflix').locator('select').select_option('fun'); pg.wait_for_timeout(300)
+    pg.screenshot(path=T+('m-' if mobile else 'w-')+'tx.png',full_page=True)
+    row('SPAR').locator('[data-act=delTx]').click(); pg.click('#mYes'); pg.wait_for_timeout(400)
+    tabs=SHEETS['SS1']['tabs']
+    print('tx rows in sheet:', len([r for r in tabs['Tranzakciók'] if r])-1)
+    for r in tabs['Tranzakciók']:
+        if r: print('  ',r[1:])
+    # reload page -> data must come back from sheet
+    pg.reload(); pg.wait_for_timeout(400); pg.click('[data-st=signin]'); pg.wait_for_timeout(800)
+    nav('balance'); pg.wait_for_timeout(300)
+    print(pg.inner_text('main')[:600])
+    pg.screenshot(path=T+('m-' if mobile else 'w-')+'balance.png',full_page=True)
+    nav('overview'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'overview.png',full_page=True)
+    nav('people'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'people.png',full_page=True)
+    nav('setData'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'setdata.png',full_page=True)
+    print('ERRS',errs)

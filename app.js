@@ -1,0 +1,678 @@
+"use strict";
+/* Háztartási kiadások – user interface */
+const IGNORE = 'ignore';
+let S = null;              // all data, loaded from the database
+const PAGE = 50;           // rows per page in long lists
+
+const ui = Object.assign({
+  page: 'overview', from: '', to: '', balAll: true, scope: 'all', catPath: [], catPage: 0,
+  ppl: null, pplCat: null, pplPage: 0,
+  txF: { from: '', to: '', payer: '', status: 'all', q: '', page: 0 },
+}, JSON.parse(localStorage.getItem('hz-ui') || '{}'));
+ui.keep = new Set(); ui.imp = null; ui.showManual = false;
+const saveUi = () => localStorage.setItem('hz-ui', JSON.stringify({ page: ui.page, from: ui.from, to: ui.to, balAll: ui.balAll, scope: ui.scope, ppl: ui.ppl, _init: 1 }));
+
+// ---------- helpers ----------
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Math.round(n).toLocaleString('hu-HU') + ' Ft';
+const fdate = d => d ? d.replace(/-/g, '. ') + '.' : '';
+const today = () => Parse.ymd(new Date());
+const MONTHS = ['január', 'február', 'március', 'április', 'május', 'június', 'július', 'augusztus', 'szeptember', 'október', 'november', 'december'];
+const MSHORT = ['jan', 'febr', 'márc', 'ápr', 'máj', 'jún', 'júl', 'aug', 'szept', 'okt', 'nov', 'dec'];
+
+const person = id => S.people.find(p => p.id === id);
+const pname = id => (person(id) || { name: '?' }).name;
+const cat = id => S.categories.find(c => c.id === id);
+const catName = id => id ? (cat(id) || { name: id }).name : 'Kategória nélkül';
+const acct = id => S.accounts.find(a => a.id === id);
+const groups = () => [...new Set(S.categories.map(c => c.grp))];
+const rates = () => S.settings.rates || {};
+const rate = c => c === 'HUF' ? 1 : (rates()[c] ?? 1);
+const val = t => t.amount < 0 ? -t.amount * rate(t.currency || 'HUF') : 0;
+const counted = t => t.amount < 0 && t.category !== IGNORE;
+const shareOf = t => (t.sharedBy && t.sharedBy.length) ? t.sharedBy : [t.payer];
+const isShared = t => { const s = shareOf(t); return !(s.length === 1 && s[0] === t.payer); };
+const inRange = (d, f, to) => (!f || d >= f) && (!to || d <= to);
+const portion = (t, p) => { const s = shareOf(t); return s.includes(p) ? val(t) / s.length : 0; };
+const sum = (list, fn = val) => list.reduce((a, t) => a + fn(t), 0);
+
+let DB = null;
+async function call(op, ...args) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { return await DB[op](...args); }
+    catch (e) {
+      if (e.needAuth && attempt === 0) {
+        const ok = await modal('Újra be kell jelentkezni', '<p>A Google-bejelentkezés óránként lejár. Kattints a folytatáshoz, a módosításod nem vész el.</p>', 'Folytatás');
+        if (ok) { try { await Auth.signIn(''); continue; } catch (x) { /* fall through */ } }
+      }
+      toast('Nem sikerült menteni: ' + (e.message || e) + ' Frissítsd az oldalt, mielőtt folytatod.', true);
+      throw e;
+    }
+  }
+}
+let toastT;
+function toast(msg, err) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.className = err ? 'err' : ''; el.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, err ? 7000 : 3500);
+}
+function modal(title, body, okLabel = 'Rendben', danger = false) {
+  return new Promise(res => {
+    const el = document.getElementById('modal');
+    el.innerHTML = `<div class="mbox"><h3>${title}</h3><div>${body}</div><div class="row end" style="margin-top:16px">
+      <button class="b" id="mNo">Mégse</button><button class="b p ${danger ? 'd' : ''}" id="mYes" ${danger ? 'style="background:var(--warn);border-color:var(--warn)"' : ''}>${okLabel}</button></div></div>`;
+    el.hidden = false;
+    const close = v => { el.hidden = true; el.innerHTML = ''; res(v); };
+    const inp = el.querySelector('input');
+    if (inp) { inp.focus(); inp.select(); inp.onkeydown = e => { if (e.key === 'Enter') close(inp.value); }; }
+    el.querySelector('#mNo').onclick = () => close(null);
+    el.querySelector('#mYes').onclick = () => close(inp ? inp.value : true);
+  });
+}
+
+function applyRules(list) {
+  const changed = [];
+  for (const t of list) {
+    if (t.category || t.amount >= 0) continue;
+    const d = (t.desc || '').toLowerCase();
+    const r = S.rules.find(r => r.match && r.category && d.includes(r.match.toLowerCase()));
+    if (r) {
+      t.category = r.category;
+      if (r.shared_by && r.shared_by.length && !t.sharedBy) t.sharedBy = [...r.shared_by];
+      changed.push({ id: t.id, category: t.category, sharedBy: t.sharedBy });
+    }
+  }
+  return changed;
+}
+const suggestKey = desc => (desc || '').toLowerCase().split('·').pop().replace(/[0-9*#/\\_:;,.()\[\]-]+/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ');
+
+// ---------- period ----------
+function presetRange(k) {
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+  if (k === 'thisM') return [Parse.ymd(new Date(y, m, 1)), Parse.ymd(new Date(y, m + 1, 0))];
+  if (k === 'lastM') return [Parse.ymd(new Date(y, m - 1, 1)), Parse.ymd(new Date(y, m, 0))];
+  if (k === 'thisY') return [y + '-01-01', y + '-12-31'];
+  if (k === 'last12') return [Parse.ymd(new Date(y, m - 11, 1)), Parse.ymd(new Date(y, m + 1, 0))];
+  return ['', ''];
+}
+function monthOf(f, to) {
+  if (!f || !to) return null;
+  const [y, m] = f.split('-').map(Number);
+  return (f.endsWith('-01') && to === Parse.ymd(new Date(y, m, 0))) ? { y, m: m - 1 } : null;
+}
+function periodLabel(f, to) {
+  if (!f && !to) return 'Teljes időszak';
+  const mo = monthOf(f, to);
+  if (mo) return `${mo.y}. ${MONTHS[mo.m]}`;
+  if (f && to && f.endsWith('-01-01') && to.endsWith('-12-31') && f.slice(0, 4) === to.slice(0, 4)) return f.slice(0, 4) + '. év';
+  return `${fdate(f) || '…'} – ${fdate(to) || '…'}`;
+}
+function periodBar(key) {
+  const P = key === 'tx' ? ui.txF : ui;
+  const presets = [['thisM', 'Ez a hónap'], ['lastM', 'Előző hónap'], ['thisY', 'Idei év'], ['last12', 'Utolsó 12 hónap'], ['all', 'Teljes időszak']];
+  return `<div class="period"><button class="b" data-act="mstep" data-k="${key}" data-d="-1" title="Előző hónap">◀</button>
+    <span class="lbl">${h(periodLabel(P.from, P.to))}</span>
+    <button class="b" data-act="mstep" data-k="${key}" data-d="1" title="Következő hónap">▶</button>
+    <span style="width:10px"></span>
+    ${presets.map(([k, l]) => `<button class="b small" data-act="preset" data-k="${key}" data-p="${k}">${l}</button>`).join('')}
+    <span style="flex:1"></span>
+    <span style="white-space:nowrap"><input type="date" data-pf="${key}" data-w="from" value="${P.from}"> – <input type="date" data-pf="${key}" data-w="to" value="${P.to}"></span></div>`;
+}
+function setPeriod(key, f, to) {
+  if (key === 'tx') { ui.txF.from = f; ui.txF.to = to; ui.txF.page = 0; ui.keep.clear(); }
+  else { ui.from = f; ui.to = to; ui.catPage = 0; ui.pplPage = 0; }
+}
+
+// ---------- shell ----------
+document.getElementById('side').addEventListener('click', e => {
+  const a = e.target.closest('[data-page]'); if (a) go(a.dataset.page);
+});
+function go(page, opts = {}) {
+  ui.page = page; Object.assign(ui, opts);
+  if (page !== 'tx') ui.keep.clear();
+  render();
+  document.getElementById('main').scrollTop = 0;
+}
+function render() {
+  document.querySelectorAll('#side [data-page]').forEach(a => a.classList.toggle('on', a.dataset.page === ui.page));
+  const n = S.tx.filter(t => t.amount < 0 && !t.category).length;
+  const b = document.getElementById('untagBadge'); b.hidden = !n; b.textContent = n;
+  const views = { overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, setData: vSetData };
+  const needsData = ['overview', 'balance', 'categories', 'people'].includes(ui.page) && !S.tx.length;
+  document.getElementById('main').innerHTML = `<div class="wrap">${needsData ? vWelcome() : views[ui.page]()}</div>`;
+  saveUi();
+}
+const personOpts = (sel, blank) => (blank ? `<option value="">${blank}</option>` : '') + S.people.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${h(p.name)}</option>`).join('');
+const catOpts = sel => `<option value="">– válassz –</option>` + groups().map(g => `<optgroup label="${h(g)}">` + S.categories.filter(c => c.grp === g).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${h(c.name)}</option>`).join('') + '</optgroup>').join('');
+function pager(total, page, key) {
+  const pages = Math.ceil(total / PAGE);
+  if (pages <= 1) return '';
+  return `<div class="pager small"><span class="mute">${page * PAGE + 1}–${Math.min(total, (page + 1) * PAGE)} / ${total}</span>
+    <button class="b small" data-act="page" data-k="${key}" data-d="-1" ${page <= 0 ? 'disabled' : ''}>◀ Előző</button>
+    <button class="b small" data-act="page" data-k="${key}" data-d="1" ${page >= pages - 1 ? 'disabled' : ''}>Következő ▶</button></div>`;
+}
+function itemTable(items, valFn, page, key) {
+  items = [...items].sort((a, b) => b.date.localeCompare(a.date));
+  const shown = items.slice(page * PAGE, (page + 1) * PAGE);
+  return `<table><tr><th>Dátum</th><th>Leírás</th><th>Fizette</th><th>Kié</th><th class="n">Összeg</th></tr>
+    ${shown.map(t => `<tr><td>${fdate(t.date)}</td><td>${h(t.desc)}</td><td>${h(pname(t.payer))}</td><td class="small mute">${isShared(t) ? 'közös: ' + shareOf(t).map(pname).map(h).join(', ') : 'saját'}</td><td class="n">${fmt(valFn(t))}</td></tr>`).join('')}
+  </table>${pager(items.length, page, key)}`;
+}
+const barRow = (label, v, max, extra = '', attrs = '') => `<tr class="${attrs ? 'click' : ''}" ${attrs}><td>${label}</td><td style="width:40%"><div class="barw"><div class="bar" style="width:${max ? v / max * 100 : 0}%"></div></div></td>${extra}<td class="n">${fmt(v)}</td></tr>`;
+
+function vWelcome() {
+  return `<h1>Üdv!</h1><p class="lead">Még nincs adat. Így kezdj neki:</p>
+  <div class="card"><div class="steps">
+    <b>1.</b><span>A <a class="lnk" data-go="setPeople">Személyek és számlák</a> oldalon ellenőrizd a neveket, és vedd fel a bankkártyákat (kié melyik).</span>
+    <b>2.</b><span>Az <a class="lnk" data-go="import">Importálás</a> oldalon töltsd be a bankok kivonatfájljait (CSV vagy Excel).</span>
+    <b>3.</b><span>A <a class="lnk" data-go="tx">Tranzakciók</a> oldalon add meg a kategóriát, és hogy kik használják az adott dolgot.</span>
+    <b>4.</b><span>Ha az 1. verziót használtad, a régi mentésfájlt a <a class="lnk" data-go="setData">Háztartás és megosztás</a> oldalon töltheted be.</span>
+  </div></div><p class="small mute">${S.demo ? 'Próba mód: az adatok csak ebben a böngészőben vannak.' : 'Minden adat a saját Google Drive-odban lévő táblázatban van: ' + h(S.title)}</p>`;
+}
+
+// ---------- OVERVIEW ----------
+function balances(f, to) {
+  const paid = {}, share = {}, settle = {};
+  S.people.forEach(p => { paid[p.id] = 0; share[p.id] = 0; settle[p.id] = 0; });
+  for (const t of S.tx) {
+    if (!counted(t) || !isShared(t) || !inRange(t.date, f, to)) continue;
+    const v = val(t), s = shareOf(t);
+    if (paid[t.payer] != null) paid[t.payer] += v;
+    s.forEach(p => { if (share[p] != null) share[p] += v / s.length; });
+  }
+  for (const s of S.settlements) {
+    if (!inRange(s.date, f, to)) continue;
+    if (settle[s.from_id] != null) settle[s.from_id] += s.amount;
+    if (settle[s.to_id] != null) settle[s.to_id] -= s.amount;
+  }
+  const net = {}; S.people.forEach(p => net[p.id] = paid[p.id] - share[p.id] + settle[p.id]);
+  const order = [...S.people].sort((a, b) => net[a.id] - net[b.id]);
+  return { paid, share, settle, net, order };
+}
+function vOverview() {
+  const list = S.tx.filter(t => counted(t) && inRange(t.date, ui.from, ui.to));
+  const total = sum(list), shared = sum(list.filter(isShared));
+  const untag = list.filter(t => !t.category).length;
+  const B = balances(ui.balAll ? '' : ui.from, ui.balAll ? '' : ui.to);
+  const byG = {}; list.forEach(t => { const g = t.category ? (cat(t.category) || {}).grp || 'Egyéb' : 'Kategória nélkül'; byG[g] = (byG[g] || 0) + val(t); });
+  const gs = Object.entries(byG).sort((a, b) => b[1] - a[1]);
+  const gmax = Math.max(0, ...gs.map(x => x[1]));
+  // last 12 months
+  const d = new Date(); const ms = [];
+  for (let i = 11; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); ms.push({ y: x.getFullYear(), m: x.getMonth(), key: Parse.ymd(x).slice(0, 7), v: 0 }); }
+  S.tx.forEach(t => { if (!counted(t)) return; const m = ms.find(m => m.key === t.date.slice(0, 7)); if (m) m.v += val(t); });
+  const mmax = Math.max(1, ...ms.map(m => m.v));
+  return `<h1>Áttekintés</h1><p class="lead">A kiválasztott időszak legfontosabb számai.</p>${periodBar('rep')}
+  <div class="tiles">
+    <div class="tile"><div class="l">Összes kiadás</div><div class="v">${fmt(total)}</div></div>
+    <div class="tile"><div class="l">Ebből közös</div><div class="v">${fmt(shared)}</div></div>
+    <div class="tile"><div class="l">Ebből saját</div><div class="v">${fmt(total - shared)}</div></div>
+    <div class="tile"><div class="l">Kategória nélkül</div><div class="v ${untag ? 'neg' : ''}">${untag} tétel</div>${untag ? `<a class="lnk small" data-act="reviewUntagged">Átnézem</a>` : ''}</div>
+  </div>
+  <div class="card"><h2>Ki fizessen legközelebb közös dolgot?</h2>
+    <div class="big">${h(B.order[0].name)}</div>
+    <p class="small mute">${h(B.order[0].name)} fizetett eddig a legkevesebbet a közös kiadásokból a saját részéhez képest (${fmt(B.net[B.order[0].id])}). <a class="lnk" data-go="balance">Részletek</a></p></div>
+  <div class="card"><h2>Témák</h2><table>${gs.map(([g, v]) => barRow(h(g), v, gmax, '', g === 'Kategória nélkül' ? 'data-act="reviewUntagged"' : `data-act="openGroup" data-g="${h(g)}"`)).join('') || '<tr><td class="mute">Nincs kiadás ebben az időszakban.</td></tr>'}</table></div>
+  <div class="card"><h2>Az elmúlt 12 hónap</h2><div class="months">${ms.map(m => `<div class="m" data-act="openMonth" data-y="${m.y}" data-m="${m.m}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><div class="col" style="height:${m.v / mmax * 100}%"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div></div>`;
+}
+
+// ---------- BALANCE ----------
+function vBalance() {
+  const f = ui.balAll ? '' : ui.from, to = ui.balAll ? '' : ui.to;
+  const B = balances(f, to);
+  const deb = B.order.filter(p => B.net[p.id] < -0.5).map(p => ({ id: p.id, v: -B.net[p.id] }));
+  const cre = [...B.order].reverse().filter(p => B.net[p.id] > 0.5).map(p => ({ id: p.id, v: B.net[p.id] }));
+  const sug = []; let i = 0, j = 0;
+  while (i < deb.length && j < cre.length) { const x = Math.min(deb[i].v, cre[j].v); sug.push(`${h(pname(deb[i].id))} → ${h(pname(cre[j].id))}: <b>${fmt(x)}</b>`); deb[i].v -= x; cre[j].v -= x; if (deb[i].v < 0.5) i++; if (cre[j].v < 0.5) j++; }
+  return `<h1>Ki következik?</h1><p class="lead">Ki mennyit fizetett a közös dolgokból, és ehhez képest mennyi lett volna a része.</p>
+  <div class="row" style="margin-bottom:12px"><button class="seg ${ui.balAll ? 'on' : ''}" data-act="balAll" data-v="1">Kezdettől fogva</button><button class="seg ${!ui.balAll ? 'on' : ''}" data-act="balAll" data-v="0">Csak egy időszak</button></div>
+  ${ui.balAll ? '' : periodBar('rep')}
+  <div class="card"><p style="margin:0">A következő közös vásárlást <b>${h(B.order[0].name)}</b> kártyájával érdemes fizetni.</p></div>
+  <div class="card"><table><tr><th>Személy</th><th class="n">Fizetett közös dolgokra</th><th class="n">Az ő része</th><th class="n">Átutalások</th><th class="n">Egyenleg</th></tr>
+    ${B.order.map(p => `<tr><td>${h(p.name)}</td><td class="n">${fmt(B.paid[p.id])}</td><td class="n">${fmt(B.share[p.id])}</td><td class="n">${B.settle[p.id] ? fmt(B.settle[p.id]) : '–'}</td><td class="n ${B.net[p.id] >= 0 ? 'pos' : 'neg'}">${B.net[p.id] >= 0 ? '+' : ''}${fmt(B.net[p.id])}</td></tr>`).join('')}</table>
+    <p class="small mute">Pozitív egyenleg: a többiek tartoznak neki. Negatív: ő tartozik a többieknek. A közös tétel egyenlően oszlik meg azok között, akiket bejelöltél rajta.</p></div>
+  ${sug.length ? `<div class="card"><h2>Ha pénzzel rendeznétek</h2><ul style="margin:0">${sug.map(s => '<li>' + s + '</li>').join('')}</ul></div>` : ''}
+  <div class="card"><h2>Átutalások egymás között</h2><p class="small mute">Ha valaki pénzt ad a másiknak a tartozás rendezésére, itt rögzítsd.</p>
+    <div class="row"><input type="date" id="stDate" value="${today()}"><select id="stFrom">${personOpts('')}</select> fizetett <select id="stTo">${personOpts(S.people[1] && S.people[1].id)}</select> részére <input type="number" id="stAmt" placeholder="Ft" style="width:120px"><button class="b p" data-act="addSettle">Hozzáadás</button></div>
+    ${S.settlements.length ? `<table style="margin-top:10px">${[...S.settlements].sort((a, b) => b.date.localeCompare(a.date)).map(s => `<tr><td>${fdate(s.date)}</td><td>${h(pname(s.from_id))} → ${h(pname(s.to_id))}</td><td class="n">${fmt(s.amount)}</td><td style="width:30px"><button class="x" data-act="delSettle" data-id="${s.id}" title="Törlés">✕</button></td></tr>`).join('')}</table>` : ''}</div>`;
+}
+
+// ---------- CATEGORIES ----------
+function scopeBar() {
+  return `<div class="row" style="margin-bottom:12px">${[['all', 'Minden kiadás'], ['shared', 'Csak közös'], ['personal', 'Csak saját']].map(([k, l]) => `<button class="seg ${ui.scope === k ? 'on' : ''}" data-act="scope" data-v="${k}">${l}</button>`).join('')}</div>`;
+}
+function vCategories() {
+  const list = S.tx.filter(t => counted(t) && inRange(t.date, ui.from, ui.to) && (ui.scope === 'all' || (ui.scope === 'shared' ? isShared(t) : !isShared(t))));
+  const [g, c] = ui.catPath;
+  const crumb = `<div class="crumb"><a data-act="catPath" data-p="">Minden téma</a>${g ? ` › <a data-act="catPath" data-p="${h(g)}">${h(g)}</a>` : ''}${c !== undefined ? ` › ${h(catName(c))}` : ''}</div>`;
+  let body;
+  if (c !== undefined) {
+    const items = list.filter(t => (t.category || '') === c);
+    body = `<div class="tiles"><div class="tile"><div class="l">${h(catName(c))}</div><div class="v">${fmt(sum(items))}</div></div><div class="tile"><div class="l">Tételek</div><div class="v">${items.length}</div></div></div>
+      <div class="card">${itemTable(items, val, ui.catPage, 'cat')}</div>`;
+  } else if (g) {
+    const items = list.filter(t => g === 'Kategória nélkül' ? !t.category : t.category && (cat(t.category) || {}).grp === g);
+    const by = {}; items.forEach(t => { const k = t.category || ''; by[k] = (by[k] || 0) + val(t); });
+    const rows = Object.entries(by).sort((a, b) => b[1] - a[1]); const max = Math.max(0, ...rows.map(r => r[1]));
+    const tot = sum(items);
+    body = `<div class="tiles"><div class="tile"><div class="l">${h(g)} összesen</div><div class="v">${fmt(tot)}</div></div></div>
+      <div class="card"><table>${rows.map(([k, v]) => barRow(h(catName(k)), v, max, `<td class="n mute small">${Math.round(v / (tot || 1) * 100)}%</td>`, `data-act="openCat" data-c="${h(k)}"`)).join('')}</table>
+      <p class="small mute">Kattints egy sorra a tételekért.</p></div>`;
+  } else {
+    const by = {}; list.forEach(t => { const k = t.category ? (cat(t.category) || {}).grp || 'Egyéb' : 'Kategória nélkül'; by[k] = (by[k] || 0) + val(t); });
+    const rows = Object.entries(by).sort((a, b) => b[1] - a[1]); const max = Math.max(0, ...rows.map(r => r[1]));
+    const tot = sum(list);
+    body = `<div class="tiles"><div class="tile"><div class="l">Összesen</div><div class="v">${fmt(tot)}</div></div></div>
+      <div class="card"><table>${rows.map(([k, v]) => barRow(h(k), v, max, `<td class="n mute small">${Math.round(v / (tot || 1) * 100)}%</td>`, `data-act="catPath" data-p="${h(k)}"`)).join('') || '<tr><td class="mute">Nincs kiadás ebben az időszakban.</td></tr>'}</table>
+      <p class="small mute">Kattints egy témára a részletekért.</p></div>`;
+  }
+  return `<h1>Témák szerint</h1><p class="lead">Mire ment el a pénz: közművek, otthon, étel, extrák…</p>${periodBar('rep')}${scopeBar()}${crumb}${body}`;
+}
+
+// ---------- PEOPLE ----------
+function vPeople() {
+  if (!ui.ppl) ui.ppl = S.people.map(p => p.id);
+  const sel = ui.ppl.filter(person);
+  const list = S.tx.filter(t => counted(t) && inRange(t.date, ui.from, ui.to));
+  const part = t => sel.reduce((a, p) => a + portion(t, p), 0);
+  const items = list.filter(t => part(t) > 0);
+  const chips = S.people.map(p => `<span class="chip pchip ${sel.includes(p.id) ? 'on' : ''}" data-act="pplToggle" data-p="${p.id}">${h(p.name)}</span>`).join('');
+  const head = `<h1>Személyek szerint</h1><p class="lead">Mennyit költött egy vagy több személy, és mire. A saját vásárlás teljes egészében az övé, a közösből a ráeső rész számít.</p>${periodBar('rep')}
+    <div class="row" style="margin-bottom:14px">${chips}</div>`;
+  if (!sel.length) return head + '<p class="mute">Válassz ki legalább egy személyt.</p>';
+  const tiles = `<div class="tiles">${sel.length > 1 ? `<div class="tile"><div class="l">Együtt</div><div class="v">${fmt(sum(items, part))}</div></div>` : ''}${sel.map(p => `<div class="tile"><div class="l">${h(pname(p))}</div><div class="v">${fmt(sum(items, t => portion(t, p)))}</div></div>`).join('')}</div>`;
+  if (ui.pplCat !== null) {
+    const its = items.filter(t => (t.category || '') === ui.pplCat);
+    return head + tiles + `<div class="crumb"><a data-act="pplCat" data-c="">Minden kategória</a> › ${h(catName(ui.pplCat))}</div><div class="card">${itemTable(its, part, ui.pplPage, 'ppl')}</div>`;
+  }
+  const by = {}; items.forEach(t => { const k = t.category || ''; by[k] = by[k] || { v: 0, per: {} }; by[k].v += part(t); sel.forEach(p => by[k].per[p] = (by[k].per[p] || 0) + portion(t, p)); });
+  const rows = Object.entries(by).sort((a, b) => b[1].v - a[1].v); const max = Math.max(0, ...rows.map(r => r[1].v));
+  const multi = sel.length > 1;
+  return head + tiles + `<div class="card"><table><tr><th>Kategória</th><th></th>${multi ? sel.map(p => `<th class="n">${h(pname(p))}</th>`).join('') : ''}<th class="n">Összesen</th></tr>
+    ${rows.map(([k, b]) => barRow(h(catName(k)), b.v, max, multi ? sel.map(p => `<td class="n small">${fmt(b.per[p] || 0)}</td>`).join('') : '', `data-act="pplCat" data-c="${h(k)}"`)).join('')}</table>
+    <p class="small mute">Kattints egy sorra a tételekért.</p></div>`;
+}
+
+// ---------- TRANSACTIONS ----------
+function txList() {
+  const F = ui.txF;
+  let list = S.tx.filter(t => inRange(t.date, F.from, F.to) && (!F.payer || t.payer === F.payer));
+  const keep = t => ui.keep.has(t.id);
+  if (F.status === 'untagged') list = list.filter(t => (t.amount < 0 && !t.category) || keep(t));
+  if (F.status === 'shared') list = list.filter(t => (counted(t) && isShared(t)) || keep(t));
+  if (F.status === 'personal') list = list.filter(t => (counted(t) && !isShared(t)) || keep(t));
+  if (F.status === 'ignored') list = list.filter(t => !counted(t) || keep(t));
+  if (F.q) { const q = F.q.toLowerCase(); list = list.filter(t => (t.desc || '').toLowerCase().includes(q)); }
+  return list.sort((a, b) => b.date.localeCompare(a.date) || (a.desc || '').localeCompare(b.desc || ''));
+}
+function vTx() {
+  const F = ui.txF, list = txList();
+  const pages = Math.max(1, Math.ceil(list.length / PAGE)); if (F.page >= pages) F.page = pages - 1;
+  const shown = list.slice(F.page * PAGE, (F.page + 1) * PAGE);
+  return `<h1>Tranzakciók</h1><p class="lead">Jelöld be, kik használják az adott dolgot: ha több embert jelölsz, közös lesz, és egyenlően oszlik meg köztük. Ha senki mást nem jelölsz, a fizető saját kiadása. A <b>Megjegyez</b> gomb szabályt készít, így a hasonló tételek legközelebb maguktól megkapják ugyanezt.</p>
+  ${periodBar('tx')}
+  <div class="row" style="margin-bottom:12px">
+    <select data-f="payer">${personOpts(F.payer, 'Bárki fizette')}</select>
+    <select data-f="status">${[['all', 'Mind'], ['untagged', 'Kategória nélküliek'], ['shared', 'Közösek'], ['personal', 'Sajátok'], ['ignored', 'Kihagyott / bejövő']].map(([k, l]) => `<option value="${k}" ${F.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <input type="search" id="txQ" placeholder="Keresés a leírásban…" value="${h(F.q)}">
+    <span class="mute small">${list.length} tétel</span><span style="flex:1"></span>
+    <button class="b" data-act="toggleManual">+ Készpénzes tétel</button>
+    <button class="b" data-act="reapply">Szabályok alkalmazása</button>
+  </div>
+  ${ui.showManual ? `<div class="card"><h2>Készpénzes vagy kézi tétel</h2><div class="row"><input type="date" id="mDate" value="${today()}"><select id="mPayer">${personOpts(S.people[0] && S.people[0].id)}</select><input type="text" id="mDesc" placeholder="Leírás"><input type="number" id="mAmt" placeholder="Ft" style="width:120px"><select id="mCat">${catOpts('')}</select><button class="b p" data-act="addManual">Hozzáadás</button></div></div>` : ''}
+  ${ui.keep.size ? `<p class="small mute">A most besorolt tételek zölden látszanak, amíg nem váltasz szűrőt vagy oldalt. <a class="lnk" data-act="clearKeep">Elrejtés most</a></p>` : ''}
+  <div class="card" style="padding:6px 10px"><table class="txt"><tr><th>Dátum</th><th>Fizette</th><th>Leírás</th><th class="n">Összeg</th><th>Kategória</th><th>Kik használják</th><th></th></tr>
+    ${shown.map(txRow).join('') || '<tr><td colspan="7" class="mute">Nincs ilyen tétel.</td></tr>'}</table>
+    ${pager(list.length, F.page, 'tx')}</div>`;
+}
+function txRow(t) {
+  const inc = t.amount >= 0;
+  const s = shareOf(t), shared = isShared(t);
+  const chips = S.people.map(p => { const on = s.includes(p.id); return `<span class="chip ${on && !shared ? 'own' : on ? 'on' : ''}" data-act="share" data-id="${t.id}" data-p="${p.id}" title="${h(p.name)}">${h(p.name.slice(0, 2))}</span>`; }).join('') + `<span class="chip" data-act="shareAll" data-id="${t.id}" title="Mindenki">Mind</span>`;
+  const a = acct(t.accountId);
+  const cls = ui.keep.has(t.id) ? 'done' : (!inc && !t.category ? 'untag' : '');
+  return `<tr class="${cls}"><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(pname(t.payer))}</td><td>${h(t.desc)}<div class="small mute">${h(a ? a.name : 'Készpénz / kézi')}</div></td>
+    <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) : 'Ft'}</td>
+    <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${t.id}" style="max-width:190px">${catOpts(t.category)}</select>`}</td>
+    <td style="white-space:nowrap">${inc || t.category === IGNORE ? '' : chips}</td>
+    <td style="white-space:nowrap">${inc ? '' : `<button class="b small" data-act="remember" data-id="${t.id}" title="Szabály készítése ebből">Megjegyez</button>`}<button class="x" data-act="delTx" data-id="${t.id}" title="Törlés">✕</button></td></tr>`;
+}
+
+// ---------- IMPORT ----------
+function vImport() {
+  const head = `<h1>Importálás</h1><p class="lead">Töltsd le a bank appjából vagy netbankjából a számlakivonatot CSV vagy Excel formában, és válaszd ki itt. A fájlt csak ez a program olvassa, sehova nem küldi. Ha ugyanazt az időszakot kétszer töltöd be, a már meglévő tételeket kihagyja.</p>`;
+  if (!S.accounts.length) return head + `<div class="card">Előbb vegyél fel legalább egy bankszámlát vagy kártyát a <a class="lnk" data-go="setPeople">Személyek és számlák</a> oldalon.</div>`;
+  const I = ui.imp;
+  let out = head + `<div class="card"><div class="row"><span>Számla:</span><select id="impAcct">${S.accounts.map(a => `<option value="${a.id}" ${I && I.acct === a.id ? 'selected' : ''}>${h(a.name)} (${h(pname(a.owner))})</option>`).join('')}</select>
+    <label class="b p">Fájl kiválasztása…<input type="file" id="impFile" accept=".csv,.txt,.xls,.xlsx" hidden></label></div></div>`;
+  if (I && I.msg) out += `<div class="ok" style="margin-bottom:16px">${I.msg}</div>`;
+  if (I && I.rows) {
+    const hdr = I.rows[I.hr] || [];
+    const colOpts = sel => `<option value="-1">– nincs –</option>` + hdr.map((c, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${h(String(c) || (i + 1) + '. oszlop')}</option>`).join('');
+    const M = I.map, prev = buildImport();
+    out += `<div class="card"><h2>Oszlopok párosítása <span class="mute small">(${h(I.fileName)})</span></h2>
+    <p class="small">${I.known ? '<span class="ok">A számlához elmentett beállítást használom. Nézd meg az előnézetet, és importálj.</span>' : '<span class="mute">Add meg, melyik oszlop mit jelent. Ezt megjegyzem ehhez a számlához.</span>'}</p>
+    <table style="width:auto">
+      <tr><td>Fejléc sora</td><td><select id="mHr">${I.rows.slice(0, 25).map((r, i) => `<option value="${i}" ${i === I.hr ? 'selected' : ''}>${i + 1}. sor: ${h(r.slice(0, 4).join(' | ').slice(0, 60))}</option>`).join('')}</select></td></tr>
+      <tr><td>Dátum</td><td><select data-m="date">${colOpts(M.date)}</select></td></tr>
+      <tr><td>Összeg</td><td><button class="seg ${M.mode === 'single' ? 'on' : ''}" data-act="mMode" data-v="single">egy oszlopban</button><button class="seg ${M.mode === 'split' ? 'on' : ''}" data-act="mMode" data-v="split">külön terhelés / jóváírás</button></td></tr>
+      ${M.mode === 'single' ? `<tr><td></td><td><select data-m="amount">${colOpts(M.amount)}</select> <label class="small"><input type="checkbox" id="mFlip" ${M.flip ? 'checked' : ''}> a kiadás pozitív számként szerepel</label></td></tr>`
+        : `<tr><td>Terhelés (kiadás)</td><td><select data-m="debit">${colOpts(M.debit)}</select></td></tr><tr><td>Jóváírás (bevétel)</td><td><select data-m="credit">${colOpts(M.credit)}</select></td></tr>`}
+      <tr><td>Leírás</td><td><select data-m="desc1">${colOpts(M.desc1)}</select> + <select data-m="desc2">${colOpts(M.desc2)}</select></td></tr>
+      <tr><td>Pénznem</td><td><select data-m="curCol">${colOpts(M.curCol)}</select> vagy mindig <select id="mCur">${['HUF', ...Object.keys(rates())].map(c => `<option ${c === M.cur ? 'selected' : ''}>${c}</option>`).join('')}</select></td></tr>
+      <tr><td></td><td><label><input type="checkbox" id="mSkip" ${M.skipIncoming ? 'checked' : ''}> Bejövő pénz kihagyása (fizetés, visszatérítés, feltöltés)</label></td></tr>
+    </table>
+    <h2 style="margin-top:16px">Előnézet</h2>
+    <p>${prev.err ? `<span class="warn">${h(prev.err)}</span>` : `<b>${prev.add.length}</b> új tétel · ${prev.dup} már megvan · ${prev.skipped} bejövő kihagyva · ${prev.bad} sor kihagyva (nincs érvényes dátum vagy összeg, vagy visszavont fizetés)`}</p>
+    <table class="small">${prev.add.slice(0, 8).map(t => `<tr><td>${fdate(t.date)}</td><td>${h(t.desc)}</td><td class="n">${t.amount.toLocaleString('hu-HU')} ${h(t.currency)}</td></tr>`).join('')}</table>
+    <div class="row" style="margin-top:12px"><button class="b p" data-act="doImport" ${prev.err || !prev.add.length ? 'disabled' : ''}>${prev.add.length} tétel importálása</button><button class="b" data-act="cancelImport">Mégse</button></div></div>`;
+  }
+  return out;
+}
+function buildImport() {
+  const I = ui.imp, M = I.map, a = acct(I.acct);
+  if (M.date < 0) return { err: 'Válaszd ki a dátum oszlopát.', add: [] };
+  if (M.mode === 'single' && M.amount < 0) return { err: 'Válaszd ki az összeg oszlopát.', add: [] };
+  if (M.mode === 'split' && M.debit < 0 && M.credit < 0) return { err: 'Válaszd ki a terhelés és/vagy jóváírás oszlopát.', add: [] };
+  const key = t => t.date + '|' + t.amount + '|' + t.desc;
+  const have = {}; S.tx.filter(t => t.accountId === I.acct).forEach(t => { const k = key(t); have[k] = (have[k] || 0) + 1; });
+  const seen = {}, add = []; let dup = 0, skipped = 0, bad = 0;
+  const stCol = (I.rows[I.hr] || []).findIndex(x => /^(state|állapot|status|státusz)$/i.test(String(x).trim()));
+  for (const r of I.rows.slice(I.hr + 1)) {
+    if (stCol >= 0 && /revert|declin|fail|pending|cancel|elutas|visszavon|függő/i.test(String(r[stCol]))) { bad++; continue; }
+    const date = Parse.date(r[M.date]);
+    let amt;
+    if (M.mode === 'single') { amt = Parse.amount(r[M.amount]); if (amt != null && M.flip) amt = -amt; }
+    else { const d = M.debit >= 0 ? Parse.amount(r[M.debit]) : null, c = M.credit >= 0 ? Parse.amount(r[M.credit]) : null; amt = d ? -Math.abs(d) : c ? Math.abs(c) : null; }
+    if (!date || amt == null || amt === 0) { bad++; continue; }
+    if (amt > 0 && M.skipIncoming) { skipped++; continue; }
+    const cur = (M.curCol >= 0 && String(r[M.curCol]).trim()) ? String(r[M.curCol]).trim().toUpperCase() : M.cur;
+    const desc = [M.desc1, M.desc2].filter(i => i >= 0).map(i => String(r[i] ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
+    const t = { id: uid(), accountId: I.acct, payer: a.owner, date, amount: Math.round(amt * 100) / 100, currency: cur, desc, category: null, sharedBy: null };
+    const k = key(t); seen[k] = (seen[k] || 0) + 1;
+    if (seen[k] <= (have[k] || 0)) { dup++; continue; }
+    add.push(t);
+  }
+  return { add, dup, skipped, bad };
+}
+async function onFile(file) {
+  const acctId = document.getElementById('impAcct').value;
+  try {
+    const rows = await Parse.rows(file);
+    if (!rows.length) { toast('A fájl üresnek tűnik.', true); return; }
+    const a = acct(acctId);
+    let hr = Parse.headerRow(rows), map = null, known = false;
+    if (a.mapping) { const i = rows.slice(0, 25).findIndex(r => r.join('|') === a.mapping.sig); if (i >= 0) { hr = i; map = { ...a.mapping.map }; known = true; } }
+    if (!map) map = Parse.guessMap(rows[hr] || []);
+    if (!known && ['Wise', 'Revolut'].includes(a.bank) && map.curCol < 0) map.cur = 'EUR';
+    ui.imp = { acct: acctId, rows, hr, map, known, fileName: file.name };
+  } catch (e) { toast('Nem sikerült beolvasni a fájlt: ' + e.message, true); }
+  render();
+}
+async function doImport() {
+  const I = ui.imp, p = buildImport(); if (p.err || !p.add.length) return;
+  const n = applyRules(p.add).length;
+  await call('addTx', p.add);
+  S.tx.push(...p.add);
+  const a = acct(I.acct); a.mapping = { sig: (I.rows[I.hr] || []).join('|'), map: { ...I.map } };
+  await call('saveColl', 'accounts', S.accounts);
+  ui.imp = { acct: I.acct, msg: `${p.add.length} tétel importálva ide: „${h(a.name)}”. Ebből ${n} automatikusan kategóriát kapott. <a class="lnk" data-act="reviewUntagged">A többi átnézése</a>` };
+  render();
+}
+
+// ---------- SETTINGS ----------
+function vSetPeople() {
+  const used = id => S.tx.some(t => t.payer === id || (t.sharedBy || []).includes(id)) || S.accounts.some(a => a.owner === id);
+  return `<h1>Személyek és számlák</h1><p class="lead">Kik élnek a háztartásban, és kinek melyik kártyája van.</p>
+  <div class="card"><h2>Személyek</h2><div class="row">${S.people.map(p => `<span><input type="text" data-act="pname" data-id="${p.id}" value="${h(p.name)}" style="width:140px">${used(p.id) ? '' : `<button class="x" data-act="delPerson" data-id="${p.id}" title="Törlés">✕</button>`}</span>`).join('')}<button class="b" data-act="addPerson">+ Személy</button></div></div>
+  <div class="card"><h2>Bankszámlák és kártyák</h2>
+    ${S.accounts.length ? `<table><tr><th>Név</th><th>Bank</th><th>Kié</th><th class="n">Tételek</th><th></th></tr>
+    ${S.accounts.map(a => `<tr><td><input type="text" data-act="aname" data-id="${a.id}" value="${h(a.name)}"></td><td>${h(a.bank)}</td><td><select data-act="aowner" data-id="${a.id}">${personOpts(a.owner)}</select></td><td class="n">${S.tx.filter(t => t.accountId === a.id).length}</td>
+      <td style="white-space:nowrap">${a.mapping ? `<button class="b small" data-act="forgetMap" data-id="${a.id}">Oszlopbeállítás törlése</button>` : ''}<button class="x" data-act="delAcct" data-id="${a.id}" title="Törlés">✕</button></td></tr>`).join('')}</table>` : '<p class="mute">Még nincs számla.</p>'}
+    <div class="row" style="margin-top:12px"><input type="text" id="naName" placeholder="pl. Saját OTP kártya"><select id="naBank">${['OTP', 'Erste', 'Wise', 'Revolut', 'Egyéb'].map(b => `<option>${b}</option>`).join('')}</select><select id="naOwner">${personOpts('')}</select><button class="b p" data-act="addAcct">Számla hozzáadása</button></div></div>`;
+}
+function vSetCats() {
+  return `<h1>Kategóriák és szabályok</h1><p class="lead">A csoport dönti el, mi adódik össze a kimutatásokban (pl. minden „Otthon” csoportú együtt).</p>
+  <div class="card"><h2>Kategóriák</h2><table><tr><th>Név</th><th>Csoport</th><th></th></tr>
+    ${S.categories.map(c => `<tr><td><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:340px"></td><td><input type="text" data-act="cgroup" data-id="${c.id}" value="${h(c.grp)}" ${c.id === IGNORE ? 'disabled' : ''} list="grpList" style="width:150px"></td><td>${c.id === IGNORE ? '' : `<button class="x" data-act="delCat" data-id="${c.id}" title="Törlés">✕</button>`}</td></tr>`).join('')}</table>
+    <datalist id="grpList">${groups().map(g => `<option value="${h(g)}">`).join('')}</datalist>
+    <div class="row" style="margin-top:12px"><input type="text" id="ncName" placeholder="Új kategória"><input type="text" id="ncGroup" placeholder="Csoport (pl. Otthon)" list="grpList"><button class="b" data-act="addCat">Hozzáadás</button></div></div>
+  <div class="card"><h2>Szabályok</h2><p class="small mute">Ha a tétel leírása tartalmazza a szöveget, ezt a kategóriát kapja (és ha be van jelölve, közös lesz ezekkel a személyekkel). Új importnál automatikusan működik.</p>
+    <div class="row" style="margin-bottom:8px"><button class="b" data-act="addRule">+ Szabály</button></div>
+    <table><tr><th>A leírás tartalmazza</th><th>Kategória</th><th>Közös ezekkel</th><th></th></tr>
+    ${S.rules.map(r => `<tr><td><input type="text" data-act="rmatch" data-id="${r.id}" value="${h(r.match)}"></td><td><select data-act="rcat" data-id="${r.id}">${catOpts(r.category)}</select></td><td>${S.people.map(p => `<span class="chip ${(r.shared_by || []).includes(p.id) ? 'on' : ''}" data-act="rshare" data-id="${r.id}" data-p="${p.id}">${h(p.name.slice(0, 2))}</span>`).join('')}</td><td><button class="x" data-act="delRule" data-id="${r.id}" title="Törlés">✕</button></td></tr>`).join('')}</table></div>`;
+}
+function vSetData() {
+  const link = location.origin + location.pathname;
+  return `<h1>Háztartás és megosztás</h1>
+  ${S.demo ? `<div class="card"><h2>Próba mód</h2><p>Most bejelentkezés nélkül próbálod az appot: az adatok csak ebben a böngészőben vannak, és senki más nem látja őket.</p><button class="b p" data-act="exitDemo">Kilépés a próba módból</button></div>` : `
+  <div class="card"><h2>${h(S.title)}</h2><p>Minden adat ebben a Google-táblázatban van, a saját Google Drive-odban. A Google minden módosítást megőriz (a táblázatban: Fájl → Verzióelőzmények), így bármikor vissza lehet állni egy korábbi állapotra. Kézzel ne rendezd át a sorokat.</p>
+    <div class="row"><a class="b" href="${h(S.url)}" target="_blank" rel="noopener">Megnyitás a Google Táblázatokban</a><button class="b" data-act="switchHh">Másik háztartás</button><button class="b" data-act="signOut">Kijelentkezés</button></div></div>
+  <div class="card"><h2>Megosztás a családdal</h2><div class="steps">
+    <b>1.</b><span>Nyisd meg a táblázatot, kattints a <b>Megosztás</b> gombra, és add meg a családtagok Google-fiókját. <i>Szerkesztő</i>: ő is importálhat és besorolhat. <i>Megtekintő</i>: csak a kimutatásokat látja.</span>
+    <b>2.</b><span>Küldd el nekik az app linkjét. Bejelentkezés után válasszák a <b>Meglévő háztartás megnyitása</b> lehetőséget, és ezt a táblázatot.</span></div>
+    <div class="row" style="margin-top:10px"><code>${h(link)}</code><button class="b small" data-act="copyLink">Link másolása</button></div></div>`}
+  <div class="card"><h2>Barátoknak</h2><p class="small">Az app linkjét bárkinek elküldheted. Ők a saját háztartásukat hozzák létre a saját Google Drive-jukban, a te adataidat nem látják.</p></div>
+  <div class="card"><h2>Árfolyamok (forintra)</h2><p class="small mute">A Wise és Revolut nem forintos tételeihez. Állítsd nagyjából az aktuális árfolyamra.</p>
+    <div class="row">${Object.entries(rates()).map(([c, v]) => `<label>${c} <input type="number" step="0.01" data-act="rate" data-id="${c}" value="${v}" style="width:100px"></label>`).join('')}</div></div>
+  <div class="card"><h2>Régi (1. verziós) adatok betöltése</h2><p class="small mute">Ha az első, böngészős verzióban már dolgoztál: ott kattints a „Download backup” linkre, majd az így kapott .json fájlt válaszd ki itt. Ez lecseréli a mostani adatokat.</p>
+    <label class="b">Régi mentés kiválasztása…<input type="file" id="v1File" accept=".json" hidden></label></div>
+  <div class="card"><h2>Minden adat törlése</h2><p class="small mute">${S.demo ? '' : 'A Google verzióelőzményeiből visszaállítható.'}</p><button class="b d" data-act="reset">Minden adat törlése</button></div>`;
+}
+
+// ---------- events ----------
+const M = document.getElementById('main');
+M.addEventListener('click', async e => {
+  const g = e.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
+  const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT') return;
+  const id = el.dataset.id, act = el.dataset.act, t = S.tx.find(x => x.id === id);
+  switch (act) {
+    case 'preset': { const [f, to] = presetRange(el.dataset.p); setPeriod(el.dataset.k, f, to); break; }
+    case 'mstep': {
+      const P = el.dataset.k === 'tx' ? ui.txF : ui; const mo = monthOf(P.from, P.to); const d = new Date();
+      const base = mo ? new Date(mo.y, mo.m + (+el.dataset.d), 1) : (P.from ? new Date(P.from.slice(0, 4), +P.from.slice(5, 7) - 1, 1) : new Date(d.getFullYear(), d.getMonth(), 1));
+      setPeriod(el.dataset.k, Parse.ymd(base), Parse.ymd(new Date(base.getFullYear(), base.getMonth() + 1, 0))); break;
+    }
+    case 'page': {
+      const k = el.dataset.k, d = +el.dataset.d;
+      if (k === 'tx') { ui.txF.page = Math.max(0, ui.txF.page + d); ui.keep.clear(); } else if (k === 'cat') ui.catPage = Math.max(0, ui.catPage + d); else ui.pplPage = Math.max(0, ui.pplPage + d);
+      render(); M.scrollTop = 0; return;
+    }
+    case 'reviewUntagged': ui.txF = { from: '', to: '', payer: '', status: 'untagged', q: '', page: 0 }; go('tx'); return;
+    case 'openGroup': ui.catPath = [el.dataset.g]; go('categories'); return;
+    case 'openMonth': { const y = +el.dataset.y, m = +el.dataset.m; ui.from = Parse.ymd(new Date(y, m, 1)); ui.to = Parse.ymd(new Date(y, m + 1, 0)); ui.catPath = []; go('categories'); return; }
+    case 'catPath': ui.catPath = el.dataset.p ? [el.dataset.p] : []; ui.catPage = 0; break;
+    case 'openCat': ui.catPath = [ui.catPath[0], el.dataset.c]; ui.catPage = 0; break;
+    case 'scope': ui.scope = el.dataset.v; break;
+    case 'balAll': ui.balAll = el.dataset.v === '1'; break;
+    case 'pplToggle': { const p = el.dataset.p; ui.ppl = (ui.ppl || []).includes(p) ? ui.ppl.filter(x => x !== p) : [...(ui.ppl || []), p]; ui.pplPage = 0; break; }
+    case 'pplCat': ui.pplCat = el.dataset.c === '' && !el.closest('tr') ? null : el.dataset.c; ui.pplPage = 0; break;
+    case 'share': case 'shareAll': {
+      if (act === 'shareAll') t.sharedBy = S.people.map(p => p.id);
+      else { let s = [...shareOf(t)]; const p = el.dataset.p; s = s.includes(p) ? s.filter(x => x !== p) : [...s, p]; t.sharedBy = (!s.length || (s.length === 1 && s[0] === t.payer)) ? null : s; }
+      if (ui.txF.status !== 'all') ui.keep.add(t.id);
+      await call('updateTx', t.id, { sharedBy: t.sharedBy }); break;
+    }
+    case 'remember': {
+      if (!t.category) { toast('Előbb válassz kategóriát ennek a tételnek.', true); return; }
+      const sh = t.sharedBy ? ` és közös lesz: ${t.sharedBy.map(pname).map(h).join(', ')}` : '';
+      const m = await modal('Szabály készítése', `<p>Minden tétel, amelynek leírása tartalmazza ezt a szöveget, a(z) <b>${h(catName(t.category))}</b> kategóriát kapja${sh}. Rövidítheted is.</p><input type="text" value="${h(suggestKey(t.desc))}">`, 'Szabály mentése');
+      if (!m || !m.trim()) return;
+      S.rules.unshift({ id: uid(), match: m.trim(), category: t.category, shared_by: t.sharedBy ? [...t.sharedBy] : null });
+      await call('saveColl', 'rules', S.rules);
+      const ch = applyRules(S.tx); if (ch.length) { await call('updateTxMany', ch); ch.forEach(c => ui.keep.add(c.id)); }
+      toast(`Szabály elmentve.${ch.length ? ' ' + ch.length + ' további tétel kapott kategóriát.' : ''}`); break;
+    }
+    case 'delTx': if (!await modal('Tétel törlése', `<p>${h(t.desc)} – ${fmt(val(t))}</p>`, 'Törlés', true)) return; await call('deleteTx', id); S.tx = S.tx.filter(x => x.id !== id); break;
+    case 'reapply': { const ch = applyRules(S.tx); if (ch.length) await call('updateTxMany', ch); toast(ch.length + ' tétel kapott kategóriát.'); break; }
+    case 'toggleManual': ui.showManual = !ui.showManual; break;
+    case 'clearKeep': ui.keep.clear(); break;
+    case 'addManual': {
+      const amt = parseFloat(document.getElementById('mAmt').value), desc = document.getElementById('mDesc').value.trim();
+      if (!amt || !desc) { toast('Adj meg leírást és összeget.', true); return; }
+      const nt = { id: uid(), accountId: 'manual', payer: document.getElementById('mPayer').value, date: document.getElementById('mDate').value || today(), amount: -Math.abs(amt), currency: 'HUF', desc, category: document.getElementById('mCat').value || null, sharedBy: null, manual: true };
+      await call('addTx', [nt]); S.tx.push(nt); toast('Tétel hozzáadva.'); break;
+    }
+    case 'addSettle': {
+      const amt = parseFloat(document.getElementById('stAmt').value), fr = document.getElementById('stFrom').value, to = document.getElementById('stTo').value;
+      if (!amt || fr === to) { toast('Válassz két különböző személyt és összeget.', true); return; }
+      S.settlements.push({ id: uid(), date: document.getElementById('stDate').value || today(), from_id: fr, to_id: to, amount: Math.abs(amt) });
+      await call('saveColl', 'settlements', S.settlements); break;
+    }
+    case 'delSettle': S.settlements = S.settlements.filter(s => s.id !== id); await call('saveColl', 'settlements', S.settlements); break;
+    case 'mMode': ui.imp.map.mode = el.dataset.v; break;
+    case 'doImport': await doImport(); return;
+    case 'cancelImport': ui.imp = null; break;
+    case 'addPerson': S.people.push({ id: uid(), name: 'Új személy' }); await call('saveColl', 'people', S.people); break;
+    case 'delPerson': S.people = S.people.filter(p => p.id !== id); await call('saveColl', 'people', S.people); break;
+    case 'addAcct': {
+      const name = document.getElementById('naName').value.trim(), owner = document.getElementById('naOwner').value, bank = document.getElementById('naBank').value;
+      if (!name) { toast('Adj nevet a számlának.', true); return; }
+      S.accounts.push({ id: uid(), name, bank, owner, mapping: null }); await call('saveColl', 'accounts', S.accounts); break;
+    }
+    case 'delAcct': {
+      const n = S.tx.filter(x => x.accountId === id).length;
+      if (!await modal('Számla törlése', `<p>Törlöd a(z) „${h(acct(id).name)}” számlát${n ? ` és a hozzá tartozó ${n} tételt` : ''}?</p>`, 'Törlés', true)) return;
+      S.accounts = S.accounts.filter(a => a.id !== id); S.tx = S.tx.filter(x => x.accountId !== id); await call('deleteAccount', id, S.accounts); break;
+    }
+    case 'forgetMap': acct(id).mapping = null; await call('saveColl', 'accounts', S.accounts); break;
+    case 'addCat': {
+      const name = document.getElementById('ncName').value.trim(), grp = document.getElementById('ncGroup').value.trim() || 'Egyéb';
+      if (!name) return; S.categories.push({ id: uid(), name, grp }); await call('saveColl', 'categories', S.categories); break;
+    }
+    case 'delCat': {
+      const n = S.tx.filter(x => x.category === id).length;
+      if (!await modal('Kategória törlése', `<p>„${h(cat(id).name)}” törlése.${n ? ` ${n} tétel kategória nélkül marad.` : ''}</p>`, 'Törlés', true)) return;
+      S.categories = S.categories.filter(c => c.id !== id); S.rules = S.rules.filter(r => r.category !== id); S.tx.forEach(x => { if (x.category === id) x.category = null; });
+      await call('deleteCategory', id, S.categories, S.rules); break;
+    }
+    case 'addRule': S.rules.unshift({ id: uid(), match: '', category: '', shared_by: null }); await call('saveColl', 'rules', S.rules); break;
+    case 'delRule': S.rules = S.rules.filter(r => r.id !== id); await call('saveColl', 'rules', S.rules); break;
+    case 'rshare': { const r = S.rules.find(r => r.id === id), p = el.dataset.p; let s = r.shared_by || []; s = s.includes(p) ? s.filter(x => x !== p) : [...s, p]; r.shared_by = s.length ? s : null; await call('saveColl', 'rules', S.rules); break; }
+    case 'copyLink': navigator.clipboard.writeText(location.origin + location.pathname).then(() => toast('Link a vágólapon.')); return;
+    case 'switchHh': localStorage.removeItem('hz-sheet'); DB = null; showStart('household'); return;
+    case 'signOut': Auth.signOut(); DB = null; showStart('login'); return;
+    case 'exitDemo': localStorage.removeItem('hz-mode'); DB = null; showStart('login'); return;
+    case 'reset': {
+      if (!await modal('Minden adat törlése', '<p>Biztosan törölsz mindent ebből a háztartásból?</p>', 'Mindent törlök', true)) return;
+      await call('replaceAll', makeDefaults()); await reload(); return;
+    }
+    default: return;
+  }
+  render();
+});
+M.addEventListener('change', async e => {
+  const el = e.target, id = el.dataset.id, act = el.dataset.act;
+  if (el.id === 'impFile' && el.files[0]) { onFile(el.files[0]); return; }
+  if (el.id === 'v1File' && el.files[0]) {
+    const text = await el.files[0].text();
+    try {
+      const d = JSON.parse(text);
+      if (!await modal('Régi adatok betöltése', `<p>A mentésben ${(d.tx || []).length} tétel van. Lecseréled vele a mostani adatokat? (Előtte mentés készül.)</p>`, 'Betöltés')) return;
+      await call('replaceAll', convertV1(d)); await reload(); toast('A régi adatok betöltve.');
+    } catch (err) { toast('Nem sikerült betölteni: ' + err.message, true); }
+    return;
+  }
+  if (el.dataset.pf) { const P = el.dataset.pf === 'tx' ? ui.txF : ui; setPeriod(el.dataset.pf, el.dataset.w === 'from' ? el.value : P.from, el.dataset.w === 'to' ? el.value : P.to); render(); return; }
+  if (el.dataset.f) { ui.txF[el.dataset.f] = el.value; ui.txF.page = 0; ui.keep.clear(); render(); return; }
+  if (ui.imp && ui.imp.rows) {
+    const I = ui.imp;
+    if (el.id === 'mHr') { I.hr = +el.value; I.map = Parse.guessMap(I.rows[I.hr] || []); I.known = false; render(); return; }
+    if (el.dataset.m) { I.map[el.dataset.m] = +el.value; render(); return; }
+    if (el.id === 'mFlip') { I.map.flip = el.checked; render(); return; }
+    if (el.id === 'mCur') { I.map.cur = el.value; render(); return; }
+    if (el.id === 'mSkip') { I.map.skipIncoming = el.checked; render(); return; }
+  }
+  if (el.id === 'impAcct') { ui.imp = null; return; }
+  const t = S.tx.find(x => x.id === id);
+  switch (act) {
+    case 'cat':
+      t.category = el.value || null; if (t.category === IGNORE) t.sharedBy = null;
+      if (ui.txF.status !== 'all') ui.keep.add(t.id);
+      await call('updateTx', t.id, { category: t.category, sharedBy: t.sharedBy }); render(); return;
+    case 'pname': person(id).name = el.value.trim() || '?'; await call('saveColl', 'people', S.people); return;
+    case 'aname': acct(id).name = el.value.trim() || 'Számla'; await call('saveColl', 'accounts', S.accounts); return;
+    case 'aowner': acct(id).owner = el.value; S.tx.forEach(x => { if (x.accountId === id) x.payer = el.value; }); await call('setAccountOwner', id, el.value, S.accounts); return;
+    case 'cname': cat(id).name = el.value.trim() || '?'; await call('saveColl', 'categories', S.categories); return;
+    case 'cgroup': cat(id).grp = el.value.trim() || 'Egyéb'; await call('saveColl', 'categories', S.categories); return;
+    case 'rmatch': S.rules.find(r => r.id === id).match = el.value.trim(); await call('saveColl', 'rules', S.rules); return;
+    case 'rcat': S.rules.find(r => r.id === id).category = el.value; await call('saveColl', 'rules', S.rules); return;
+    case 'rate': S.settings.rates = { ...rates(), [id]: parseFloat(el.value) || 0 }; await call('setSetting', 'rates', S.settings.rates); return;
+  }
+});
+let qTimer;
+M.addEventListener('input', e => {
+  if (e.target.id !== 'txQ') return;
+  clearTimeout(qTimer);
+  qTimer = setTimeout(() => { ui.txF.q = e.target.value; ui.txF.page = 0; render(); const q = document.getElementById('txQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 300);
+});
+
+async function reload() {
+  S = await call('loadAll');
+  S.settings = S.settings || {}; if (!S.settings.rates) S.settings.rates = { EUR: 390, USD: 360, GBP: 460, CHF: 410 };
+  ui.imp = null; ui.keep.clear(); ui.catPath = []; ui.pplCat = null;
+  if (ui.ppl) ui.ppl = ui.ppl.filter(person);
+  document.getElementById('hhName').textContent = S.title || '';
+  render();
+}
+
+// ---------- start: sign in, choose household ----------
+const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
+function showStart(step) {
+  document.body.classList.add('start');
+  const main = document.getElementById('main');
+  const demoBtn = `<p class="small mute" style="margin-top:22px">Csak körülnéznél? <a class="lnk" data-st="demo">Kipróbálom bejelentkezés nélkül</a> (az adatok csak ebben a böngészőben maradnak).</p>`;
+  let body;
+  if (!configured()) body = `<p>Az app Google-bejelentkezése még nincs beállítva, ezért most csak próba módban működik.</p><button class="b p" data-st="demo">Kipróbálom</button>`;
+  else if (step === 'household') body = `<p>Hol legyenek az adataid?</p>
+    <div class="card"><h2>Új háztartás</h2><p class="small mute">Létrehoz egy új Google-táblázatot a Drive-odban.</p><div class="row"><input type="text" id="hhNew" value="Háztartási kiadások" style="flex:1;min-width:200px"><button class="b p" data-st="create">Létrehozás</button></div></div>
+    <div class="card"><h2>Meglévő háztartás megnyitása</h2><p class="small mute">Ha már van táblázatod, vagy egy családtag megosztotta veled.</p><button class="b p" data-st="pick">Táblázat kiválasztása…</button></div>`;
+  else body = `<p>Jelentkezz be a Google-fiókoddal. Az adatok a saját Google Drive-odban lesznek, egy táblázatban, amelyet te osztasz meg, akivel akarsz.</p>
+    <button class="b p" data-st="signin" style="font-size:16px;padding:10px 18px">${localStorage.getItem('hz-signed') ? 'Folytatás Google-fiókkal' : 'Bejelentkezés Google-fiókkal'}</button>${demoBtn}`;
+  main.innerHTML = `<div class="startbox"><div class="logo">🏠</div><h1>Háztartási kiadások</h1>${body}<p id="stErr" class="warn" hidden></p></div>`;
+}
+document.getElementById('main').addEventListener('click', async e => {
+  const b = e.target.closest('[data-st]'); if (!b) return;
+  const err = m => { const el = document.getElementById('stErr'); if (el) { el.hidden = false; el.textContent = m; } };
+  try {
+    switch (b.dataset.st) {
+      case 'demo': localStorage.setItem('hz-mode', 'demo'); DB = new DemoStore(); await enter(); break;
+      case 'signin': {
+        if (!Auth.ready()) { err('A Google-bejelentkezés nem töltődött be. Ellenőrizd az internetkapcsolatot, és frissítsd az oldalt.'); return; }
+        await Auth.signIn(localStorage.getItem('hz-signed') ? '' : 'consent');
+        const id = localStorage.getItem('hz-sheet');
+        if (id) { DB = new SheetStore(id); await enter(); } else showStart('household');
+        break;
+      }
+      case 'create': {
+        b.disabled = true; b.textContent = 'Létrehozás…';
+        const st = await SheetStore.create(document.getElementById('hhNew').value.trim() || 'Háztartási kiadások');
+        localStorage.setItem('hz-sheet', st.id); DB = st; await enter(); break;
+      }
+      case 'pick': {
+        const id = await pickSheet(); if (!id) return;
+        DB = new SheetStore(id); await enter(); localStorage.setItem('hz-sheet', id); break;
+      }
+    }
+  } catch (x) {
+    if (b.dataset.st === 'create') { b.disabled = false; b.textContent = 'Létrehozás'; }
+    if (b.dataset.st === 'pick' || b.dataset.st === 'signin') { localStorage.removeItem('hz-sheet'); }
+    DB = null; document.body.classList.add('start');
+    err('Hiba: ' + (x.message || x));
+  }
+});
+async function enter() {
+  document.body.classList.remove('start');
+  await reload();
+  if (!ui._init) { [ui.from, ui.to] = presetRange('thisM'); ui._init = 1; }
+  if (!S.tx.length && !S.accounts.length) ui.page = 'overview';
+  render();
+}
+document.getElementById('menuBtn').onclick = () => document.body.classList.toggle('menu');
+document.getElementById('side').addEventListener('click', e => { if (e.target.closest('[data-page]')) document.body.classList.remove('menu'); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+(async () => {
+  if (localStorage.getItem('hz-mode') === 'demo') { DB = new DemoStore(); await enter(); }
+  else showStart('login');
+})();

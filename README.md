@@ -1,0 +1,17 @@
+# Háztartási kiadások – web app (v3)
+
+Static web app (no server). Data is stored in a Google Sheet in each household's own Google Drive
+(Sheets API with the `drive.file` scope: the app only sees sheets it created or that the user picked).
+Works on phone and desktop, installable as a PWA. Demo mode stores data in the browser only.
+
+Files: `index.html`, `style.css`, `app.js` (UI), `store.js` (Google sign-in, Sheets storage, demo store),
+`parse.js` (bank CSV/Excel import), `defaults.js` (Hungarian categories and rules), `config.js` (Google IDs), `sw.js`.
+
+## One-time setup
+1. Host these files on HTTPS (e.g. GitHub Pages).
+2. Google Cloud project: enable Google Sheets API and Google Picker API; OAuth consent screen (External,
+   scope `.../auth/drive.file`, publish to production); OAuth client ID (Web) with the site's origin as an
+   authorized JavaScript origin; an API key restricted to the Picker API and the site's URL.
+3. Put the client ID, API key and project number into `config.js`.
+
+Test: `test/fake_google_test.py` runs the app against a fake Google Sheets API with Playwright.
