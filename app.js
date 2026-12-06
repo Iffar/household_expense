@@ -697,9 +697,12 @@ function ruleMeta(r) {
 }
 const ruleHits = m => m ? S.tx.filter(t => t.amount < 0 && !isSummary(t) && lc(t.desc).includes(lc(m))) : [];
 const ruleOf = t => S.rules.find(r => r.match && r.category && lc(t.desc).includes(lc(r.match)));
+const isAll = sb => !!sb && sb.length === S.people.length && S.people.every(p => sb.includes(p.id));
+// "Who uses it" as pills: Aki fizette (personal), Mindenki, or the chosen people in their own colours.
+const usePills = sb => `<span class="pills">${!sb || !sb.length ? '<span class="chip ro payer">Aki fizette</span>' : isAll(sb) ? '<span class="chip ro all on">Mindenki</span>' : sb.map(id => `<span class="chip ro on" style="--pc:${pcolor(id)}">${h(pname(id))}</span>`).join('')}</span>`;
 const sharedTxt = sb => !sb || !sb.length ? '' : sb.length === S.people.length ? 'közös, mindenki használja' : `közös: ${sb.map(pname).map(h).join(', ')}`;
 function ruleSentence(r) {
-  return `Ha a leírásban szerepel: <b class="kw">${h(r.match || '…')}</b> <span class="arrow">→</span> <b>${r.category ? h(catName(r.category)) : '<span class="warn">nincs kategória</span>'}</b>${r.shared_by && r.shared_by.length ? `<span class="small mute">, ${sharedTxt(r.shared_by)}</span>` : ''}`;
+  return `Ha a leírásban szerepel: <b class="kw">${h(r.match || '…')}</b> <span class="arrow">→</span> <b>${r.category ? h(catName(r.category)) : '<span class="warn">nincs kategória</span>'}</b> ${usePills(r.shared_by)}`;
 }
 function rulePreview() {
   const E = ui.ruleEd, hits = ruleHits(E.match.trim());
@@ -717,8 +720,8 @@ function vRules() {
   const editor = E ? `<div class="card ruleed"><h2>${E.id && S.rules.some(r => r.id === E.id) ? 'Szabály szerkesztése' : 'Új szabály'}</h2>${S.rules.some(r => r.id === E.id) ? ruleMeta(E).replace('class="sub"', 'class="small mute" style="margin:-6px 0 10px"') : ''}
     <div class="rsent"><label>Ha a leírásban szerepel<input type="text" id="reMatch" value="${h(E.match)}" placeholder="pl. SPAR" autocomplete="off"></label>
       <label>akkor a kategória<select id="reCat">${catOpts(E.category)}</select></label></div>
-    <div style="margin:12px 0 4px" class="small">Közös ezekkel <span class="mute">(ha senkit nem jelölsz, annak a kiadása lesz, aki fizette)</span>:</div>
-    <div>${S.people.map(p => `<button type="button" class="chip ${(E.shared_by || []).includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" data-act="reShare" data-p="${p.id}">${h(p.name)}</button>`).join('')}</div>
+    <div style="margin:12px 0 4px" class="small">Ki használja? <span class="mute">„Aki fizette”: annak a saját kiadása, akinek a kártyájáról ment. „Mindenki”: közös, egyenlően elosztva. Vagy jelöld ki, kik használják.</span></div>
+    <div class="pills"><button type="button" class="chip payer ${!E.shared_by || !E.shared_by.length ? 'on' : ''}" data-act="reShare" data-p="payer" aria-pressed="${!E.shared_by}">Aki fizette</button><button type="button" class="chip all ${isAll(E.shared_by) ? 'on' : ''}" data-act="reShare" data-p="all" aria-pressed="${isAll(E.shared_by)}">Mindenki</button><span class="pillsep"></span>${S.people.map(p => { const on = !isAll(E.shared_by) && (E.shared_by || []).includes(p.id); return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" data-act="reShare" data-p="${p.id}" aria-pressed="${on}">${h(p.name)}</button>`; }).join('')}</div>
     <h3 style="margin:16px 0 6px">Próba a meglévő tételeken</h3><div id="rePrev">${rulePreview()}</div>
     <div class="row end" style="margin-top:14px"><button class="b" data-act="reCancel">Mégse</button><button class="b p" data-act="reSave">Mentés</button></div></div>` : '';
   return `<div class="card"><h2 style="margin-top:0">Hogyan működnek a szabályok?</h2>
@@ -1405,7 +1408,13 @@ M.addEventListener('click', async e => {
     case 'addRule': ui.ruleEd = { id: uid(), match: '', category: '', shared_by: null }; render(); document.getElementById('reMatch').focus(); return;
     case 'ruleEdit': { const r = S.rules.find(x => x.id === id); ui.ruleEd = { ...r, shared_by: r.shared_by ? [...r.shared_by] : null }; render(); document.getElementById('reMatch').focus(); return; }
     case 'reCancel': ui.ruleEd = null; break;
-    case 'reShare': { const E = ui.ruleEd, p = el.dataset.p; let x = E.shared_by || []; x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; E.shared_by = x.length ? x : null; el.classList.toggle('on'); return; }
+    case 'reShare': {
+      const E = ui.ruleEd, p = el.dataset.p;
+      if (p === 'payer') E.shared_by = null;
+      else if (p === 'all') E.shared_by = S.people.map(x => x.id);
+      else { let x = isAll(E.shared_by) ? [] : (E.shared_by || []); x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; E.shared_by = x.length ? x : null; }
+      const m = document.getElementById('reMatch'); if (m) E.match = m.value; break;
+    }
     case 'reSave': {
       const E = ui.ruleEd; E.match = E.match.trim();
       if (!E.match) { toast('Írd be, mit keressen a leírásban.', true); return; }
