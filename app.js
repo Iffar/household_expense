@@ -253,9 +253,11 @@ function render() {
   const n = S.tx.filter(t => t.amount < 0 && !t.category).length;
   const b = document.getElementById('untagBadge'); b.hidden = !n; b.textContent = n;
   const na = (S.settings.advances || []).filter(a => advOpen(a).length).length, ab = document.getElementById('advBadge'); ab.hidden = !na; ab.textContent = na;
-  const views = { advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData };
+  const views = { advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
   const needsData = ['overview', 'balance', 'categories', 'people', 'regular'].includes(ui.page) && !S.tx.length;
-  document.getElementById('main').innerHTML = `<div class="wrap">${needsData ? vWelcome() : views[ui.page]()}</div>`;
+  const wn = document.getElementById('wizNav'); if (wn) wn.hidden = !(S.role === 'admin' && !obDone());
+  const fab = document.getElementById('fab'); if (fab) fab.hidden = S.canEdit === false || ui.page === 'welcome';
+  document.getElementById('main').innerHTML = `<div class="wrap">${needsData ? (S.role === 'admin' && !obDone() ? vWizard() : vWelcome()) : views[ui.page]()}</div>`;
   const on = document.querySelector('#side [data-page].on');
   document.getElementById('topTitle').textContent = on ? on.firstChild.textContent.trim() : 'Háztartás';
   saveUi();
@@ -291,6 +293,114 @@ function vWelcome() {
     <span class="n">2</span><span>Az <a class="lnk" data-go="import">Importálás</a> oldalon töltsd be a bankok kivonatfájljait (CSV vagy Excel).</span>
     <span class="n">3</span><span>A <a class="lnk" data-go="tx">Tranzakciók</a> oldalon add meg a kategóriát, és hogy kik használják az adott dolgot.</span>
   </div><div class="row" style="margin-top:16px"><button class="b p" data-go="${done1 ? 'import' : 'accts'}">${done1 ? 'Kivonat importálása' : 'Első kártya felvétele'}</button></div></div><p class="small mute">${S.demo ? 'Próba mód: az adatok csak ebben a böngészőben vannak.' : 'Minden adat a saját Google Drive-odban lévő táblázatban van: ' + h(S.title)}</p>`;
+}
+
+// ---------- FIRST-RUN GUIDE ----------
+// Progress lives in settings.onboard {step, done}. Households that already have data and never saw the guide count as done.
+const ob = () => S.settings.onboard || {};
+const obDone = () => !!ob().done || (S.tx.length > 0 && ob().step === undefined);
+async function setOb(o) { S.settings.onboard = { ...ob(), ...o }; await call('setSetting', 'onboard', S.settings.onboard); }
+const WIZ = [['people', 'Kik vagytok?'], ['accts', 'Kártyák és számlák'], ['import', 'Első kivonat'], ['done', 'Kész']];
+function vWizard() {
+  const step = Math.max(0, Math.min(ob().step || 0, WIZ.length - 1)), k = WIZ[step][0];
+  const bar = `<ol class="wiz">${WIZ.map(([, l], i) => `<li class="${i < step ? 'ok' : i === step ? 'on' : ''}"><button type="button" data-act="wizGo" data-v="${i}"><span class="n">${i < step ? '✓' : i + 1}</span>${l}</button></li>`).join('')}</ol>`;
+  let body = '';
+  if (k === 'people') body = `<h2>Kik élnek a háztartásban?</h2>
+    <p class="small">Írd be mindenkinek a nevét, aki a közös költésekben részt vesz. A közös tételeket köztük osztja el az app. Google-fiók nem kell hozzá, a meghívást később is elintézheted a <b>Személyek és meghívás</b> oldalon.</p>
+    <table>${S.people.map(p => `<tr><td style="width:34px">${pdot(p.id)}</td><td><input type="text" data-act="pname" data-id="${p.id}" value="${h(p.name)}" aria-label="Név" style="width:100%;max-width:320px"></td><td class="n">${S.people.length > 1 && !S.tx.some(t => t.payer === p.id) && !S.accounts.some(a => a.owner === p.id) ? `<button class="x" data-act="delPerson" data-id="${p.id}" title="Eltávolítás" aria-label="Eltávolítás">✕</button>` : ''}</td></tr>`).join('')}</table>
+    <div class="row" style="margin-top:10px"><button class="b small" data-act="addPerson">+ Még valaki</button></div>`;
+  if (k === 'accts') body = `<h2>Milyen kártyákkal fizettek?</h2>
+    <p class="small">Vegyél fel minden bankkártyát vagy számlát, amelyről a háztartás költ, és add meg, kié. Ami egy kártyáról ment, az a gazdája kiadásaként számít. A készpénzt nem kell felvenni, azt a jobb alsó <b>+</b> gombbal rögzítheted.</p>
+    ${S.accounts.length ? `<table>${S.accounts.map(a => `<tr><td>${pdot(a.owner)}<b>${h(a.name)}</b></td><td class="small mute">${h(a.bank)}, ${h(pname(a.owner))}</td><td class="n"><button class="x" data-act="delAcct" data-id="${a.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : ''}
+    <div class="fields" style="margin-top:12px"><label>Név<input type="text" id="naName" placeholder="pl. ${h((S.people[0] || {}).name || 'Saját')} OTP kártya"></label><label>Bank<select id="naBank">${['OTP', 'Erste', 'Wise', 'Revolut', 'Egyéb'].map(b => `<option>${b}</option>`).join('')}</select></label><label>Kié<select id="naOwner">${personOpts((myPerson() || S.people[0] || {}).id)}</select></label><div class="act"><button class="b p" data-act="addAcct" data-wiz="1">Hozzáadás</button></div></div>`;
+  if (k === 'import') { const n = S.tx.filter(t => !isSummary(t)).length; body = `<h2>Töltsd be az első kivonatot</h2>
+    <p class="small">A netbankban vagy a bank appjában keresd a <b>számlatörténet exportálása</b> lehetőséget (CSV vagy Excel). Az OTP-nél és az Erstében a netbank tranzakciós listájánál, a Revolutnál és a Wise-nál a kivonat (Statement) menüben találod. Az első importnál megadod, melyik oszlop mit jelent, és ezt az app megjegyzi.</p>
+    ${n ? `<p class="note small"><b>✓ ${n} tétel már bent van.</b> Importálhatsz még, vagy mehetsz tovább.</p>` : ''}
+    <div class="row"><button class="b ${n ? '' : 'p'}" data-act="wizImport">Importálás megnyitása</button>${S.accounts.length ? '' : '<span class="small warn">Előbb vegyél fel legalább egy kártyát (2. lépés).</span>'}</div>
+    <p class="small mute">Ha most nincs kéznél kivonat, ugorj tovább, és később az <b>Importálás</b> menüben pótolhatod.</p>`; }
+  if (k === 'done') body = `<h2>Kész is! Pár tipp a folytatáshoz</h2>
+    <div class="steps"><span class="n">1</span><span>A <a class="lnk" data-go="tx">Tranzakciók</a> oldalon add meg a besorolatlan tételek kategóriáját, és hogy kik használják. A <b>Megjegyez</b> gombbal szabály lesz belőle, így legközelebb magától megy.</span>
+    <span class="n">2</span><span>A <a class="lnk" data-go="setCats">Kategóriák és szabályok</a> oldalon beállíthatod, melyik kategória alapból kié (például a közművek mindenkié).</span>
+    <span class="n">3</span><span>A <a class="lnk" data-go="setPeople">Személyek és meghívás</a> oldalon meghívhatod a családot, hogy ők is lássák vagy töltsék a kiadásokat.</span>
+    <span class="n">4</span><span>Ha elakadsz, a <a class="lnk" data-go="help">Súgó</a> mindent elmagyaráz, és az oldalak címe melletti <b>?</b> is oda visz.</span></div>`;
+  const last = step === WIZ.length - 1;
+  return `<h1>Első lépések</h1><p class="lead">Négy rövid lépés, és kész a háztartásod. Bármikor abbahagyhatod: legközelebb innen folytatod.</p>${bar}
+  <div class="card">${body}
+    <div class="row" style="margin-top:18px">${step ? '<button class="b" data-act="wizStep" data-d="-1">Vissza</button>' : ''}<span class="spacer"></span>${last ? '' : '<a class="lnk small" data-act="wizSkip">Kihagyom a bevezetőt</a>'}<button class="b p" data-act="${last ? 'wizFinish' : 'wizStep'}" data-d="1">${last ? 'Befejezés' : 'Tovább'}</button></div></div>`;
+}
+
+// ---------- QUICK CASH ENTRY ----------
+async function quickCash() {
+  const el = document.getElementById('modal'), back = document.activeElement;
+  const me = (myPerson() || S.people[0] || {}).id;
+  const st = { use: 'cat', payer: me };
+  const pills = () => `<button type="button" class="chip ${st.use === 'cat' ? 'on' : ''}" data-u="cat" title="A kategória alapértéke dönt">Kategória szerint</button><button type="button" class="chip payer ${st.use === 'payer' ? 'on' : ''}" data-u="payer">Aki fizette</button><button type="button" class="chip all ${st.use === 'all' ? 'on' : ''}" data-u="all">Mindenki</button>${S.people.map(p => { const on = Array.isArray(st.use) && st.use.includes(p.id); return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" data-u="${p.id}">${h(p.name)}</button>`; }).join('')}`;
+  el.innerHTML = `<div class="mbox qcash" role="dialog" aria-modal="true" aria-labelledby="qcT"><h3 id="qcT">Készpénzes költés</h3>
+    <div class="qamt"><input type="text" id="qcAmt" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Összeg"><span>Ft</span></div>
+    <label class="ql">Kategória<select id="qcCat">${catOpts('')}</select></label>
+    <label class="ql"><span>Mire? <span class="mute" style="font-weight:400">(nem kötelező)</span></span><input type="text" id="qcDesc" placeholder="pl. piac, fodrász"></label>
+    <div class="ql">Ki használja?<div class="pills" id="qcUse">${pills()}</div></div>
+    <div class="qrow"><label class="ql">Ki fizette<select id="qcPayer">${personOpts(me)}</select></label><label class="ql">Mikor<input type="date" id="qcDate" value="${today()}"></label></div>
+    <div class="row end" style="margin-top:14px"><button class="b" id="mNo">Mégse</button><button class="b p" id="mYes">Mentés</button></div></div>`;
+  el.hidden = false; document.getElementById('qcAmt').focus();
+  document.getElementById('qcUse').onclick = e => { const b = e.target.closest('[data-u]'); if (!b) return; const u = b.dataset.u; if (['cat', 'payer', 'all'].includes(u)) st.use = u; else { let x = Array.isArray(st.use) ? st.use : []; x = x.includes(u) ? x.filter(y => y !== u) : [...x, u]; st.use = x.length ? x : 'cat'; } document.getElementById('qcUse').innerHTML = pills(); };
+  const res = await new Promise(res => {
+    const key = e => { if (e.key === 'Escape') { document.removeEventListener('keydown', key); res(null); } if (e.key === 'Enter' && e.target.id === 'qcAmt') { e.preventDefault(); document.getElementById('qcCat').focus(); } };
+    document.addEventListener('keydown', key);
+    el.onclick = e => { if (e.target.id === 'mNo' || e.target === el) { document.removeEventListener('keydown', key); res(null); } if (e.target.id === 'mYes') {
+      const amt = Parse.amount(document.getElementById('qcAmt').value);
+      if (!amt) { toast('Írd be az összeget.', true); document.getElementById('qcAmt').focus(); return; }
+      document.removeEventListener('keydown', key);
+      res({ amt: Math.abs(amt), cat: document.getElementById('qcCat').value || null, desc: document.getElementById('qcDesc').value.trim(), payer: document.getElementById('qcPayer').value, date: document.getElementById('qcDate').value || today() });
+    } };
+  });
+  el.hidden = true; el.innerHTML = ''; el.onclick = null; if (back && back.focus) back.focus();
+  if (!res) return;
+  const nt = { id: uid(), accountId: 'manual', payer: res.payer, date: res.date, amount: -res.amt, currency: 'HUF', desc: res.desc || (res.cat ? 'Készpénz: ' + catName(res.cat) : 'Készpénzes költés'), category: res.cat, sharedBy: null, splitSrc: '', manual: true };
+  if (st.use === 'payer') { nt.splitSrc = 'manual'; }
+  else if (st.use === 'all') { nt.sharedBy = S.people.map(p => p.id); nt.splitSrc = 'manual'; }
+  else if (Array.isArray(st.use)) { nt.sharedBy = st.use.length === 1 && st.use[0] === nt.payer ? null : [...st.use]; nt.splitSrc = 'manual'; }
+  else if (nt.category) catDefault(nt);
+  await call('addTx', [nt]); S.tx.push(nt);
+  toast(`Rögzítve: ${fmt(res.amt)}${nt.category ? ', ' + catName(nt.category) : ''}.`, { action: { label: 'Visszavonás', fn: async () => { await call('deleteTx', nt.id); S.tx = S.tx.filter(x => x.id !== nt.id); render(); } } });
+  render();
+}
+
+// ---------- HELP ----------
+const helpQ = sec => `<a class="helpq" data-act="help" data-s="${sec}" title="Súgó ehhez" aria-label="Súgó ehhez" role="button" tabindex="0">?</a>`;
+const HELP = [
+  ['start', 'Hogyan működik?', `<p>Az app a bankkivonatokból összegyűjti, ki mire költött, és kiszámolja, ki mennyit fizetett a közös dolgokból. Az adatok egy Google-táblázatban vannak, a te Google Drive-odon: az app csak azt a táblázatot látja, amit ő maga hozott létre, vagy amit megnyitottál vele.</p>
+    <p>A menete: felveszed a személyeket és a kártyákat, betöltöd a kivonatokat, besorolod a tételeket (kategória, és hogy kik használják), és a kimutatások maguktól elkészülnek. Az <b>Első lépések</b> bevezető végigvezet ezen, az <b>Általános</b> oldalról újra megnyithatod.</p>`],
+  ['import', 'Importálás', `<p>A bank appjából vagy netbankjából töltsd le a számlatörténetet CSV vagy Excel formában, és húzd be az Importálás oldalra. Előtte válaszd ki, melyik kártya kivonata. Az első alkalommal megadod, melyik oszlop a dátum, az összeg és a leírás, és ezt az app kártyánként megjegyzi.</p>
+    <p>Ha ugyanazt az időszakot kétszer töltöd be, a már meglévő tételeket nem veszi fel újra. Egy rosszul sikerült importot a <b>Korábbi importok</b> listában egyben törölhetsz.</p>`],
+  ['cats', 'Kategóriák és csoportok', `<p>Minden kiadás kap egy kategóriát (például Élelmiszer), a kategóriák pedig csoportokba tartoznak (például Étel). A kimutatások csoportonként és kategóriánként is összesítenek. A <b>Kategóriák</b> fülön a ⠿ fogantyúval húzva rendezheted őket, egy kategóriát másik csoportba is áthúzhatsz.</p>
+    <p>A <b>⊘ Kihagyva</b> különleges kategória: ami ide kerül, az sehol nem számít bele a költésekbe. Ide valók például a saját számlák közötti átutalások és a megtakarítás.</p>`],
+  ['split', 'Ki használja? A közös és a saját költés', `<p>Minden kiadásnál megadhatod, kik használják az adott dolgot. Ha egy ember, akkor az ő saját költése. Ha többen, akkor közös, és egyenlően oszlik meg köztük. Alapból annak a kiadása, aki fizette (akinek a kártyájáról ment).</p>
+    <p>Hogy egy tétel kié, azt ez a sorrend dönti el:</p>
+    <ol><li><b>Kézzel</b> a tételnél beállított érték mindig nyer.</li><li>Ha nincs ilyen, a <b>szabály</b>, ha megadja, kik használják.</li><li>Ha a szabály nem mondja meg, a <b>kategória alapértéke</b> (Kategóriák fül, „Ki használja” oszlop).</li><li>Ha az sincs: <b>aki fizette</b>.</li></ol>
+    <p>A tételek alatt kis felirat mutatja, honnan jött a beállítás: „szabályból”, „a kategória alapértéke” vagy „kézzel állítva”.</p>`],
+  ['rules', 'Szabályok', `<p>A szabályokkal a hasonló tételek maguktól kapnak kategóriát. Egy szabály egy mondat: <i>ha a leírásban szerepel ez a szöveg, akkor ez a kategória</i>, és ha kell, kik használják. A kis- és nagybetű nem számít.</p>
+    <p>A szabályok csak a még besorolatlan tételekre hatnak, amit kézzel beállítottál, azt nem írják felül. Ha több szabály is illik, a listában előrébb álló nyer. A listában bármelyik részre kattintva helyben módosíthatsz, a <b>Próba</b> gomb pedig megmutatja, mely tételekre illik. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p>
+    <p>A „ki használja” résznél a <b>Nincs</b> azt jelenti, hogy a szabály csak a kategóriát adja meg, a szétosztásról a kategória alapértéke dönt.</p>`],
+  ['bankcat', 'Banki kategóriák', `<p>Néhány bank (például az OTP) a kivonatban minden tételhez saját kategóriát ír, például „Vendéglátás”. A <b>Számlák</b> oldalon megadhatod, hogy ezek melyik kategóriának feleljenek meg. Ha egy tételre nincs szabály, ez alapján kap kategóriát. A lista az importokkal magától bővül.</p>`],
+  ['incoming', 'Bejövő pénz', `<p>A bejövő tételeket (fizetés, visszautalás, feltöltés) az app mindig elmenti, de költésként sosem számolja. Kártyánként a <b>Számlák</b> oldalon kapcsolhatod ki, hogy látszódjanak-e. Bekapcsolva ezekből ismeri fel a megelőlegezések visszafizetéseit és a saját számlák közötti átvezetéseket.</p>`],
+  ['balance', 'Ki következik?', `<p>A közös költéseknél nincs közös kassza: mindig valaki fizet a saját kártyájával. Az app összeadja, ki mennyit fizetett a közös dolgokból, és mennyi lett volna a része. Akinek a legkevesebbet fizetett a részéhez képest, az következik.</p>
+    <p>Ha valaki átutal a másiknak, hogy kiegyenlítsék, azt ezen az oldalon rögzítheted, és beszámít az egyenlegbe.</p>`],
+  ['advances', 'Megelőlegezések', `<p>Ha kifizetsz valamit másoknak is (például egy közös pizzát a barátoknak), a Tranzakciók oldalon a 👥 gombbal megadhatod, ki mennyivel tartozik. A kimutatásokban csak a ti részetek számít.</p>
+    <p>A <b>Megelőlegezések</b> oldal név vagy összeg alapján felajánlja a beérkező visszautalásokat (60 napon belül): „Ez az” gombbal párosíthatod, készpénznél a „Készpénzben megkaptam” gombot használd. A gyakori társaságot csoportként elmentheted, és egy kattintással betöltheted.</p>`],
+  ['transfer', 'Belső átutalások', `<p>Ha a saját számláitok között mozgatsz pénzt (például OTP-ről Revolutra), az nem költés. Az app ezeket párosítja (egy kiadás és egy ugyanakkora bejövő tétel a háztartás egy másik számláján), illetve kulcsszavak és banknevek alapján felajánlja. A jelölt tételek a <b>Kihagyva</b> kategóriába kerülnek. A felismerés szabályait a <b>Belső átutalás</b> fülön állíthatod.</p>`],
+  ['cash', 'Készpénz', `<p>A készpénzes költés nem jelenik meg a kivonatban. Rögzítsd a jobb alsó sarokban lévő <b>+</b> gombbal: összeg, kategória, kik használják, és kész. Telefonon is pár másodperc.</p>`],
+  ['regular', 'Rendszeres kiadások', `<p>Az app magától megkeresi a nagyjából azonos összeggel, rendszeresen ismétlődő tételeket (előfizetések, rezsi, biztosítás), és szól, ha egy közüzemi számla a szokásosnál jóval magasabb.</p>`],
+  ['roles', 'Szerepkörök és meghívás', `<p>A <b>Személyek és meghívás</b> oldalon Google-fiók alapján hívhatod meg a családtagokat. Háromféle hozzáférés van:</p>
+    <ul><li><b>Megtekintő</b>: csak a kimutatásokat látja.</li><li><b>Tag</b>: egy személyhez kötött, importálhat a saját kártyáira, besorolhat, szabályt készíthet.</li><li><b>Admin</b>: mindent beállíthat. A táblázat tulajdonosa mindig admin.</li></ul>
+    <p>A barátoknak az appot is odaadhatod (Általános oldal): ők a saját háztartásukat a saját Drive-jukon kezelik, a ti adataitokat nem látják.</p>`],
+  ['archive', 'Év lezárása', `<p>Ha egy év már lezárult, az <b>Általános</b> oldalon átteheted a tételeit egy külön archív táblázatba, így a fő táblázat gyors marad. A kimutatásokban az év havi összesítőként megmarad, és bármikor újranyithatod.</p>`],
+  ['fx', 'Devizás tételek', `<p>Az euróban vagy más devizában fizetett tételek forintértékét az app egyszer, a tétel saját napjának hivatalos (EKB) árfolyamán rögzíti, és később sem számolja át. Ehhez csak a devizanemet és a dátumot kérdezi le, más adatot nem küld el. Ha egy napra nincs árfolyam, a tételre kattintva te is megadhatod.</p>`],
+];
+function vHelp() {
+  return `<h1>Súgó</h1><p class="lead">Rövid magyarázat az app minden részéhez. Az oldalak címe mellett lévő <b>?</b> ide hoz, a megfelelő részhez.</p>
+  <div class="card helptoc">${HELP.map(([k, t]) => `<a class="lnk" data-act="help" data-s="${k}">${t}</a>`).join('')}</div>
+  ${HELP.map(([k, t, b]) => `<section class="card helps" id="h-${k}"><h2>${t}</h2>${b}</section>`).join('')}`;
 }
 
 // ---------- OVERVIEW ----------
@@ -366,7 +476,7 @@ function vBalance() {
   const cre = [...B.order].reverse().filter(p => B.net[p.id] > 0.5).map(p => ({ id: p.id, v: B.net[p.id] }));
   const sug = []; let i = 0, j = 0;
   while (i < deb.length && j < cre.length) { const x = Math.min(deb[i].v, cre[j].v); sug.push({ from: deb[i].id, to: cre[j].id, v: Math.round(x) }); deb[i].v -= x; cre[j].v -= x; if (deb[i].v < 0.5) i++; if (cre[j].v < 0.5) j++; }
-  return `<h1>Ki következik?</h1><p class="lead">Ki mennyit fizetett a közös dolgokból, és ehhez képest mennyi lett volna a része.</p>
+  return `<h1>Ki következik? ${helpQ('balance')}</h1><p class="lead">Ki mennyit fizetett a közös dolgokból, és ehhez képest mennyi lett volna a része.</p>
   <div class="segs" style="margin-bottom:16px"><button class="seg ${ui.balAll ? 'on' : ''}" data-act="balAll" data-v="1">Kezdettől fogva</button><button class="seg ${!ui.balAll ? 'on' : ''}" data-act="balAll" data-v="0">Csak egy időszak</button></div>
   ${ui.balAll ? '' : periodBar('rep')}
   ${nextPayerHero(B, false)}
@@ -460,7 +570,7 @@ function vTx() {
   const emptyMsg = F.q ? empty(`Nincs „${h(F.q)}” szöveget tartalmazó tétel.`, '', '<button class="b small" data-act="clearQ">Keresés törlése</button>')
     : F.status === 'untagged' ? empty('Minden tétel be van sorolva.', '<div class="small">Ebben az időszakban nincs teendő. Szép munka!</div>', '<button class="b small" data-go="overview">Áttekintés</button>')
     : empty('Nincs ilyen tétel ebben az időszakban.', '', `<button class="b small" data-act="preset" data-k="tx" data-p="all">Teljes időszak</button><button class="b small" data-go="import">Importálás</button>`);
-  return `<h1>Tranzakciók</h1><p class="lead">Jelöld be, kik használják az adott dolgot: ha több embert jelölsz, közös lesz, és egyenlően oszlik meg köztük. A <b>Megjegyez</b> gomb szabályt készít, így a hasonló tételek legközelebb maguktól besorolódnak.</p>
+  return `<h1>Tranzakciók ${helpQ('split')}</h1><p class="lead">Jelöld be, kik használják az adott dolgot: ha több embert jelölsz, közös lesz, és egyenlően oszlik meg köztük. A <b>Megjegyez</b> gomb szabályt készít, így a hasonló tételek legközelebb maguktól besorolódnak.</p>
   ${periodBar('tx')}
   <div class="segs" style="margin-bottom:12px">${sts.map(([k, l]) => `<button class="seg ${F.status === k ? 'on' : ''}" data-act="txStatus" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="row" style="margin-bottom:14px">
@@ -496,7 +606,7 @@ function txRow(t) {
 const myPerson = () => S.people.find(x => x.email && S.me && lc(x.email) === lc(S.me.emailAddress));
 function myDefaultAcct() { const me = myPerson(); const a = me && S.accounts.find(x => x.owner === me.id); return a ? a.id : null; }
 function vImport() {
-  const head = `<h1>Importálás</h1><p class="lead">Töltsd le a bank appjából vagy netbankjából a számlakivonatot CSV vagy Excel formában, és add meg itt. A fájlt csak ez az oldal olvassa a gépeden. Ha ugyanazt az időszakot kétszer töltöd be, a már meglévő tételeket kihagyja.</p>`;
+  const head = `<h1>Importálás ${helpQ('import')}</h1><p class="lead">Töltsd le a bank appjából vagy netbankjából a számlakivonatot CSV vagy Excel formában, és add meg itt. A fájlt csak ez az oldal olvassa a gépeden. Ha ugyanazt az időszakot kétszer töltöd be, a már meglévő tételeket kihagyja.</p>`;
   if (!myAccounts().length && S.role === 'member') return head + `<div class="card">${empty('Még nincs kártyád felvéve.', '<div class="small">Előbb add meg, melyik kártyáról töltesz be kivonatot.</div>', '<button class="b p" data-go="accts">Kártya felvétele</button>')}</div>`;
   if (!S.accounts.length) return head + `<div class="card">${empty('Előbb vegyél fel egy bankszámlát vagy kártyát.', '<div class="small">Így tudja az app, kié a kivonat, és ki fizette a tételeket.</div>', '<button class="b p" data-go="accts">Számla felvétele</button>')}</div>`;
   const I = ui.imp;
@@ -637,7 +747,7 @@ function vSetPeople() {
       <label class="small"><input type="checkbox" id="invAdmin"> admin</label>
       <button class="b p" data-act="invite">Meghívás</button></div>
     <p class="small mute" style="margin:8px 0 0">Aki egy személyhez van kötve, az <b>tag</b>: importálhat a saját kártyáira, besorolhat, szabályt menthet. Akit nem kötsz személyhez, az <b>megtekintő</b>: csak a kimutatásokat látja. Az <b>admin</b> mindent kezelhet. A tagok és adminok Google-szerkesztők, így a táblázatot a Google Táblázatokban közvetlenül is módosíthatnák.</p></div>` : '';
-  return `<h1>Személyek és meghívás</h1><p class="lead">Kik élnek a háztartásban, és ki melyik Google-fiókkal fér hozzá.</p>
+  return `<h1>Személyek és meghívás ${helpQ('roles')}</h1><p class="lead">Kik élnek a háztartásban, és ki melyik Google-fiókkal fér hozzá.</p>
   ${invite}
   <div class="card"><h2>Tagok és hozzáférések</h2>${memberTable(used)}
     <div class="row" style="margin-top:12px"><button class="b" data-act="addPerson">+ Személy</button></div></div>
@@ -671,7 +781,7 @@ function vSetCats() {
   const tabs = `<div class="segs" style="margin-bottom:16px">${[['cats', 'Kategóriák'], ['rules', `Szabályok (${S.rules.length})`], ['transfer', 'Belső átutalás']].map(([k, l]) => `<button class="seg ${tab === k ? 'on' : ''}" data-act="catTab" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (tab === 'transfer') {
     const C = trCfg();
-    return `<h1>Kategóriák és szabályok</h1>${tabs}
+    return `<h1>Kategóriák és szabályok ${helpQ('transfer')}</h1>${tabs}
   <div class="card"><h2>Belső átutalások felismerése</h2><p class="small mute">Ezek alapján keresi az app a saját számlák közötti átutalásokat (például OTP-ről Revolutra), hogy ne számítsanak költésnek.</p>
     <h3>1. Párosítás (biztos, magától jelöli)</h3><p class="small">Egy kiadás és egy ugyanakkora bejövő tétel a háztartás egy másik számláján.</p>
     <div class="fields"><label>Legfeljebb ennyi nap eltérés<input type="number" min="0" max="30" step="1" data-act="trSet" data-id="days" value="${C.days}" style="width:110px"></label>
@@ -683,10 +793,10 @@ function vSetCats() {
     <textarea data-act="trSet" data-id="words" rows="10" style="width:100%;max-width:420px;font:inherit;padding:8px 10px;border:1px solid #cfd5d1;border-radius:8px">${h(C.words.join('\n'))}</textarea>
     <div class="row" style="margin-top:14px"><button class="b small" data-act="trReset">Alapbeállítás visszaállítása</button><button class="b small" data-act="reviewTransfers">Gyanús tételek megnézése (${transferCandidates().length})</button></div></div>`;
   }
-  if (tab === 'cats') return `<h1>Kategóriák és szabályok</h1>${tabs}${vCatGroups()}
+  if (tab === 'cats') return `<h1>Kategóriák és szabályok ${helpQ('cats')}</h1>${tabs}${vCatGroups()}
   <div class="card sys"><h2>⊘ Kihagyva <span class="small mute" style="font-weight:400">rendszer-kategória, nem módosítható</span></h2>
     <p class="small" style="margin:0">Ami ide kerül, az <b>semmilyen kimutatásba és egyenlegbe nem számít bele</b>: se a költésekbe, se a „Ki következik?” számításba. Ide valók a nem valódi költések: saját számlák közötti átutalás, megtakarításba tett pénz, készpénzfelvétel, amit később tételesen rögzítesz. A Tranzakciók oldalon ezek áthúzva, halványan látszanak, és a „Kihagyott / bejövő” szűrővel találod meg őket.</p></div>`;
-  return `<h1>Kategóriák és szabályok</h1>${tabs}${vRules()}`;
+  return `<h1>Kategóriák és szabályok ${helpQ('rules')}</h1>${tabs}${vRules()}`;
 }
 const catPills = (u, none = 'nincs alapérték') => !u || !u.length ? `<span class="small mute nodef">${none}</span>` : usePills(useToShared(u));
 function catUseCell(c) {
@@ -867,7 +977,7 @@ function vAccts() {
   const cnt = b => S.tx.filter(t => t.accountId === a.id && t.bankCat === b).length;
   const catRow = b => `<tr><td>${h(b)}</td><td class="n">${cnt(b) || ''}</td><td><select data-act="catmap" data-id="${h(b)}" aria-label="Kategória az appban">${catOpts(catMapOf(a)[b] || '')}</select></td></tr>`;
   const used = cats.filter(b => cnt(b)), unused = cats.filter(b => !cnt(b));
-  return `<h1>${title}</h1><p class="lead">${S.role === 'admin' ? 'Minden számla és kártya, a saját banki kategória-párosításukkal.' : 'A saját kártyáid és a hozzájuk tartozó banki kategória-párosítás.'}</p>
+  return `<h1>${title} ${helpQ('bankcat')}</h1><p class="lead">${S.role === 'admin' ? 'Minden számla és kártya, a saját banki kategória-párosításukkal.' : 'A saját kártyáid és a hozzájuk tartozó banki kategória-párosítás.'}</p>
   ${tabs}
   <div class="card"><h2>A számla adatai</h2><div class="fields">
     <label>Név<input type="text" data-act="aname" data-id="${a.id}" value="${h(a.name)}"></label>
@@ -895,11 +1005,12 @@ async function setAdmin(email, on) {
 }
 function vSetData() {
   const link = location.origin + location.pathname;
-  return `<h1>Általános</h1><p class="lead">A háztartás táblázata, a szereped, a lezárt évek és a többi általános beállítás.</p>
+  return `<h1>Általános ${helpQ('archive')}</h1><p class="lead">A háztartás táblázata, a szereped, a lezárt évek és a többi általános beállítás.</p>
   ${S.demo ? `<div class="card"><h2>Próba mód</h2><p>Most bejelentkezés nélkül próbálod az appot: az adatok csak ebben a böngészőben vannak, és senki más nem látja őket.</p><button class="b p" data-act="exitDemo">Kilépés a próba módból</button></div>` : `
   <div class="card"><h2>${h(S.title)}</h2><p>Minden adat ebben a Google-táblázatban van. A Google minden módosítást megőriz (a táblázatban: Fájl → Verzióelőzmények), így bármikor vissza lehet állni egy korábbi állapotra. Kézzel ne rendezd át a sorokat.</p>
     <div class="row"><a class="b" href="${h(S.url)}" target="_blank" rel="noopener">Megnyitás a Google Táblázatokban</a><button class="b" data-act="switchHh">Másik háztartás</button><button class="b" data-act="signOut">Kijelentkezés</button></div></div>
 `}
+  ${S.role === 'admin' ? `<div class="card"><h2>Bevezető</h2><p class="small">A négy lépéses bevezető végigvezet a személyeken, a kártyákon és az első importon. Új háztartásnál magától indul.</p><button class="b" data-act="wizReopen">Bevezető megnyitása</button></div>` : ''}
   <div class="card"><h2>A szereped: ${{ admin: 'admin', member: 'tag', viewer: 'megtekintő' }[S.role]}</h2><p class="small" style="margin-bottom:${S.role === 'admin' && !S.demo ? '12px' : '0'}">${{
     admin: 'Mindent kezelhetsz: személyeket, meghívást, kategóriákat, szabályokat és a beállításokat.',
     member: 'Importálhatsz a saját kártyáidra, besorolhatsz és szabályt menthetsz. A beállításokat az admin kezeli.',
@@ -1029,7 +1140,7 @@ function vRegular() {
   const ms = utilMonths(), max = Math.max(1, ...ms.map(m => m.v)), short = v => v >= 1e6 ? (v / 1e6).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' M' : v >= 1000 ? Math.round(v / 1000) + ' e' : Math.round(v) + '';
   const spikes = ms.filter(m => m.spike), rec = recurring(), active = rec.filter(r => !r.late);
   const cid = utilCat();
-  return `<h1>Rendszeres kiadások</h1><p class="lead">A rezsi alakulása, és amit rendszeresen fizettek: előfizetések, számlák, biztosítások.</p>
+  return `<h1>Rendszeres kiadások ${helpQ('regular')}</h1><p class="lead">A rezsi alakulása, és amit rendszeresen fizettek: előfizetések, számlák, biztosítások.</p>
   <div class="card"><h2>Közművek havonta</h2>
     ${spikes.length ? spikes.map(m => `<p class="note warn small">${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}, ez ${Math.round((m.v / m.avg - 1) * 100)}%-kal több az előző hónapok átlagánál (${fmt(m.avg)}). <a class="lnk" data-act="utilMonth" data-y="${m.y}" data-m="${m.m}">Mi volt benne?</a></p>`).join('') : ''}
     ${cid && ms.some(m => m.v) ? `<div class="months">${ms.map(m => `<div class="m ${m.spike ? 'sel' : ''}" data-act="utilMonth" data-y="${m.y}" data-m="${m.m}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><span class="tip">${short(m.v)}</span><div class="col" style="height:${m.v / max * 100}%;${m.spike ? 'background:var(--plum)' : ''}"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div>
@@ -1145,7 +1256,7 @@ function vAdvances() {
   const event = x => `<div class="card"><div class="row"><h2 style="margin:0">${h(x.t.desc)}</h2><span class="spacer"></span>${advOpen(x.a).length ? `<span class="warn small"><b>még ${advOpen(x.a).length} tartozik</b></span>` : '<span class="pos"><b>Rendezve ✓</b></span>'}</div>
     <p class="small mute">${fdate(x.t.date)}, ${pdot(x.t.payer)}${h(pname(x.t.payer))} fizette: ${fmt(hufOf(x.t))}. A tiétek ebből ${fmt(val(x.t))}. <a class="lnk" data-act="advEdit" data-id="${x.t.id}">Szerkesztés</a></p>
     <table>${x.a.items.map(i => person(x.a, i)).join('')}</table></div>`;
-  return `<h1>Megelőlegezések</h1><p class="lead">Amikor ti fizettek ki valamit másoknak is (például egy közös ebédet a barátokkal), és később visszaadják. A kimutatásokban csak a ti részetek számít. Egy tételt a Tranzakciók oldalon a 👥 gombbal jelölhetsz megelőlegezettnek.</p>
+  return `<h1>Megelőlegezések ${helpQ('advances')}</h1><p class="lead">Amikor ti fizettek ki valamit másoknak is (például egy közös ebédet a barátokkal), és később visszaadják. A kimutatásokban csak a ti részetek számít. Egy tételt a Tranzakciók oldalon a 👥 gombbal jelölhetsz megelőlegezettnek.</p>
   ${all.length ? `<div class="stats"><div class="stat ${open.length ? 'attn' : ''}"><div class="l">Még tartoznak nektek</div><div class="v">${fmt(owed)}</div></div><div class="stat"><div class="l">Nyitott</div><div class="v">${open.length}</div></div><div class="stat"><div class="l">Rendezve</div><div class="v">${done.length}</div></div></div>` : ''}
   ${open.map(event).join('') || (all.length ? `<div class="card">${empty('Minden rendezve ✓', '<div class="small">Senki nem tartozik.</div>')}</div>` : `<div class="card">${empty('Még nincs megelőlegezett költés.', '<div class="small">A Tranzakciók oldalon egy kiadás sorában a 👥 gombbal adhatod meg, ki mennyivel tartozik.</div>', '<button class="b" data-go="tx">Tranzakciók</button>')}</div>`)}
   ${done.length ? `<details><summary class="lnk" style="cursor:pointer;margin:6px 0 12px">Rendezett megelőlegezések (${done.length})</summary>${done.map(event).join('')}</details>` : ''}
@@ -1468,6 +1579,13 @@ M.addEventListener('click', async e => {
     case 'addRule': ui.ruleEd = { id: uid(), match: '', category: '', shared_by: null }; render(); document.getElementById('reMatch').focus(); return;
     case 'ruleEdit': { const r = S.rules.find(x => x.id === id); ui.ruleEd = { ...r, shared_by: r.shared_by ? [...r.shared_by] : null }; render(); document.getElementById('reMatch').focus(); return; }
     case 'reCancel': ui.ruleEd = null; break;
+    case 'help': { ui.page = 'help'; render(); const sec = document.getElementById('h-' + el.dataset.s); if (sec) { sec.scrollIntoView({ block: 'start' }); sec.classList.add('flash'); } else document.getElementById('main').scrollTop = 0; return; }
+    case 'wizGo': await setOb({ step: +el.dataset.v }); break;
+    case 'wizStep': await setOb({ step: Math.max(0, (ob().step || 0) + +el.dataset.d) }); document.getElementById('main').scrollTop = 0; break;
+    case 'wizSkip': await setOb({ done: true }); toast('A bevezetőt az Általános oldalon bármikor újra megnyithatod.'); go('overview'); return;
+    case 'wizFinish': await setOb({ done: true }); go(S.tx.length ? 'tx' : 'overview'); return;
+    case 'wizImport': ui.imp = null; go('import'); return;
+    case 'wizReopen': await setOb({ done: false, step: 0 }); go('welcome'); return;
     case 'cUseOpen': ui.cInl = id; break;
     case 'cUseDone': ui.cInl = null; break;
     case 'cUse': { const c = cat(id); if (!c) return; await setCatUse(id, nextCatUse(c.use && c.use.length ? c.use : null, el.dataset.p)); break; }
@@ -1692,7 +1810,7 @@ M.addEventListener('drop', e => { const z = document.getElementById('dropZone');
 
 // ---------- start: sign in, choose household ----------
 const EDIT_PAGES = ['advances', 'tx', 'import', 'setPeople', 'setCats', 'accts'];
-const ADMIN_PAGES = ['setPeople', 'setCats'];
+const ADMIN_PAGES = ['setPeople', 'setCats', 'welcome'];
 const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare', 'rInl', 'rUse', 'cUseOpen', 'cUse', 'grpAdd', 'grpRename', 'grpMove', 'grpDel', 'ruleEdit', 'reSave', 'reShare'];
 const lc = x => String(x || '').toLowerCase();
 function roleOf(S) {
@@ -1778,9 +1896,11 @@ async function enter() {
   updateFx().catch(() => {});
   if (!ui._init) { [ui.from, ui.to] = presetRange('thisM'); ui._init = 1; }
   if (!S.tx.length && !S.accounts.length) ui.page = 'overview';
+  if (S.role === 'admin' && !obDone() && !S.tx.length) ui.page = 'welcome';
   render();
 }
 document.getElementById('hhSwitch').onclick = () => { if (!DB || S.demo) return; document.body.classList.remove('menu'); DB = null; accessCache = null; showStart('household'); };
+document.getElementById('fab').onclick = () => { if (S && S.canEdit !== false) quickCash(); };
 document.getElementById('menuBtn').onclick = () => document.body.classList.toggle('menu');
 document.getElementById('side').addEventListener('click', e => { if (e.target.closest('[data-page]')) document.body.classList.remove('menu'); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -3,7 +3,7 @@ import os, json, sys
 src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'fake_google_test.py')).read()
 exec(src.split('with sync_playwright() as p:')[0])
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
+    b=launch(p)
     ctx=b.new_context(viewport={'width':1300,'height':900}, locale='hu-HU')
     ctx.route('https://accounts.google.com/**',lambda r,q:r.fulfill(status=200,body='',content_type='text/javascript'))
     ctx.route('https://sheets.googleapis.com/**',handle)
@@ -41,6 +41,7 @@ with sync_playwright() as p:
     print('main tx:', [(r[0][:8],r[1],r[3],r[4]) for r in tx[1:] if r])
     after=json.loads(pg.evaluate(snap)); print('after:',after)
     print('SAME net:', all(abs(before['net'][k]-after['net'][k])<0.01 for k in before['net']), 'SAME year total:', before['y25']==after['y25'], 'SAME mar part:', before['mar']==after['mar'])
+    check(all(abs(before['net'][k]-after['net'][k])<0.01 for k in before['net']) and before['y25']==after['y25'] and before['mar']==after['mar'], 'closing a year keeps balances and totals unchanged')
     pg.screenshot(path=T+'arc-setdata.png',full_page=True)
     # tx page hides summaries
     pg.click('[data-page=tx]'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300)
@@ -53,6 +54,7 @@ with sync_playwright() as p:
     pg.screenshot(path=T+'arc-drill.png',full_page=True)
     # import guard
     print('guard:', pg.evaluate("archiveOf('2025')&&archiveOf('2026')===undefined"))
+    check(pg.evaluate("!!archiveOf('2025')"), 'year 2025 is archived')
     # household list hides archive
     pg.evaluate("document.getElementById('hhSwitch').click()"); pg.wait_for_timeout(600)
     print('household list:', pg.inner_text('#hhList').replace('\n',' | '))
@@ -63,14 +65,16 @@ with sync_playwright() as p:
     print('toast:', pg.inner_text('#toast'))
     print('main tx after reopen:', sorted(r[0][:8] for r in tx[1:] if r))
     ro=json.loads(pg.evaluate(snap)); print('SAME after reopen:', ro==before or (all(abs(before['net'][k]-ro['net'][k])<0.01 for k in before['net']) and ro['y25']==before['y25']))
+    check(all(abs(before['net'][k]-ro['net'][k])<0.01 for k in before['net']) and ro['y25']==before['y25'], 'reopening a year restores the same numbers')
     pg.evaluate("localStorage.setItem('hz-tok', JSON.stringify({token:'TOKEN',exp:Date.now()-1000}))"); pg.reload(); pg.wait_for_timeout(500)
     print('expired token -> button:', pg.inner_text('[data-st=signin]'))
     pg.click('[data-st=signin]'); pg.wait_for_timeout(900); print('one click opens household:', pg.inner_text('#hhName'))
     SHEETS['SS1']['trashed']=True; pg.reload(); pg.wait_for_timeout(900)
     print('trashed ->', pg.inner_text('main')[:260].replace('\n',' | '))
+    check('már nem érhető el' in pg.inner_text('main'), 'trashed sheet shows a clear message')
     pg.screenshot(path=T+'gone.png')
     SHEETS['SS1']['trashed']=False; pg.evaluate("localStorage.setItem('hz-sheet','SS1')")
     del SHEETS['SS1']; pg.reload(); pg.wait_for_timeout(900)
     print('deleted ->', pg.inner_text('main')[:200].replace('\n',' | '), '| remembered:', pg.evaluate("localStorage.getItem('hz-sheet')"))
     errs[:]=[e for e in errs if '404' not in e]
-    print('ERRS', errs)
+    finish(errs)

@@ -1,7 +1,21 @@
 import json, re, threading, http.server, functools, urllib.parse, sys
 from playwright.sync_api import sync_playwright
 import os
-WEB=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T=os.environ.get('TEST_FILES','./test-files/')
+WEB=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Fake bank files live in test/fixtures; screenshots go to TEST_OUT (not committed).
+FIX=os.environ.get('TEST_FILES', os.path.join(os.path.dirname(os.path.abspath(__file__)),'fixtures')+'/')
+T=os.environ.get('TEST_OUT','./test-files/'); os.makedirs(T, exist_ok=True)
+CHROME=os.environ.get('CHROME')
+def launch(p): return p.chromium.launch(args=['--no-sandbox'], **({'executable_path':CHROME} if CHROME else {}))
+FAILS=[]
+def check(cond, msg):
+    print(('ok    ' if cond else 'FAIL  ')+msg)
+    if not cond: FAILS.append(msg)
+def finish(errs, allow=()):
+    bad=[e for e in errs if not any(a in e for a in allow)]
+    check(not bad, 'no unexpected page errors %s'%bad)
+    if FAILS: print('\nFAILED (%d):'%len(FAILS)); [print('  -',f) for f in FAILS]; sys.exit(1)
+    print('\nALL CHECKS PASSED')
 class Q(http.server.SimpleHTTPRequestHandler):
     def __init__(self,*a,**k): super().__init__(*a,directory=WEB,**k)
     def log_message(self,*a): pass
@@ -110,7 +124,7 @@ GOOGLE_STUB='''
 window.google={accounts:{oauth2:{initTokenClient:(o)=>({callback:null,requestAccessToken(){setTimeout(()=>this.callback({access_token:'TOKEN',expires_in:3600}),10)}}),revoke(){}}}};
 '''
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
+    b=launch(p)
     mobile='mobile' in sys.argv
     ctx=b.new_context(viewport={'width':390,'height':844} if mobile else {'width':1300,'height':900}, locale='hu-HU', is_mobile=mobile, has_touch=mobile)
     ctx.route('https://accounts.google.com/**',lambda r,q:r.fulfill(status=200,body='',content_type='text/javascript'))
@@ -136,16 +150,18 @@ with sync_playwright() as p:
         pg.fill('#naName',n);pg.select_option('#naBank',bk);pg.select_option('#naOwner',o);pg.click('[data-act=addAcct]');pg.wait_for_timeout(200)
     acct('Én OTP','OTP','p1');acct('Párom Revolut','Revolut','p2');acct('3. személy Erste','Erste','p3')
     def imp(i,f):
-        nav('import'); pg.select_option('#impAcct',index=i); pg.set_input_files('#impFile',T+f); pg.wait_for_timeout(500)
+        nav('import'); pg.select_option('#impAcct',index=i); pg.set_input_files('#impFile',FIX+f); pg.wait_for_timeout(500)
         pg.click('[data-act=doImport]'); pg.wait_for_timeout(500)
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'accts.png',full_page=True)
     imp(0,'otp.csv'); imp(1,'revolut.csv'); imp(2,'erste.xlsx')
     nav('import'); pg.wait_for_timeout(300)
     print('import history:', pg.locator('main tr',has_text='.csv').count(), 'rows')
+    check(pg.locator('main tr',has_text='.csv').count()==2, 'two CSV imports listed in import history')
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'imports.png',full_page=True)
     n0=pg.evaluate('S.tx.length'); pg.locator('[data-act=delImport]').first.click(); pg.click('#mYes'); pg.wait_for_timeout(500)
     n1=pg.evaluate('S.tx.length'); print('import delete:', n0,'->',n1, '| toast:', pg.inner_text('#toast'))
     pg.click('#toast button'); pg.wait_for_timeout(500); print('after undo:', pg.evaluate('S.tx.length'))
+    check(n0-n1==3, 'deleting an import removes its 3 items'); check(pg.evaluate('S.tx.length')==n0, 'undo brings the import back')
     nav('tx'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(200)
     row=lambda n:pg.locator('tr',has_text=n)
     row('IKEA').locator('[data-p=p1]').click(); pg.wait_for_timeout(300)
@@ -158,6 +174,7 @@ with sync_playwright() as p:
     print('toast after delete:', pg.inner_text('#toast'))
     pg.click('#toast button'); pg.wait_for_timeout(400)
     print('IKEA back after undo:', pg.locator('tr',has_text='IKEA').count())
+    check(pg.locator('tr',has_text='IKEA').count()==1, 'deleted item comes back with undo')
     row('SPAR').locator('[data-act=delTx]').click(); pg.wait_for_timeout(400)
     tabs=SHEETS['SS1']['tabs']
     print('tx rows in sheet:', len([r for r in tabs['Tranzakciók'] if r])-1)
@@ -167,19 +184,23 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_timeout(400); signin_if(pg); pg.wait_for_timeout(800)
     nav('balance'); pg.wait_for_timeout(300)
     print(pg.inner_text('main')[:600])
+    check('4. személy fizetett eddig a legkevesebbet' in pg.inner_text('main'), 'balance: 4. személy is next to pay after reload')
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'balance.png',full_page=True)
     nav('overview'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'overview.png',full_page=True)
     ik=[r for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and 'IKEA' in str(r[4])][0]
     print('IKEA huf column:', ik[12] if len(ik)>12 else None, '| expected (Fri 13th rate 381.3):', round(120.5*381.3,2))
+    check(len(ik)>12 and ik[12]==round(120.5*381.3,2), 'EUR item fixed at its own day ECB rate')
     FXSHIFT[0]=50; pg.evaluate("updateFx(true)"); pg.wait_for_timeout(800)
     ik=[r for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and 'IKEA' in str(r[4])][0]
     print('IKEA huf after rates change (must be same):', ik[12])
+    check(ik[12]==round(120.5*381.3,2), 'fixed HUF value does not change when rates change')
     FXFAIL[0]=True; pg.evaluate("S.tx.find(t=>/IKEA/.test(t.desc)).huf=null"); nav('tx'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300)
     print('no-rate notice:', pg.locator('main .note.sun').count(), pg.locator('main [data-act=txStatus][data-v=norate]').inner_text())
     pg.click('main .note.sun [data-act=fxRefresh]'); pg.wait_for_timeout(600); print('retry toast:', pg.inner_text('#toast'))
     pg.click('main a[data-act=setHuf]'); pg.fill('#modal input[type=text]','47 000'); pg.click('#mYes'); pg.wait_for_timeout(500)
     ik=[r for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and 'IKEA' in str(r[4])][0]
     print('manual huf saved:', ik[12], '| notice gone:', pg.locator('main .note.sun').count()==0)
+    check(ik[12]==47000 and pg.locator('main .note.sun').count()==0, 'manual HUF value saved and no-rate notice gone')
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'tx-huf.png',full_page=True)
     FXFAIL[0]=False
     print('fx calls:', FXCALLS, '| IKEA value:', pg.evaluate("fmt(val(S.tx.find(t=>/IKEA/.test(t.desc))))"), '| cached:', pg.evaluate("JSON.stringify(S.settings.fx)")[:120])
@@ -197,6 +218,7 @@ with sync_playwright() as p:
     print('access list:', pg.inner_text('main table').replace('\n',' | ')[:200])
     pg.click('[data-act=unshare]'); pg.click('#mYes'); pg.wait_for_timeout(600)
     print('after unshare:', [x['emailAddress'] for x in PERMS['SS1']])
+    check([x['emailAddress'] for x in PERMS['SS1']]==['owner@example.com'], 'unshare removes access')
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'share.png',full_page=True)
     # invite link opens the invite screen
     pg2=ctx.new_page(); pg2.goto('http://127.0.0.1:8899/?h=SS1abcdefghijklmnopqrstuvwxyz'); pg2.wait_for_timeout(400)
@@ -217,13 +239,14 @@ with sync_playwright() as p:
         if r and r[0]=='p1': r[2:]=['tag@example.com']
     OWNED[0]=False; ME[0]='tag@example.com'; pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(900)
     print('member menu:', [a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()])
-    nav('import'); pg.select_option('#impAcct',index=0); pg.set_input_files('#impFile',T+'otp2.csv'); pg.wait_for_timeout(500)
+    check('Kategóriák és szabályok' not in [a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()], 'member does not see admin pages')
+    nav('import'); pg.select_option('#impAcct',index=0); pg.set_input_files('#impFile',FIX+'otp2.csv'); pg.wait_for_timeout(500)
     print('member import preview:', pg.inner_text('main').split('Előnézet')[1][:260].replace('\n',' | '))
     pg.click('[data-act=doImport]'); pg.wait_for_timeout(600)
     nav('tx'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300)
     for d in ['Cinema City','Pizza Hut','Utalás saját']:
         r=pg.locator('tr',has_text=d); print('  ',d,'->', r.locator('select').evaluate('e=>e.options[e.selectedIndex].text'))
-    pg.click('[data-page=import]') if not mobile else nav('import'); pg.select_option('#impAcct',index=0); pg.set_input_files('#impFile',T+'otp3.csv'); pg.wait_for_timeout(500)
+    pg.click('[data-page=import]') if not mobile else nav('import'); pg.select_option('#impAcct',index=0); pg.set_input_files('#impFile',FIX+'otp3.csv'); pg.wait_for_timeout(500)
     print('otp3 preview:', pg.inner_text('main').split('Előnézet')[1][:200].replace('\n',' | '))
     pg.click('[data-act=doImport]'); pg.wait_for_timeout(500)
     # simulate an old wrongly imported EUR row on the OTP account and reload -> repair
@@ -246,6 +269,8 @@ with sync_playwright() as p:
     VIEWER[0]=True; pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(800)
     vis=[a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()]
     print('viewer menu:', vis)
+    check('Tranzakciók' not in ' '.join(vis) and 'Importálás' not in vis, 'viewer has no data-editing pages')
     nav('balance'); pg.wait_for_timeout(200); print('viewer sees settle form:', pg.locator('#stAmt').is_visible())
+    check(not pg.locator('#stAmt').is_visible(), 'viewer cannot record settlements')
     nav('setData'); pg.wait_for_timeout(300); print('viewer setData:', pg.inner_text('main').replace('\n',' | ')[:300])
-    print('ERRS',errs)
+    finish(errs, allow=('503',))
