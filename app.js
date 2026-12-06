@@ -185,7 +185,8 @@ function applyRules(list) {
     const r = S.rules.find(r => r.match && r.category && d.includes(r.match.toLowerCase()));
     if (r) {
       t.category = r.category;
-      if (t.splitSrc !== 'manual' && (t.splitSrc || !(t.sharedBy && t.sharedBy.length))) { t.sharedBy = r.shared_by && r.shared_by.length ? [...r.shared_by] : null; t.splitSrc = 'rule'; }
+      if (r.shared_by && r.shared_by.length) { if (t.splitSrc !== 'manual' && (t.splitSrc || !(t.sharedBy && t.sharedBy.length))) { t.sharedBy = useToShared(r.shared_by); t.splitSrc = 'rule'; } }
+      else catDefault(t);
       changed.push({ id: t.id, category: t.category, sharedBy: t.sharedBy, splitSrc: t.splitSrc || '' });
     } else if (t.bankCat && catMapOf(acct(t.accountId))[t.bankCat] && cat(catMapOf(acct(t.accountId))[t.bankCat])) {
       t.category = catMapOf(acct(t.accountId))[t.bankCat];
@@ -687,7 +688,7 @@ function vSetCats() {
     <p class="small" style="margin:0">Ami ide kerül, az <b>semmilyen kimutatásba és egyenlegbe nem számít bele</b>: se a költésekbe, se a „Ki következik?” számításba. Ide valók a nem valódi költések: saját számlák közötti átutalás, megtakarításba tett pénz, készpénzfelvétel, amit később tételesen rögzítesz. A Tranzakciók oldalon ezek áthúzva, halványan látszanak, és a „Kihagyott / bejövő” szűrővel találod meg őket.</p></div>`;
   return `<h1>Kategóriák és szabályok</h1>${tabs}${vRules()}`;
 }
-const catPills = u => !u || !u.length ? '<span class="small mute nodef">nincs alapérték</span>' : usePills(useToShared(u));
+const catPills = (u, none = 'nincs alapérték') => !u || !u.length ? `<span class="small mute nodef">${none}</span>` : usePills(useToShared(u));
 function catUseCell(c) {
   const u = c.use && c.use.length ? c.use : null, specific = u && u[0] !== 'payer' && !isAll(u) ? u : [];
   if (!(ui.cInl === c.id)) return `<button type="button" class="inl" data-act="cUseOpen" data-id="${c.id}" title="Kattints: ki használja alapból">${catPills(u)}</button>`;
@@ -737,7 +738,7 @@ const isAll = sb => !!sb && sb.length === S.people.length && S.people.every(p =>
 const usePills = sb => `<span class="pills">${!sb || !sb.length ? '<span class="chip ro payer">Aki fizette</span>' : isAll(sb) ? '<span class="chip ro all on">Mindenki</span>' : sb.map(id => `<span class="chip ro on" style="--pc:${pcolor(id)}">${h(pname(id))}</span>`).join('')}</span>`;
 const sharedTxt = sb => !sb || !sb.length ? '' : sb.length === S.people.length ? 'közös, mindenki használja' : `közös: ${sb.map(pname).map(h).join(', ')}`;
 function ruleSentence(r) {
-  return `Ha a leírásban szerepel: <b class="kw">${h(r.match || '…')}</b> <span class="arrow">→</span> <b>${r.category ? h(catName(r.category)) : '<span class="warn">nincs kategória</span>'}</b> ${usePills(r.shared_by)}`;
+  return `Ha a leírásban szerepel: <b class="kw">${h(r.match || '…')}</b> <span class="arrow">→</span> <b>${r.category ? h(catName(r.category)) : '<span class="warn">nincs kategória</span>'}</b> ${catPills(r.shared_by, 'szétosztás: a kategória szerint')}`;
 }
 // The same sentence, but every part can be clicked and changed in place.
 function ruleSentenceInl(r) {
@@ -748,11 +749,12 @@ function ruleSentenceInl(r) {
     : `<button type="button" class="inl" data-act="rInl" data-f="cat" data-id="${r.id}" title="Kattints a kategória módosításához"><b>${r.category ? h(catName(r.category)) : '<span class="warn">nincs kategória</span>'}</b></button>`;
   const sb = r.shared_by, allOn = isAll(sb);
   const use = f === 'use' ? `<span class="pills inlpick">${useChips(sb, `data-act="rUse" data-id="${r.id}"`)}<button type="button" class="b small" data-act="rInlDone" style="margin-left:6px">Kész</button></span>`
-    : `<button type="button" class="inl" data-act="rInl" data-f="use" data-id="${r.id}" title="Kattints: ki használja">${usePills(sb)}</button>`;
+    : `<button type="button" class="inl" data-act="rInl" data-f="use" data-id="${r.id}" title="Kattints: ki használja">${catPills(sb, 'a kategória szerint')}</button>`;
   return `<span class="rinl">Ha a leírásban szerepel: ${kw} <span class="arrow">→</span> ${ct} ${use}</span>`;
 }
-const useChips = (sb, attrs) => `<button type="button" class="chip payer ${!sb || !sb.length ? 'on' : ''}" ${attrs} data-p="payer">Aki fizette</button><button type="button" class="chip all ${isAll(sb) ? 'on' : ''}" ${attrs} data-p="all">Mindenki</button><span class="pillsep"></span>${S.people.map(p => { const on = !isAll(sb) && (sb || []).includes(p.id); return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" ${attrs} data-p="${p.id}" aria-pressed="${on}">${h(p.name)}</button>`; }).join('')}`;
-const nextUse = (sb, p) => { if (p === 'payer') return null; if (p === 'all') return S.people.map(x => x.id); let x = isAll(sb) ? [] : (sb || []); x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; return x.length ? x : null; };
+const useChips = (sb, attrs) => `<button type="button" class="chip ${!sb || !sb.length ? 'on' : ''}" ${attrs} data-p="none" title="A szabály csak a kategóriát adja meg, a szétosztást a kategória alapértéke dönti el">Nincs</button><button type="button" class="chip payer ${sb && sb[0] === 'payer' ? 'on' : ''}" ${attrs} data-p="payer">Aki fizette</button><button type="button" class="chip all ${isAll(sb) ? 'on' : ''}" ${attrs} data-p="all">Mindenki</button><span class="pillsep"></span>${S.people.map(p => { const on = !isAll(sb) && (sb || []).includes(p.id) && sb[0] !== 'payer'; return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" ${attrs} data-p="${p.id}" aria-pressed="${on}">${h(p.name)}</button>`; }).join('')}`;
+const nextUse = (sb, p) => nextCatUse(sb, p);
+const nextUseOld = (sb, p) => { if (p === 'payer') return null; if (p === 'all') return S.people.map(x => x.id); let x = isAll(sb) ? [] : (sb || []); x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; return x.length ? x : null; };
 async function ruleUpdate(id, patch) {
   const old = S.rules.map(r => ({ ...r })), st = stamp();
   S.rules = S.rules.map(r => r.id !== id ? r : { ...r, ...patch, updated_by: st.by, updated_at: st.at });
@@ -775,7 +777,7 @@ function vRules() {
   const editor = E ? `<div class="card ruleed"><h2>${E.id && S.rules.some(r => r.id === E.id) ? 'Szabály szerkesztése' : 'Új szabály'}</h2>${S.rules.some(r => r.id === E.id) ? ruleMeta(E).replace('class="sub"', 'class="small mute" style="margin:-6px 0 10px"') : ''}
     <div class="rsent"><label>Ha a leírásban szerepel<input type="text" id="reMatch" value="${h(E.match)}" placeholder="pl. SPAR" autocomplete="off"></label>
       <label>akkor a kategória<select id="reCat">${catOpts(E.category)}</select></label></div>
-    <div style="margin:12px 0 4px" class="small">Ki használja? <span class="mute">„Aki fizette”: annak a saját kiadása, akinek a kártyájáról ment. „Mindenki”: közös, egyenlően elosztva. Vagy jelöld ki, kik használják.</span></div>
+    <div style="margin:12px 0 4px" class="small">Ki használja? <span class="mute">„Nincs”: a szabály csak a kategóriát adja meg, a szétosztást a kategória alapértéke dönti el. „Aki fizette”: annak a saját kiadása, akinek a kártyájáról ment. „Mindenki”: közös, egyenlően elosztva. Vagy jelöld ki, kik használják.</span></div>
     <div class="pills">${useChips(E.shared_by, 'data-act="reShare"')}</div>
     <h3 style="margin:16px 0 6px">Próba a meglévő tételeken</h3><div id="rePrev">${rulePreview()}</div>
     <div class="row end" style="margin-top:14px"><button class="b" data-act="reCancel">Mégse</button><button class="b p" data-act="reSave">Mentés</button></div></div>` : '';
