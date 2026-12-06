@@ -11,14 +11,14 @@ const APP_TAG = 'haztartasi-kiadasok';
 const TABS = {
   tx: { tab: 'Tranzakciók', cols: [['id', 'Azonosító'], ['date', 'Dátum'], ['payer', 'Fizette'], ['accountId', 'Számla'], ['desc', 'Leírás'], ['amount', 'Összeg'], ['currency', 'Pénznem'], ['category', 'Kategória'], ['sharedBy', 'Közös ezekkel'], ['manual', 'Kézi'], ['deleted', 'Törölve'], ['bankCat', 'Bank kategória']] },
   people: { tab: 'Személyek', cols: [['id', 'Azonosító'], ['name', 'Név'], ['email', 'Google-fiók']] },
-  accounts: { tab: 'Számlák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['bank', 'Bank'], ['owner', 'Tulajdonos'], ['mapping', 'Oszlopbeállítás (JSON)']] },
+  accounts: { tab: 'Számlák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['bank', 'Bank'], ['owner', 'Tulajdonos'], ['mapping', 'Oszlopbeállítás (JSON)'], ['catMap', 'Banki kategóriák (JSON)']] },
   categories: { tab: 'Kategóriák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['grp', 'Csoport']] },
   rules: { tab: 'Szabályok', cols: [['id', 'Azonosító'], ['match', 'A leírás tartalmazza'], ['category', 'Kategória'], ['shared_by', 'Közös ezekkel']] },
   settlements: { tab: 'Átutalások', cols: [['id', 'Azonosító'], ['date', 'Dátum'], ['from_id', 'Fizette'], ['to_id', 'Kapta'], ['amount', 'Összeg']] },
   settings: { tab: 'Beállítások', cols: [['key', 'Kulcs'], ['value', 'Érték (JSON)']] },
 };
 const LIST_FIELDS = ['sharedBy', 'shared_by'];
-const JSON_FIELDS = ['mapping', 'value'];
+const JSON_FIELDS = ['mapping', 'value', 'catMap'];
 
 function toRow(kind, o) {
   return TABS[kind].cols.map(([k]) => {

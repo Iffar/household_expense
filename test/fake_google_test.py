@@ -111,7 +111,7 @@ with sync_playwright() as p:
     def nav(page):
         if mobile: pg.click('#menuBtn'); pg.wait_for_timeout(250)
         pg.click(f'[data-page={page}]')
-    nav('setPeople')
+    nav('accts')
     def acct(n,bk,o):
         pg.fill('#naName',n);pg.select_option('#naBank',bk);pg.select_option('#naOwner',o);pg.click('[data-act=addAcct]');pg.wait_for_timeout(200)
     acct('Én OTP','OTP','p1');acct('Párom Revolut','Revolut','p2');acct('3. személy Erste','Erste','p3')
@@ -167,6 +167,8 @@ with sync_playwright() as p:
     print('opened:', pg.inner_text('#hhName'), '| tagged:', [k for k,v in SHEETS.items() if 'tag' in v])
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'after-switch.png')
     # member mode: editor, not owner, not admin
+    for r in SHEETS['SS1']['tabs']['Személyek']:
+        if r and r[0]=='p1': r[2:]=['tag@example.com']
     OWNED[0]=False; ME[0]='tag@example.com'; pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(900)
     print('member menu:', [a.inner_text() for a in pg.locator('#side a[data-page]').all() if a.is_visible()])
     nav('import'); pg.select_option('#impAcct',index=0); pg.set_input_files('#impFile',T+'otp2.csv'); pg.wait_for_timeout(500)
@@ -183,6 +185,11 @@ with sync_playwright() as p:
     SHEETS['SS1']['tabs']['Tranzakciók'].append(['old1','2026-11-30','p1',acc,'PAYPAL OLD',-3929,'EUR','fun','','','',''])
     pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(1500)
     print('repaired:', [r[6] for r in SHEETS['SS1']['tabs']['Tranzakciók'] if r and r[0]=='old1'], '| toast:', pg.inner_text('#toast'))
+    nav('accts'); pg.wait_for_timeout(300)
+    print('member accts tabs:', pg.locator('main button.seg').all_inner_texts())
+    pg.select_option('main select[data-act=catmap] >> nth=0', 'fun'); pg.wait_for_timeout(500)
+    accs=[r for r in SHEETS['SS1']['tabs']['Számlák'][1:] if r]
+    print('catMap saved:', [(r[1], r[5] if len(r)>5 else '') for r in accs])
     # admin promoted
     SHEETS['SS1']['tabs']['Beállítások'].append(['admins', json.dumps(['tag@example.com'])])
     pg.reload(); pg.wait_for_timeout(300); pg.click('[data-st=signin]'); pg.wait_for_timeout(900)
