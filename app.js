@@ -346,12 +346,14 @@ function txRow(t) {
 }
 
 // ---------- IMPORT ----------
+const myPerson = () => S.people.find(x => x.email && S.me && lc(x.email) === lc(S.me.emailAddress));
+function myDefaultAcct() { const me = myPerson(); const a = me && S.accounts.find(x => x.owner === me.id); return a ? a.id : null; }
 function vImport() {
   const head = `<h1>Importálás</h1><p class="lead">Töltsd le a bank appjából vagy netbankjából a számlakivonatot CSV vagy Excel formában, és válaszd ki itt. A fájlt csak ez a program olvassa, sehova nem küldi. Ha ugyanazt az időszakot kétszer töltöd be, a már meglévő tételeket kihagyja.</p>`;
   if (!S.accounts.length && S.role === 'member') return head + `<div class="card">Még nincs felvéve bankszámla. Kérd meg az admint, hogy vegye fel a kártyádat.</div>`;
   if (!S.accounts.length) return head + `<div class="card">Előbb vegyél fel legalább egy bankszámlát vagy kártyát a <a class="lnk" data-go="setPeople">Személyek és számlák</a> oldalon.</div>`;
   const I = ui.imp;
-  let out = head + `<div class="card"><div class="row"><span>Számla:</span><select id="impAcct">${S.accounts.map(a => `<option value="${a.id}" ${I && I.acct === a.id ? 'selected' : ''}>${h(a.name)} (${h(pname(a.owner))})</option>`).join('')}</select>
+  let out = head + `<div class="card"><div class="row"><span>Számla:</span><select id="impAcct">${S.accounts.map(a => `<option value="${a.id}" ${(I ? I.acct === a.id : a.id === myDefaultAcct()) ? 'selected' : ''}>${h(a.name)} (${h(pname(a.owner))})</option>`).join('')}</select>
     <label class="b p">Fájl kiválasztása…<input type="file" id="impFile" accept=".csv,.txt,.xls,.xlsx" hidden></label></div></div>`;
   if (I && I.msg) out += `<div class="ok" style="margin-bottom:16px">${I.msg}</div>`;
   if (I && I.rows) {
@@ -437,7 +439,7 @@ async function doImport() {
 function vSetPeople() {
   const used = id => S.tx.some(t => t.payer === id || (t.sharedBy || []).includes(id)) || S.accounts.some(a => a.owner === id);
   return `<h1>Személyek és számlák</h1><p class="lead">Kik élnek a háztartásban, és kinek melyik kártyája van.</p>
-  <div class="card"><h2>Személyek</h2><div class="row">${S.people.map(p => `<span><input type="text" data-act="pname" data-id="${p.id}" value="${h(p.name)}" style="width:140px">${used(p.id) ? '' : `<button class="x" data-act="delPerson" data-id="${p.id}" title="Törlés">✕</button>`}</span>`).join('')}<button class="b" data-act="addPerson">+ Személy</button></div></div>
+  <div class="card"><h2>Személyek</h2><p class="small mute">Hogy melyik személy melyik Google-fiók, azt a <a class="lnk" data-go="setData">Háztartás és megosztás</a> oldalon állíthatod.</p><div class="row">${S.people.map(p => `<span title="${h(p.email || 'nincs Google-fiókhoz kötve')}"><input type="text" data-act="pname" data-id="${p.id}" value="${h(p.name)}" style="width:140px">${p.email ? '<span class="small pos" title="Google-fiókhoz kötve"> ✓</span>' : ''}${used(p.id) ? '' : `<button class="x" data-act="delPerson" data-id="${p.id}" title="Törlés">✕</button>`}</span>`).join('')}<button class="b" data-act="addPerson">+ Személy</button></div></div>
   <div class="card"><h2>Bankszámlák és kártyák</h2>
     ${S.accounts.length ? `<table><tr><th>Név</th><th>Bank</th><th>Kié</th><th class="n">Tételek</th><th></th></tr>
     ${S.accounts.map(a => `<tr><td><input type="text" data-act="aname" data-id="${a.id}" value="${h(a.name)}"></td><td>${h(a.bank)}</td><td><select data-act="aowner" data-id="${a.id}">${personOpts(a.owner)}</select></td><td class="n">${S.tx.filter(t => t.accountId === a.id).length}</td>
@@ -468,8 +470,13 @@ function accessList() {
   if (!accessCache) { DB.listAccess().then(a => { accessCache = a; if (ui.page === 'setData') render(); }).catch(e => { accessCache = { err: e.message }; if (ui.page === 'setData') render(); }); return '<p class="small mute">Betöltés…</p>'; }
   if (accessCache.err) return `<p class="small warn">Nem sikerült lekérni: ${h(accessCache.err)}</p>`;
   const admins = (S.settings.admins || []).map(lc);
-  const appRole = p => p.role === 'owner' ? 'owner' : (p.role === 'writer' ? (admins.includes(lc(p.emailAddress)) ? 'admin' : 'member') : 'viewer');
-  return `<table>${accessCache.map(p => `<tr><td>${h(p.displayName || '')}<div class="small mute">${h(p.emailAddress || '')}</div></td><td class="small">${p.role === 'owner' ? 'tulajdonos (admin)' : `<select data-act="setRole" data-id="${h(p.id)}">${roleOpts(appRole(p))}</select>`}</td><td style="width:40px">${p.role === 'owner' ? '' : `<button class="x" data-act="unshare" data-id="${h(p.id)}" title="Hozzáférés megszüntetése">✕</button>`}</td></tr>`).join('')}</table>`;
+  const linked = e => S.people.find(x => e && lc(x.email) === lc(e));
+  const label = p => p.role === 'owner' ? 'tulajdonos, admin' : admins.includes(lc(p.emailAddress)) ? 'admin' : p.role === 'writer' ? 'tag' : 'megtekintő';
+  return `<table><tr><th>Google-fiók</th><th>Melyik személy?</th><th>Admin</th><th>Szerep</th><th></th></tr>${accessCache.map(p => { const lp = linked(p.emailAddress); return `<tr><td>${h(p.displayName || '')}<div class="small mute">${h(p.emailAddress || '')}</div></td>
+    <td><select data-act="linkPerson" data-id="${h(p.id)}"><option value="">– egyik sem (megtekintő) –</option>${S.people.map(x => `<option value="${x.id}" ${lp && lp.id === x.id ? 'selected' : ''}>${h(x.name)}</option>`).join('')}</select></td>
+    <td>${p.role === 'owner' ? '✓' : `<input type="checkbox" data-act="toggleAdmin" data-id="${h(p.id)}" ${admins.includes(lc(p.emailAddress)) ? 'checked' : ''}>`}</td>
+    <td class="small">${label(p)}</td>
+    <td style="width:40px">${p.role === 'owner' ? '' : `<button class="x" data-act="unshare" data-id="${h(p.id)}" title="Hozzáférés megszüntetése">✕</button>`}</td></tr>`; }).join('')}</table>`;
 }
 function vSetData() {
   const link = location.origin + location.pathname;
@@ -478,11 +485,12 @@ function vSetData() {
   <div class="card"><h2>${h(S.title)}</h2><p>Minden adat ebben a Google-táblázatban van. A Google minden módosítást megőriz (a táblázatban: Fájl → Verzióelőzmények), így bármikor vissza lehet állni egy korábbi állapotra. Kézzel ne rendezd át a sorokat.</p>
     <div class="row"><a class="b" href="${h(S.url)}" target="_blank" rel="noopener">Megnyitás a Google Táblázatokban</a><button class="b" data-act="switchHh">Másik háztartás</button><button class="b" data-act="signOut">Kijelentkezés</button></div></div>
   ${S.role !== 'admin' || S.canShare === false ? '' : `<div class="card"><h2>Családtagok meghívása</h2>
-    <p class="small mute">Add meg a családtag Google-fiókjának e-mail-címét. Kap egy e-mailt a Google-tól egy linkkel, amellyel egy kattintással megnyithatja ezt a háztartást.</p>
+    <p class="small mute">Add meg a Google-fiókja e-mail-címét, és válaszd ki, melyik személy ő a háztartásban.</p>
     <div class="row"><input type="email" id="invEmail" placeholder="pelda@gmail.com" style="flex:1;min-width:200px">
-      <select id="invRole">${roleOpts('member')}</select>
+      <select id="invPerson"><option value="">– nem tagja (csak megtekintő) –</option>${S.people.filter(x => !x.email).map(x => `<option value="${x.id}">${h(x.name)}</option>`).join('')}</select>
+      <label class="small"><input type="checkbox" id="invAdmin"> admin</label>
       <button class="b p" data-act="invite">Meghívás</button></div>
-    <p class="small mute" style="margin-top:8px"><b>Tag:</b> importálhat, besorolhat, szabályt menthet, de a beállításokat nem látja. <b>Admin:</b> mindent kezelhet. <b>Megtekintő:</b> csak a kimutatásokat látja.
+    <p class="small mute" style="margin-top:8px">A szerep magától adódik: aki egy személyhez van kötve, az <b>tag</b> (importálhat a saját kártyáira, besorolhat, szabályt menthet, de a beállításokat nem látja). Akit nem kötsz személyhez, az <b>megtekintő</b> (csak a kimutatásokat látja). Az <b>admin</b> mindent kezelhet.
       Megjegyzés: a tagok és adminok Google-szerkesztők, így a táblázatot közvetlenül a Google Táblázatokban is módosíthatnák. Az app csak elrejti előlük a beállításokat.</p>
     <h3 style="font-size:14px;margin:16px 0 6px">Akik hozzáférnek</h3>
     ${accessList()}</div>`}`}
@@ -587,14 +595,19 @@ M.addEventListener('click', async e => {
     case 'delRule': S.rules = S.rules.filter(r => r.id !== id); await call('saveColl', 'rules', S.rules); break;
     case 'rshare': { const r = S.rules.find(r => r.id === id), p = el.dataset.p; let s = r.shared_by || []; s = s.includes(p) ? s.filter(x => x !== p) : [...s, p]; r.shared_by = s.length ? s : null; await call('saveColl', 'rules', S.rules); break; }
     case 'invite': {
-      const email = document.getElementById('invEmail').value.trim(), appRole = document.getElementById('invRole').value;
-      const role = appRole === 'viewer' ? 'reader' : 'writer';
+      const email = document.getElementById('invEmail').value.trim(), pid = document.getElementById('invPerson').value, isAdmin = document.getElementById('invAdmin').checked;
+      const role = pid || isAdmin ? 'writer' : 'reader';
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Adj meg egy érvényes e-mail-címet.', true); return; }
       const link = location.origin + location.pathname + '?h=' + encodeURIComponent(DB.id);
       const msg = `Meghívtalak a „${S.title}” háztartásba a Háztartási kiadások appban. Nyisd meg ezt a linket, jelentkezz be a Google-fiókoddal, és kattints a Háztartás megnyitása gombra: ${link}`;
       el.disabled = true;
       let r;
-      try { r = await call('share', email, role, msg); await setAdmin(email, appRole === 'admin'); accessCache = null; }
+      try {
+        r = await call('share', email, role, msg);
+        if (isAdmin) await setAdmin(email, true);
+        if (pid) { S.people.forEach(x => { if (lc(x.email) === lc(email)) x.email = ''; }); person(pid).email = email; await call('saveColl', 'people', S.people); }
+        accessCache = null;
+      }
       finally { el.disabled = false; }
       if (r && r.googleMail) { toast('Meghívó elküldve: ' + email); break; }
       const subj = `Meghívó: ${S.title} – Háztartási kiadások`;
@@ -642,13 +655,22 @@ M.addEventListener('change', async e => {
   if (el.id === 'impAcct') { ui.imp = null; return; }
   const t = S.tx.find(x => x.id === id);
   switch (act) {
-    case 'setRole': {
+    case 'linkPerson': case 'toggleAdmin': {
       if (S.role !== 'admin') return;
       const p = (accessCache || []).find(x => x.id === id); if (!p) return;
-      const want = el.value, drive = want === 'viewer' ? 'reader' : 'writer';
-      if (p.role !== drive) await call('setPermRole', id, drive);
-      await setAdmin(p.emailAddress, want === 'admin');
-      accessCache = null; toast('Szerepkör módosítva.'); render(); return;
+      const email = p.emailAddress;
+      if (act === 'linkPerson') {
+        S.people.forEach(x => { if (lc(x.email) === lc(email)) x.email = ''; });
+        if (el.value) person(el.value).email = email;
+        await call('saveColl', 'people', S.people);
+      } else await setAdmin(email, el.checked);
+      if (p.role !== 'owner') {
+        const isLinked = S.people.some(x => lc(x.email) === lc(email));
+        const isAdmin = (S.settings.admins || []).map(lc).includes(lc(email));
+        const drive = isLinked || isAdmin ? 'writer' : 'reader';
+        if (p.role !== drive) { await call('setPermRole', id, drive); p.role = drive; }
+      }
+      toast('Mentve.'); render(); return;
     }
     case 'cat':
       t.category = el.value || null; if (t.category === IGNORE) t.sharedBy = null;

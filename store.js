@@ -10,7 +10,7 @@ const APP_TAG = 'haztartasi-kiadasok';
 // Tabs in the spreadsheet. Column headers are Hungarian so the sheet is readable by people too.
 const TABS = {
   tx: { tab: 'Tranzakciók', cols: [['id', 'Azonosító'], ['date', 'Dátum'], ['payer', 'Fizette'], ['accountId', 'Számla'], ['desc', 'Leírás'], ['amount', 'Összeg'], ['currency', 'Pénznem'], ['category', 'Kategória'], ['sharedBy', 'Közös ezekkel'], ['manual', 'Kézi'], ['deleted', 'Törölve'], ['bankCat', 'Bank kategória']] },
-  people: { tab: 'Személyek', cols: [['id', 'Azonosító'], ['name', 'Név']] },
+  people: { tab: 'Személyek', cols: [['id', 'Azonosító'], ['name', 'Név'], ['email', 'Google-fiók']] },
   accounts: { tab: 'Számlák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['bank', 'Bank'], ['owner', 'Tulajdonos'], ['mapping', 'Oszlopbeállítás (JSON)']] },
   categories: { tab: 'Kategóriák', cols: [['id', 'Azonosító'], ['name', 'Név'], ['grp', 'Csoport']] },
   rules: { tab: 'Szabályok', cols: [['id', 'Azonosító'], ['match', 'A leírás tartalmazza'], ['category', 'Kategória'], ['shared_by', 'Közös ezekkel']] },
@@ -163,7 +163,7 @@ class SheetStore {
     const c = (caps && caps.capabilities) || {};
     out.canEdit = c.canEdit !== false; out.canShare = c.canShare !== false;
     out.ownedByMe = !!caps.ownedByMe; out.me = SheetStore.me || {};
-    if (out.canEdit) gfetch(`${SAPI}/${this.id}/values/${encodeURIComponent(q(TABS.tx.tab) + '!A1')}?valueInputOption=RAW`, { method: 'PUT', body: JSON.stringify({ values: [TABS.tx.cols.map(c => c[1])] }) }).catch(() => {});
+    if (out.canEdit) gfetch(`${SAPI}/${this.id}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: Object.keys(TABS).map(k => ({ range: `${q(TABS[k].tab)}!A1`, values: [TABS[k].cols.map(c => c[1])] })) }) }).catch(() => {});
     this.settings = out.settings;
     return out;
   }

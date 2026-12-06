@@ -82,6 +82,10 @@ def drive(route, request):
         b=json.loads(request.post_data); q=urllib.parse.parse_qs(u.query)
         assert q['sendNotificationEmail']==['false'], q
         L.append({'id':'p%d'%len(L),'emailAddress':b['emailAddress'],'role':b['role'],'type':'user'}); return route.fulfill(status=200,content_type='application/json',body='{}')
+    if request.method=='PATCH':
+        for x in L:
+            if x['id']==parts[6]: x['role']=json.loads(request.post_data)['role']
+        return route.fulfill(status=200,content_type='application/json',body='{}')
     if request.method=='DELETE':
         PERMS[fid]=[x for x in L if x['id']!=parts[6]]; return route.fulfill(status=204,body='')
 GOOGLE_STUB='''
@@ -136,10 +140,14 @@ with sync_playwright() as p:
     nav('overview'); pg.click('[data-act=preset][data-p=all]'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'overview.png',full_page=True)
     nav('people'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'people.png',full_page=True)
     nav('setData'); pg.wait_for_timeout(300); pg.screenshot(path=T+('m-' if mobile else 'w-')+'setdata.png',full_page=True)
-    pg.fill('#invEmail','csalad@example.com'); pg.select_option('#invRole','viewer'); pg.click('[data-act=invite]'); pg.wait_for_timeout(600)
+    pg.fill('#invEmail','csalad@example.com'); pg.click('[data-act=invite]'); pg.wait_for_timeout(600)
     print('invite dialog:', pg.inner_text('#modal').replace('\n',' | ')[:200], '| gmail link ok:', '%3Fh%3DSS1' in pg.get_attribute('#modal a.p','href'))
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'invite-modal.png'); pg.click('#mYes'); pg.wait_for_timeout(300)
     print('after invite:', [ (x['emailAddress'],x['role']) for x in PERMS['SS1']])
+    pg.select_option('main select[data-act=linkPerson] >> nth=1', 'p2'); pg.wait_for_timeout(600)
+    print('after link:', [(x['emailAddress'],x['role']) for x in PERMS['SS1']], '| people:', [r[:3] for r in SHEETS['SS1']['tabs']['Személyek'][1:] if r])
+    pg.select_option('main select[data-act=linkPerson] >> nth=1', ''); pg.wait_for_timeout(600)
+    print('after unlink:', [(x['emailAddress'],x['role']) for x in PERMS['SS1']])
     print('access list:', pg.inner_text('main table').replace('\n',' | ')[:200])
     pg.click('[data-act=unshare]'); pg.click('#mYes'); pg.wait_for_timeout(600)
     print('after unshare:', [x['emailAddress'] for x in PERMS['SS1']])
