@@ -892,6 +892,20 @@ function repayCands(a, i) {
     .map(u => ({ u, name: nameHit(u.desc, i.name), amt: Math.abs(hufOf(u) - i.amount) <= 1 }))
     .filter(c => c.name || c.amt).sort((x, y) => (y.name + y.amt) - (x.name + x.amt) || x.u.date.localeCompare(y.u.date));
 }
+// Friends remembered from earlier advances, most used first. Hidden names (settings.friendsHidden) are not offered.
+function friends() {
+  const hid = new Set((S.settings.friendsHidden || []).map(norm)), m = new Map();
+  for (const a of S.settings.advances || []) { const t = S.tx.find(x => x.id === a.tx); for (const i of a.items) { const k = norm(i.name); if (hid.has(k)) continue; const f = m.get(k) || { name: i.name, n: 0, last: '' }; f.n++; if (t && t.date >= f.last) { f.last = t.date; f.name = i.name; } m.set(k, f); } }
+  for (const g of S.settings.friendGroups || []) for (const n of g.members) { const k = norm(n); if (!hid.has(k) && !m.has(k)) m.set(k, { name: n, n: 0, last: '' }); }
+  return [...m.values()].sort((x, y) => y.n - x.n || y.last.localeCompare(x.last));
+}
+const fgroups = () => S.settings.friendGroups || [];
+async function saveGroups(list) { S.settings.friendGroups = list; await call('setSetting', 'friendGroups', list); }
+// The names of the latest advance, offered as one "same as last time" pick.
+function lastCrew(skipTx) {
+  const l = (S.settings.advances || []).filter(a => a.tx !== skipTx).map(a => ({ a, t: S.tx.find(x => x.id === a.tx) })).filter(x => x.t).sort((x, y) => y.t.date.localeCompare(x.t.date))[0];
+  return l && l.a.items.length > 1 ? l.a.items.map(i => i.name) : null;
+}
 function advLine(t) {
   if (t.amount >= 0) { const r = advMap().repaid.get(t.id); return r ? `<div class="sub pos">visszafizetés: ${h(r.i.name)}</div>` : ''; }
   const a = advOf(t); if (!a) return '';
@@ -900,17 +914,39 @@ function advLine(t) {
 }
 async function advEdit(t) {
   const a = advOf(t), items = a ? a.items.map(i => ({ ...i })) : [{ id: uid(), name: '', amount: '', paid: null }];
-  const el = document.getElementById('modal');
+  const el = document.getElementById('modal'), fr = friends(), crew0 = lastCrew(t.id);
+  const has = n => items.some(i => norm(i.name) === norm(n));
+  const chips = () => fr.filter(f => !has(f.name)).slice(0, 12);
+  const addName = n => { if (has(n)) return; const e = items.find(i => !i.name.trim()); if (e) e.name = n; else items.push({ id: uid(), name: n, amount: '', paid: null }); };
+  let crew;
   const draw = () => {
+    const same = (x, y) => x.length === y.length && x.every(n => y.some(m => norm(m) === norm(n)));
+    crew = crew0 && crew0.some(n => !has(n)) && !fgroups().some(g => same(g.members, crew0)) ? crew0 : null;
     el.innerHTML = `<div class="mbox" role="dialog" aria-modal="true"><h3>Megelőlegezett költés</h3>
       <p class="small">${h(t.desc)}, ${fdate(t.date)}: <b>${fmt(hufOf(t))}</b>. Írd be, ki mennyivel tartozik. A kimutatásokban csak a fennmaradó rész számít a ti költésetekként.</p>
-      <table>${items.map((i, k) => `<tr><td><input type="text" data-k="${k}" data-f="name" value="${h(i.name)}" placeholder="Név (ahogy az utalásban szerepel)" style="width:100%"></td><td style="width:130px"><input type="number" data-k="${k}" data-f="amount" value="${h(i.amount)}" placeholder="Ft" style="width:120px"></td><td style="width:30px">${i.paid ? '<span class="pos" title="Már rendezte">✓</span>' : `<button class="x" data-del="${k}" aria-label="Törlés">✕</button>`}</td></tr>`).join('')}</table>
+      <datalist id="advFriends">${fr.map(f => `<option value="${h(f.name)}">`).join('')}</datalist>
+      ${fgroups().length ? `<div class="small mute" style="margin:6px 0 4px">Csoport betöltése (utána ✕-szel kiveheted, aki most nem volt ott):</div><div>${fgroups().map(g => `<button type="button" class="chip on" data-group="${g.id}" title="${h(g.members.join(', '))}">👥 ${h(g.name)} (${g.members.length})</button>`).join('')}</div>` : ''}
+      ${chips().length || crew ? `<div class="small mute" style="margin:6px 0 4px">${fgroups().length ? 'Vagy egyenként:' : 'Gyakori nevek, egy kattintással hozzáadhatod:'}</div><div>${crew ? `<button type="button" class="chip all" id="advCrew" title="${h(crew.join(', '))}">Mint legutóbb (${crew.length} fő)</button>` : ''}${chips().map(f => `<button type="button" class="chip" data-friend="${h(f.name)}">+ ${h(f.name)}</button>`).join('')}</div>` : ''}
+      <div style="height:10px"></div>
+      <table>${items.map((i, k) => `<tr><td><input type="text" list="advFriends" data-k="${k}" data-f="name" value="${h(i.name)}" placeholder="Név (ahogy az utalásban szerepel)" style="width:100%"></td><td style="width:130px"><input type="number" data-k="${k}" data-f="amount" value="${h(i.amount)}" placeholder="Ft" style="width:120px"></td><td style="width:30px">${i.paid ? '<span class="pos" title="Már rendezte">✓</span>' : `<button class="x" data-del="${k}" aria-label="Törlés">✕</button>`}</td></tr>`).join('')}</table>
       <div class="row" style="margin-top:8px"><button class="b small" id="advAdd">+ Még valaki</button><button class="b small" id="advEven">Egyenlő részek</button><span class="small mute" id="advSum"></span></div>
+      <div class="row" style="margin-top:8px"><input type="text" id="grpName" list="grpList" placeholder="Csoport neve, pl. Foci után" style="flex:1;min-width:140px"><datalist id="grpList">${fgroups().map(g => `<option value="${h(g.name)}">`).join('')}</datalist><button class="b small" id="grpSave" title="A fenti nevek elmentése, hogy legközelebb egyben betölthesd">Mentés csoportként</button></div>
       <div class="row end" style="margin-top:16px">${a ? '<button class="b d" id="advDel">Nem megelőlegezett</button><span class="spacer"></span>' : ''}<button class="b" id="mNo">Mégse</button><button class="b p" id="mYes">Mentés</button></div></div>`;
     const upd = () => { const tot = items.reduce((x, i) => x + (+i.amount || 0), 0); document.getElementById('advSum').textContent = `Másoké: ${fmt(tot)}, a tiétek: ${fmt(Math.max(0, hufOf(t) - tot))}`; };
-    el.querySelectorAll('input').forEach(inp => inp.oninput = () => { items[+inp.dataset.k][inp.dataset.f] = inp.value; upd(); });
+    el.querySelectorAll('input[data-k]').forEach(inp => inp.oninput = () => { items[+inp.dataset.k][inp.dataset.f] = inp.value; upd(); });
     el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { items.splice(+b.dataset.del, 1); if (!items.length) items.push({ id: uid(), name: '', amount: '', paid: null }); draw(); });
     document.getElementById('advAdd').onclick = () => { items.push({ id: uid(), name: '', amount: '', paid: null }); draw(); el.querySelector(`input[data-k="${items.length - 1}"]`).focus(); };
+    el.querySelectorAll('[data-group]').forEach(c => c.onclick = () => { const g = fgroups().find(x => x.id === c.dataset.group); if (g) g.members.forEach(addName); draw(); });
+    document.getElementById('grpSave').onclick = async () => {
+      const gn = document.getElementById('grpName').value.trim(), mem = [...new Set(items.map(i => i.name.trim()).filter(Boolean))];
+      if (!gn) { toast('Adj nevet a csoportnak.', true); document.getElementById('grpName').focus(); return; }
+      if (mem.length < 2) { toast('Egy csoportban legalább 2 név legyen.', true); return; }
+      const ex = fgroups().find(g => norm(g.name) === norm(gn));
+      await saveGroups(ex ? fgroups().map(g => g === ex ? { ...g, name: gn, members: mem } : g) : [...fgroups(), { id: uid(), name: gn, members: mem }]);
+      toast(ex ? `${gn}: csoport frissítve (${mem.length} fő).` : `${gn}: csoport elmentve (${mem.length} fő).`); draw();
+    };
+    el.querySelectorAll('[data-friend]').forEach(c => c.onclick = () => { addName(c.dataset.friend); draw(); });
+    const cr = document.getElementById('advCrew'); if (cr) cr.onclick = () => { crew.forEach(addName); draw(); };
     document.getElementById('advEven').onclick = () => { const n = items.length + 1; items.forEach(i => { if (!i.paid) i.amount = Math.round(hufOf(t) / n); }); draw(); };
     upd();
   };
@@ -951,7 +987,45 @@ function vAdvances() {
   ${all.length ? `<div class="stats"><div class="stat ${open.length ? 'attn' : ''}"><div class="l">Még tartoznak nektek</div><div class="v">${fmt(owed)}</div></div><div class="stat"><div class="l">Nyitott</div><div class="v">${open.length}</div></div><div class="stat"><div class="l">Rendezve</div><div class="v">${done.length}</div></div></div>` : ''}
   ${open.map(event).join('') || (all.length ? `<div class="card">${empty('Minden rendezve ✓', '<div class="small">Senki nem tartozik.</div>')}</div>` : `<div class="card">${empty('Még nincs megelőlegezett költés.', '<div class="small">A Tranzakciók oldalon egy kiadás sorában a 👥 gombbal adhatod meg, ki mennyivel tartozik.</div>', '<button class="b" data-go="tx">Tranzakciók</button>')}</div>`)}
   ${done.length ? `<details><summary class="lnk" style="cursor:pointer;margin:6px 0 12px">Rendezett megelőlegezések (${done.length})</summary>${done.map(event).join('')}</details>` : ''}
+  ${friendsCard()}
   <p class="small mute">Az összeg vagy a név alapján ajánlom fel a bejövő utalásokat, a költés utáni ${ADV_DAYS} napból. Importáláskor a bejövő tételek közül azokat is felveszem, amelyek visszafizetésnek tűnnek, akkor is, ha a bejövő pénz kihagyása be van kapcsolva.</p>`;
+}
+
+function friendsCard() {
+  const fr = friends(), hid = S.settings.friendsHidden || [], gs = fgroups();
+  if (!fr.length && !hid.length && !gs.length) return '';
+  return `<details class="card"><summary style="cursor:pointer"><b>Ismerősök és csoportok</b> <span class="small mute">${gs.length} csoport, ${fr.length} név</span></summary>
+    ${gs.length ? `<h3 style="margin:12px 0 4px">Csoportok</h3><table>${gs.map(g => `<tr><td><b>${h(g.name)}</b><div class="sub">${h(g.members.join(', '))}</div></td><td class="n" style="white-space:nowrap"><button class="b small" data-act="groupRename" data-id="${g.id}">Átnevezés</button> <button class="x" data-act="groupDel" data-id="${g.id}" title="Csoport törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>
+    <p class="small mute">A tagokat a 👥 ablakban módosíthatod: töltsd be a csoportot, javítsd a neveket, majd mentsd el ugyanazzal a csoportnévvel.</p>` : `<p class="small mute">Csoportot a 👥 ablakban menthetsz: írd be a neveket, adj nevet a csoportnak, és nyomd meg a „Mentés csoportként” gombot.</p>`}
+    <h3 style="margin:12px 0 4px">Nevek</h3>
+    <table style="margin-top:10px">${fr.map(f => `<tr><td>${h(f.name)}</td><td class="small mute">${f.n} alkalom</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="friendRename" data-name="${h(f.name)}">Átnevezés</button> <button class="x" data-act="friendHide" data-name="${h(f.name)}" title="Ne ajánlja fel többé" aria-label="Eltávolítás">✕</button></td></tr>`).join('')}</table>
+    ${hid.length ? `<p class="small mute">Nem ajánlom fel: ${hid.map(n => `${h(n)} <a class="lnk" data-act="friendShow" data-name="${h(n)}">visszaállítás</a>`).join(', ')}</p>` : ''}
+    <p class="small mute" style="margin-bottom:0">Az átnevezés minden korábbi megelőlegezésben is javítja a nevet. Ha valakit kétféleképp írtál be, nevezd át az egyiket a másikra, és összevonom őket. A nevet úgy érdemes megadni, ahogy a banki utalásban megjelenik.</p></details>`;
+}
+async function groupRename(id) {
+  const g = fgroups().find(x => x.id === id); if (!g) return;
+  const v = await modal('Csoport átnevezése', `<input type="text" value="${h(g.name)}" style="width:100%">`, 'Átnevezés');
+  const nn = (v || '').trim(); if (!nn || nn === g.name) return;
+  await saveGroups(fgroups().map(x => x.id === id ? { ...x, name: nn } : x)); toast(`Átnevezve: ${nn}`); render();
+}
+async function groupDel(id) {
+  const before = fgroups(), g = before.find(x => x.id === id); if (!g) return;
+  await saveGroups(before.filter(x => x.id !== id));
+  toast(`${g.name}: csoport törölve.`, { action: { label: 'Visszavonás', fn: () => saveGroups(before).then(render) } }); render();
+}
+async function friendRename(name) {
+  const v = await modal('Átnevezés', `<p class="small">Minden megelőlegezésben átírom, ahol <b>${h(name)}</b> szerepel.</p><input type="text" value="${h(name)}" style="width:100%">`, 'Átnevezés');
+  const nn = (v || '').trim(); if (!nn || nn === name) return;
+  S.settings.advances = (S.settings.advances || []).map(a => ({ ...a, items: a.items.map(i => norm(i.name) === norm(name) ? { ...i, name: nn } : i) }));
+  await call('setSetting', 'advances', S.settings.advances);
+  if (fgroups().some(g => g.members.some(m => norm(m) === norm(name)))) await saveGroups(fgroups().map(g => ({ ...g, members: [...new Map(g.members.map(m => norm(m) === norm(name) ? nn : m).map(m => [norm(m), m])).values()] })));
+  toast(`Átnevezve: ${nn}`); render();
+}
+async function friendHidden(name, hide) {
+  const cur = (S.settings.friendsHidden || []).filter(n => norm(n) !== norm(name));
+  S.settings.friendsHidden = hide ? [...cur, name] : cur;
+  await call('setSetting', 'friendsHidden', S.settings.friendsHidden);
+  toast(hide ? `${name}: nem ajánlom fel többé.` : `${name}: újra felajánlom.`, hide ? { action: { label: 'Visszavonás', fn: () => friendHidden(name, false).then(render) } } : undefined); render();
 }
 
 // ---------- YEAR ARCHIVE ----------
@@ -1128,6 +1202,11 @@ M.addEventListener('click', async e => {
     case 'advMatch': await advSet(el.dataset.a, el.dataset.i, { tx: el.dataset.u }); toast('Párosítva.'); break;
     case 'advCash': await advSet(el.dataset.a, el.dataset.i, { cash: today() }); toast('Készpénzben rendezve.'); break;
     case 'advUnpay': await advSet(el.dataset.a, el.dataset.i, null); break;
+    case 'groupRename': await groupRename(el.dataset.id); return;
+    case 'groupDel': await groupDel(el.dataset.id); return;
+    case 'friendRename': await friendRename(el.dataset.name); return;
+    case 'friendHide': await friendHidden(el.dataset.name, true); return;
+    case 'friendShow': await friendHidden(el.dataset.name, false); return;
     case 'impAll': ui.impAll = true; break;
     case 'delImport': {
       const x = (S.settings.imports || []).find(i => i.id === id); if (!x) return;
@@ -1398,7 +1477,7 @@ function roleOf(S) {
   if (S.demo || S.ownedByMe) return 'admin';
   return (S.settings.admins || []).map(lc).includes(lc(S.me && S.me.emailAddress)) ? 'admin' : 'member';
 }
-const EDIT_ACTS = ['advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
+const EDIT_ACTS = ['groupRename', 'groupDel', 'friendRename', 'friendHide', 'friendShow', 'advEdit', 'advMatch', 'advCash', 'advUnpay', 'reviewTransfers', 'internalYes', 'internalAll', 'internalNo', 'delImport', 'setHuf', 'fxRefresh', 'reviewUntagged', 'addSettle', 'delSettle', 'share', 'shareAll', 'remember', 'delTx', 'reapply', 'addManual', 'invite', 'unshare', 'reset'];
 const configured = () => window.CONFIG && CONFIG.clientId && !/^IDE/.test(CONFIG.clientId);
 function showStart(step) {
   document.body.classList.add('start');
