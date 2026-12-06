@@ -637,7 +637,21 @@ function memberTable(used) {
 }
 function vSetCats() {
   const tab = ui.catTab || 'cats';
-  const tabs = `<div class="segs" style="margin-bottom:16px">${[['cats', 'Kategóriák'], ['rules', `Szabályok (${S.rules.length})`]].map(([k, l]) => `<button class="seg ${tab === k ? 'on' : ''}" data-act="catTab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="segs" style="margin-bottom:16px">${[['cats', 'Kategóriák'], ['rules', `Szabályok (${S.rules.length})`], ['transfer', 'Belső átutalás']].map(([k, l]) => `<button class="seg ${tab === k ? 'on' : ''}" data-act="catTab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if (tab === 'transfer') {
+    const C = trCfg();
+    return `<h1>Kategóriák és szabályok</h1>${tabs}
+  <div class="card"><h2>Belső átutalások felismerése</h2><p class="small mute">Ezek alapján keresi az app a saját számlák közötti átutalásokat (például OTP-ről Revolutra), hogy ne számítsanak költésnek.</p>
+    <h3>1. Párosítás (biztos, magától jelöli)</h3><p class="small">Egy kiadás és egy ugyanakkora bejövő tétel a háztartás egy másik számláján.</p>
+    <div class="fields"><label>Legfeljebb ennyi nap eltérés<input type="number" min="0" max="30" step="1" data-act="trSet" data-id="days" value="${C.days}" style="width:110px"></label>
+      <label>Eltérés azonos pénznemnél (%)<input type="number" min="0" max="20" step="0.1" data-act="trSet" data-id="same" value="${C.same}" style="width:110px"></label>
+      <label>Eltérés eltérő pénznemnél (%)<input type="number" min="0" max="20" step="0.1" data-act="trSet" data-id="cross" value="${C.cross}" style="width:110px"></label></div>
+    <h3 style="margin-top:20px">2. Banknév a leírásban (csak felajánlja)</h3>
+    <label class="small"><input type="checkbox" data-act="trSet" data-id="banks" ${C.banks ? 'checked' : ''}> Gyanús, ha a leírásban egy olyan bank neve szerepel, amelynél van számlátok (a tétel saját bankját kivéve)</label>
+    <h3 style="margin-top:20px">3. Kulcsszavak (csak felajánlja)</h3><p class="small">Gyanús, ha a leírás tartalmazza valamelyiket. Soronként egy; a kis- és nagybetű mindegy.</p>
+    <textarea data-act="trSet" data-id="words" rows="10" style="width:100%;max-width:420px;font:inherit;padding:8px 10px;border:1px solid #cfd5d1;border-radius:8px">${h(C.words.join('\n'))}</textarea>
+    <div class="row" style="margin-top:14px"><button class="b small" data-act="trReset">Alapbeállítás visszaállítása</button><button class="b small" data-act="reviewTransfers">Gyanús tételek megnézése (${transferCandidates().length})</button></div></div>`;
+  }
   if (tab === 'cats') return `<h1>Kategóriák és szabályok</h1>${tabs}
   <div class="card"><p class="small mute" style="margin-top:0">A csoport dönti el, mi adódik össze a kimutatásokban (pl. minden „Otthon” csoportú együtt).</p>
     <table><tr><th>Név</th><th>Csoport</th><th></th></tr>
@@ -765,21 +779,22 @@ async function updateFx(force) {
 }
 
 // ---------- INTERNAL TRANSFERS (money moved between the household's own accounts) ----------
-const TRANSFER_WORDS = ['átvezetés', 'saját számla', 'saját számlák', 'top-up', 'topup', 'top up', 'feltöltés revolut', 'own account'];
+const TRANSFER_DEFAULTS = { words: ['átvezetés', 'saját számla', 'saját számlák', 'top-up', 'topup', 'top up', 'feltöltés revolut', 'own account'], days: 3, same: 0.5, cross: 3, banks: true };
+const trCfg = () => ({ ...TRANSFER_DEFAULTS, ...(S.settings.transfer || {}) });
 // Expenses that look like moving money to another own account, with the reason. Pairs (the other side was imported as incoming) are sure.
 function transferCandidates() {
-  const no = new Set(S.settings.notInternal || []);
+  const no = new Set(S.settings.notInternal || []), C = trCfg();
   const banks = [...new Set(S.accounts.map(a => a.bank).filter(b => b && b !== 'Egyéb'))];
   const incoming = S.tx.filter(t => t.amount > 0 && !isSummary(t));
   const out = [];
   for (const t of S.tx) {
     if (!counted(t) || isSummary(t) || no.has(t.id) || t.accountId === 'manual') continue;
     const own = acct(t.accountId), d = lc(t.desc);
-    const pair = incoming.find(u => u.accountId !== t.accountId && acct(u.accountId) && Math.abs(new Date(u.date) - new Date(t.date)) <= 3 * 864e5
-      && (u.currency === t.currency ? Math.abs(u.amount + t.amount) <= Math.max(1, Math.abs(t.amount) * 0.005) : Math.abs(hufOf(u) - hufOf(t)) <= hufOf(t) * 0.03));
+    const pair = incoming.find(u => u.accountId !== t.accountId && acct(u.accountId) && Math.abs(new Date(u.date) - new Date(t.date)) <= C.days * 864e5
+      && (u.currency === t.currency ? Math.abs(u.amount + t.amount) <= Math.max(1, Math.abs(t.amount) * C.same / 100) : Math.abs(hufOf(u) - hufOf(t)) <= hufOf(t) * C.cross / 100));
     if (pair) { out.push({ t, sure: true, why: `párja: ${acct(pair.accountId).name}, ${fdate(pair.date)}, +${Math.abs(pair.amount).toLocaleString('hu-HU')} ${pair.currency === 'HUF' ? 'Ft' : h(pair.currency)}` }); continue; }
-    const bank = banks.find(b => (!own || own.bank !== b) && new RegExp('(^|[^a-z])' + lc(b) + '([^a-z]|$)').test(d));
-    const word = TRANSFER_WORDS.find(w => d.includes(w));
+    const bank = C.banks && banks.find(b => (!own || own.bank !== b) && new RegExp('(^|[^a-z])' + lc(b) + '([^a-z]|$)').test(d));
+    const word = C.words.map(lc).find(w => w && d.includes(w));
     if (bank) out.push({ t, sure: false, why: `a leírásban szerepel: ${bank} (van ilyen számlátok)` });
     else if (word) out.push({ t, sure: false, why: `a leírásban szerepel: „${word}”` });
   }
@@ -1013,6 +1028,7 @@ M.addEventListener('click', async e => {
     case 'internalAll': { const l = transferCandidates().map(x => x.t); await markInternal(l); toast(`${l.length} tétel belső átutalásnak jelölve.`); break; }
     case 'internalNo': S.settings.notInternal = [...(S.settings.notInternal || []), id].slice(-500); await call('setSetting', 'notInternal', S.settings.notInternal); break;
     case 'utilMonth': { const y = +el.dataset.y, m = +el.dataset.m, c = utilCat(); ui.from = Parse.ymd(new Date(y, m, 1)); ui.to = Parse.ymd(new Date(y, m + 1, 0)); ui.catPath = c ? [(cat(c) || {}).grp, c] : []; ui.catPage = 0; go('categories'); return; }
+    case 'trReset': S.settings.transfer = { ...TRANSFER_DEFAULTS }; await call('setSetting', 'transfer', S.settings.transfer); toast('Alapbeállítás visszaállítva.'); break;
     case 'impAll': ui.impAll = true; break;
     case 'delImport': {
       const x = (S.settings.imports || []).find(i => i.id === id); if (!x) return;
@@ -1196,6 +1212,15 @@ M.addEventListener('change', async e => {
     case 'rmatch': S.rules.find(r => r.id === id).match = el.value.trim(); await call('saveColl', 'rules', S.rules); return;
     case 'rcat': S.rules.find(r => r.id === id).category = el.value; await call('saveColl', 'rules', S.rules); return;
     case 'catmap': { const a = acct(ui.accSel); if (!canEditAcct(a)) return; a.catMap = { ...(a.catMap || {}), [id]: el.value }; await call('saveColl', 'accounts', S.accounts); return; }
+    case 'trSet': {
+      if (S.role !== 'admin') return;
+      const C = trCfg(), k = id;
+      if (k === 'banks') C.banks = el.checked;
+      else if (k === 'words') C.words = el.value.split('\n').map(x => x.trim()).filter(Boolean);
+      else { const n = parseFloat(el.value); if (!(n >= 0)) { toast('Adj meg egy nem negatív számot.', true); el.value = C[k]; return; } C[k] = n; }
+      S.settings.transfer = C; await call('setSetting', 'transfer', C);
+      toast(`Mentve. Most ${transferCandidates().length} gyanús tétel van.`); return;
+    }
     case 'rate': S.settings.rates = { ...rates(), [id]: parseFloat(el.value) || 0 }; await call('setSetting', 'rates', S.settings.rates); return;
   }
 });
@@ -1266,7 +1291,7 @@ M.addEventListener('drop', e => { const z = document.getElementById('dropZone');
 // ---------- start: sign in, choose household ----------
 const EDIT_PAGES = ['tx', 'import', 'setPeople', 'setCats', 'accts'];
 const ADMIN_PAGES = ['setPeople', 'setCats'];
-const ADMIN_ACTS = ['closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare'];
+const ADMIN_ACTS = ['trReset', 'closeYear', 'reopenYear', 'invite', 'unshare', 'reset', 'addPerson', 'delPerson', 'addCat', 'delCat', 'addRule', 'delRule', 'rshare'];
 const lc = x => String(x || '').toLowerCase();
 function roleOf(S) {
   if (S.canEdit === false) return 'viewer';
