@@ -27,7 +27,7 @@ bank lines written differently still match.
 ## Éves összefoglaló, import reminder
 
 The year page compares a year with the previous one by topic and category (the running year with the same part of last year).
-Áttekintés and the period picker warn when an account's items end before the chosen period; `settings.noRemind` holds accounts with the warning off. Transactions can carry an own description (`note`); rules and duplicate checks use the bank text, and search finds either one.
+Áttekintés and the period picker warn when an account's items end before the chosen period; `settings.noRemind` holds accounts with the warning off. Transactions can carry an own description (`note`); rules and duplicate checks use the bank text, and search finds either one. Rules can also set the own description (`rules.note`, `tx.noteSrc`: rule or manual; manual is never replaced). Split bills can be recorded before the statement (`advance.pre`, `tx` empty) and linked to the matching expense later by date and amount.
 
 ## Lezárt évek (archívum)
 A tulajdonos a Háztartás és megosztás oldalon lezárhat egy régi évet: a tételei egy új „<háztartás> – <év> archívum” táblázatba kerülnek a Drive-jában (ugyanazokkal megosztva), a fő táblázatban havi összesítés marad, így a kimutatások és az egyenlegek nem változnak. A tételek csak ellenőrzés után kerülnek ki a fő táblázatból, és az év újranyitható. Teszt: `python3 test/archive_test.py` (csak kitalált adatokkal).

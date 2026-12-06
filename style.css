@@ -356,6 +356,11 @@ ol.wiz li.ok .n{background:var(--lake-t);color:var(--lake)}
 .chip.dim{opacity:.45}
 .wrap{padding-bottom:96px}
 .chip.advchip{background:var(--sun-t);border-color:var(--sun);color:var(--sun-d)}
+.chip.notechip{background:var(--lake-t);border-color:var(--lake);color:var(--lake-d)}
+.chip.waitchip{background:var(--sun-t);border-color:var(--sun);color:var(--sun-d);font-size:12px}
+.prerow{padding:12px 0;border-top:1px solid var(--line2)}
+.prerow:first-of-type{border-top:0}
+.prerow .row{gap:8px;flex-wrap:wrap}
 .attn-card{border:2px solid var(--sun)}
 .chip.alias{gap:4px;padding-right:4px;background:var(--line2);border-color:var(--line);color:var(--ink2);font-weight:600}
 .aliasx{background:none;border:0;padding:0 2px;cursor:pointer;color:var(--mute);font-size:11px}
