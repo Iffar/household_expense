@@ -506,9 +506,9 @@ function vImport() {
       <tr><td>Leírás</td><td><select data-m="desc1">${colOpts(M.desc1)}</select> + <select data-m="desc2">${colOpts(M.desc2)}</select></td></tr>
       <tr><td>Bank kategóriája</td><td><select data-m="bankCat">${colOpts(M.bankCat ?? -1)}</select> <span class="small mute">(ha a kivonatban van ilyen oszlop)</span></td></tr>
       <tr><td>Pénznem</td><td><select data-m="curCol">${colOpts(M.curCol)}</select> vagy mindig <select id="mCur">${['HUF', ...Object.keys(rates())].map(c => `<option ${c === M.cur ? 'selected' : ''}>${c}</option>`).join('')}</select></td></tr>
-      <tr><td></td><td><label><input type="checkbox" id="mSkip" ${M.skipIncoming ? 'checked' : ''}> Bejövő pénz kihagyása (fizetés, visszatérítés, feltöltés)</label></td></tr>
     </table>
     <h2 style="margin-top:16px">Előnézet</h2>
+    <p style="margin:4px 0 12px"><label><input type="checkbox" id="mSkip" ${M.skipIncoming ? 'checked' : ''}> <b>Bejövő pénz kihagyása</b> <span class="small mute">(fizetés, visszatérítés, feltöltés; a visszafizetésnek tűnő utalásokat így is felveszem)</span></label></p>
     ${prev.err ? `<p class="note warn">${h(prev.err)}</p>` : `<div class="stats"><div class="stat"><div class="l">Új tétel</div><div class="v">${prev.add.length}</div></div><div class="stat"><div class="l">Új kiadások összesen</div><div class="v">${fmt(sum(prev.add))}</div></div><div class="stat"><div class="l">Már megvolt</div><div class="v">${prev.dup}</div></div><div class="stat"><div class="l">Kihagyva</div><div class="v">${prev.skipped + prev.bad + prev.closed}</div></div></div>
     ${dupWarn(prev)}
     ${prev.kept ? `<p class="note small">${prev.kept} bejövő tételt mégis felveszek, mert visszafizetésnek tűnik egy megelőlegezett költésre. A Megelőlegezések oldalon párosíthatod.</p>` : ''}
