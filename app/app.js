@@ -1309,7 +1309,7 @@ async function setAdmin(email, on) {
   S.settings.admins = a; await call('setSetting', 'admins', a);
 }
 function vSetData() {
-  const link = location.origin + location.pathname;
+  const link = new URL('../', location.href).href;
   return `<h1>Általános ${helpQ('archive')}</h1><p class="lead">A háztartás táblázata, a szereped, a lezárt évek és a többi általános beállítás.</p>
   ${S.demo ? `<div class="card"><h2>Próba mód</h2><p>Most bejelentkezés nélkül próbálod az appot: az adatok csak ebben a böngészőben vannak, és senki más nem látja őket.</p><button class="b p" data-act="exitDemo">Kilépés a próba módból</button></div>` : `
   <div class="card"><h2>${h(S.title)}</h2><p>Minden adat ebben a Google-táblázatban van. A Google minden módosítást megőriz (a táblázatban: Fájl → Verzióelőzmények), így bármikor vissza lehet állni egy korábbi állapotra. Kézzel ne rendezd át a sorokat.</p>
@@ -2451,7 +2451,7 @@ M.addEventListener('click', async e => {
       if (!await modal('Hozzáférés megszüntetése', `<p>${h(p ? (p.displayName || p.emailAddress) : '')} többé nem látja ezt a háztartást.</p>`, 'Megszüntetés', true)) return;
       await call('unshare', id); accessCache = null; break;
     }
-    case 'copyLink': navigator.clipboard.writeText(location.origin + location.pathname).then(() => toast('Link a vágólapon.')); return;
+    case 'copyLink': navigator.clipboard.writeText(new URL('../', location.href).href).then(() => toast('Link a vágólapon.')); return;
     case 'switchHh': DB = null; accessCache = null; showStart('household'); return;
     case 'signOut': Auth.signOut(); DB = null; showStart('login'); return;
     case 'exitDemo': localStorage.removeItem('hz-mode'); DB = null; showStart('login'); return;
@@ -2662,7 +2662,7 @@ function showStart(step) {
   else body = `<p>Jelentkezz be a Google-fiókoddal. Az adatok a saját Google Drive-odban lesznek, egy táblázatban, amelyet te osztasz meg, akivel akarsz.</p>
     <button class="b p" data-st="signin" style="font-size:16px;padding:10px 18px">${localStorage.getItem('hz-signed') ? 'Folytatás Google-fiókkal' : 'Bejelentkezés Google-fiókkal'}</button>${demoBtn}`;
   const note = startMsg ? `<p class="note warn">${h(startMsg)}</p>` : ''; startMsg = '';
-  main.innerHTML = `<div class="startbox"><div class="logo"><img src="icon-192.png" alt=""><div><h1>Háztartási kiadások</h1><span>Ki mennyit költött, és kinek a kártyája jön.</span></div></div>${note}${/^\s*<div class="card"/.test(body) ? body : `<div class="card">${body}</div>`}<p id="stErr" class="note warn" hidden></p><p class="small mute foot" style="margin-top:30px"><a href="adatvedelem.html">Adatvédelem / Privacy policy</a></p></div>`;
+  main.innerHTML = `<div class="startbox"><div class="logo"><img src="../icon-192.png" alt=""><div><h1>Háztartási kiadások</h1><span>Ki mennyit költött, és kinek a kártyája jön.</span></div></div>${note}${/^\s*<div class="card"/.test(body) ? body : `<div class="card">${body}</div>`}<p id="stErr" class="note warn" hidden></p><p class="small mute foot" style="margin-top:30px"><a href="../adatvedelem.html">Adatvédelem / Privacy policy</a></p></div>`;
 }
 async function fillHouseholds() {
   const el = document.getElementById('hhList'); if (!el) return;

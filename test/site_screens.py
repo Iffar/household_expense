@@ -1,6 +1,6 @@
-# Refreshes the app screenshots used by bemutato/ and utmutato/ (sample household from bemutato/minta.js, invented data only).
+# Refreshes the app screenshots used by the landing page and utmutato/ (sample household from site/minta.js, invented data only).
 # Usage: python3 test/site_screens.py . /tmp/screens overview,categories:last12,people:last12,regular:last12,tx,advances,balance,import overview,quick,tx,more
-# then convert the PNGs you need to WebP into bemutato/img/ (1600 px wide for desktop).
+# then convert the PNGs you need to WebP into site/img/ (1600 px wide for desktop).
 import sys, os, json, datetime, threading, http.server, functools
 from playwright.sync_api import sync_playwright
 ROOT=sys.argv[1]; OUT=sys.argv[2]; os.makedirs(OUT,exist_ok=True)
@@ -16,10 +16,10 @@ with sync_playwright() as p:
             is_mobile=(mode=='m'),has_touch=(mode=='m'),reduced_motion='reduce')
         ctx.route('https://accounts.google.com/**',lambda r,q:r.fulfill(status=200,body='',content_type='text/javascript'))
         ctx.route('https://api.frankfurter.dev/**',lambda r,q:r.fulfill(status=200,body='{}',content_type='application/json'))
-        st=ctx.new_page(); st.goto('http://127.0.0.1:8901/'); st.wait_for_timeout(800); st.screenshot(path=os.path.join(OUT,mode+'_start.png')); st.close()
+        st=ctx.new_page(); st.goto('http://127.0.0.1:8901/app/'); st.wait_for_timeout(800); st.screenshot(path=os.path.join(OUT,mode+'_start.png')); st.close()
         pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)))
-        pg.goto('http://127.0.0.1:8901/'); pg.wait_for_timeout(500)
-        pg.add_script_tag(url='/bemutato/minta.js'); pg.evaluate(SEED); pg.reload(); pg.wait_for_timeout(1200)
+        pg.goto('http://127.0.0.1:8901/app/'); pg.wait_for_timeout(500)
+        pg.add_script_tag(url='/site/minta.js'); pg.evaluate(SEED); pg.reload(); pg.wait_for_timeout(1200)
         for page in sys.argv[3].split(',') if mode=='d' else sys.argv[4].split(','):
             if page=='quick': pg.evaluate("[ui.from,ui.to]=presetRange('lastM'); go('overview')"); pg.wait_for_timeout(300); pg.click('#fab'); shoot(pg,mode+'_quick'); pg.keyboard.press('Escape'); continue
             pr='lastM'

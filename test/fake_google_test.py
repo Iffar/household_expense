@@ -135,7 +135,7 @@ with sync_playwright() as p:
     ctx.add_init_script(GOOGLE_STUB)
     pg=ctx.new_page(); errs=[]
     pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console',lambda m:m.type=='error' and errs.append(m.text))
-    pg.goto('http://127.0.0.1:8899/'); pg.wait_for_timeout(500)
+    pg.goto('http://127.0.0.1:8899/app/'); pg.wait_for_timeout(500)
     pg.screenshot(path=T+('m-' if mobile else 'w-')+'login.png')
     pg.click('[data-st=signin]'); pg.wait_for_timeout(300)
     pg.click('[data-st=create]'); pg.wait_for_timeout(800)
@@ -231,7 +231,7 @@ with sync_playwright() as p:
     pg2.click('[data-st=signin]'); pg2.wait_for_timeout(500)
     print('invite screen:', pg2.inner_text('main')[:120].replace('\n',' | '), '| url:', pg2.url)
     # household list + switch
-    pg2.close(); pg.goto('http://127.0.0.1:8899/'); pg.evaluate("localStorage.removeItem('hz-invite')"); pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(600)
+    pg2.close(); pg.goto('http://127.0.0.1:8899/app/'); pg.evaluate("localStorage.removeItem('hz-invite')"); pg.reload(); pg.wait_for_timeout(300); signin_if(pg); pg.wait_for_timeout(600)
     pg.evaluate("document.getElementById('hhSwitch').click()") ; pg.wait_for_timeout(600)
     print('household list:', pg.inner_text('#hhList').replace('\n',' | '))
     pg.fill('#hhNew','Második háztartás'); pg.click('[data-st=create]'); pg.wait_for_timeout(900)
