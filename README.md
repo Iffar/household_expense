@@ -1,4 +1,4 @@
-# Háztartási kiadások – web app (v3)
+# Otthoni pénzügyek – web app (v3)
 
 Static web app (no server). Data is stored in a Google Sheet in each household's own Google Drive
 (Sheets API with the `drive.file` scope: the app only sees sheets it created or that the user picked).
