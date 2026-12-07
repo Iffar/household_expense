@@ -80,6 +80,8 @@ function catDefault(t) {
 }
 const isShared = t => { const s = shareOf(t); return !(s.length === 1 && s[0] === t.payer); };
 const inRange = (d, f, to) => (!f || d >= f) && (!to || d <= to);
+// The topic (group) of an item, as every report shows it: no category, a category without a group (or a deleted one) goes to Egyéb.
+const grpOf = t => !t.category ? 'Kategória nélkül' : (cat(t.category) || {}).grp || 'Egyéb';
 const portion = (t, p) => { const s = shareOf(t); return s.includes(p) ? val(t) / s.length : 0; };
 const sum = (list, fn = val) => list.reduce((a, t) => a + fn(t), 0);
 // ---- closed years: the main sheet keeps monthly summary rows, the items live in a separate archive sheet ----
@@ -409,11 +411,11 @@ function pager(total, page, key) {
     <span class="mute">${page + 1}. / ${pages} oldal</span>
     <button class="b small" data-act="page" data-k="${h(key)}" data-d="1" ${page >= pages - 1 ? 'disabled' : ''}>Következő</button></div>`;
 }
-function itemTable(items, valFn, page, key) {
-  const note = archiveNote(items);
-  items = expand(items).sort((a, b) => b.date.localeCompare(a.date));
+function itemTable(items, valFn, page, key, keepOrder) {
+  const note = keepOrder ? '' : archiveNote(items);
+  items = keepOrder ? items : expand(items).sort((a, b) => b.date.localeCompare(a.date));
   const shown = items.slice(page * PAGE, (page + 1) * PAGE);
-  return `<table><tr><th>Dátum</th><th>Leírás</th><th>Fizette</th><th>Kié</th><th class="n">Összeg</th></tr>
+  return `<table class="itl"><tr><th>Dátum</th><th>Leírás</th><th>Fizette</th><th>Kié</th><th class="n">Összeg</th></tr>
     ${shown.map(t => `<tr><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(dsc(t))}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td class="small mute">${isShared(t) ? 'közös: ' + shareOf(t).map(pname).map(h).join(', ') : 'saját'}</td><td class="n">${fmt(valFn(t))}</td></tr>`).join('')}
   </table>${pager(items.length, page, key)}${note}`;
 }
@@ -595,7 +597,7 @@ function vOverview() {
   const total = sum(list), shared = sum(list.filter(isShared));
   const untag = list.filter(t => !t.category).length;
   const B = balances('', '');
-  const byG = {}; list.forEach(t => { const g = t.category ? (cat(t.category) || {}).grp || 'Egyéb' : 'Kategória nélkül'; byG[g] = (byG[g] || 0) + val(t); });
+  const byG = {}; list.forEach(t => { const g = grpOf(t); byG[g] = (byG[g] || 0) + val(t); });
   const gs = Object.entries(byG).sort((a, b) => b[1] - a[1]);
   const gmax = Math.max(0, ...gs.map(x => x[1]));
   // last 12 months
@@ -730,7 +732,7 @@ function vCategories() {
     body = `<div class="stats"><div class="stat"><div class="l">${h(catName(c))}</div><div class="v">${fmt(sum(items))}</div></div><div class="stat"><div class="l">Tételek</div><div class="v">${items.length}</div></div></div>
       <div class="card">${items.length ? itemTable(items, val, ui.catPage, 'cat') : emptyPeriod('rep')}</div>`;
   } else if (g) {
-    const items = list.filter(t => g === 'Kategória nélkül' ? !t.category : t.category && (cat(t.category) || {}).grp === g);
+    const items = list.filter(t => grpOf(t) === g);
     const by = {}; items.forEach(t => { const k = t.category || ''; by[k] = (by[k] || 0) + val(t); });
     const rows = Object.entries(by).sort((a, b) => b[1] - a[1]); const max = Math.max(0, ...rows.map(r => r[1]));
     const tot = sum(items);
@@ -738,7 +740,7 @@ function vCategories() {
       <div class="card">${rows.length ? '' : emptyPeriod('rep')}<table>${rows.map(([k, v]) => barRow(h(catName(k)), v, max, `<td class="n mute small">${Math.round(v / (tot || 1) * 100)}%</td>`, `data-act="openCat" data-c="${h(k)}"`)).join('')}</table>
       <p class="small mute">Kattints egy sorra a tételekért.</p></div>`;
   } else {
-    const by = {}; list.forEach(t => { const k = t.category ? (cat(t.category) || {}).grp || 'Egyéb' : 'Kategória nélkül'; by[k] = (by[k] || 0) + val(t); });
+    const by = {}; list.forEach(t => { const k = grpOf(t); by[k] = (by[k] || 0) + val(t); });
     const rows = Object.entries(by).sort((a, b) => b[1] - a[1]); const max = Math.max(0, ...rows.map(r => r[1]));
     const tot = sum(list);
     body = `<div class="stats"><div class="stat"><div class="l">Összesen</div><div class="v">${fmt(tot)}</div></div><div class="stat"><div class="l">Tételek</div><div class="v">${list.length}</div></div></div>
@@ -760,18 +762,21 @@ function vPeople() {
   const head = `<h1>Személyek szerint</h1><p class="lead">Mennyit költött egy vagy több személy, és mire. A saját vásárlás teljes egészében az övé, a közösből a ráeső rész számít.</p>
     <div class="row" style="margin-bottom:14px">${chips}</div>`;
   if (!sel.length) return head + `<div class="card">${empty('Válassz ki legalább egy személyt.', '<div class="small">Több személyt is kijelölhetsz, például egy párt, és együtt látod a költéseiket.</div>')}</div>`;
-  const tiles = `<div class="stats">${sel.length > 1 ? `<div class="stat"><div class="l">Együtt</div><div class="v">${fmt(sum(items, part))}</div></div>` : ''}${sel.map(p => `<div class="stat"><div class="l">${pdot(p)}${h(pname(p))}</div><div class="v">${fmt(sum(items, t => portion(t, p)))}</div></div>`).join('')}</div>`;
+  // The tiles always describe what is listed below: all categories, or the one opened category.
+  const tilesOf = (its, sub) => `<div class="stats">${sel.length > 1 ? `<div class="stat"><div class="l">Együtt${sub}</div><div class="v">${fmt(sum(its, part))}</div></div>` : ''}${sel.map(p => `<div class="stat"><div class="l">${pdot(p)}${h(pname(p))}${sub}</div><div class="v">${fmt(sum(its, t => portion(t, p)))}</div></div>`).join('')}</div>`;
+  const tiles = tilesOf(items, '');
   if (!items.length) return head + tiles + `<div class="card">${emptyPeriod('rep')}</div>`;
   if (ui.pplCat !== null) {
     const its = items.filter(t => (t.category || '') === ui.pplCat);
-    return head + tiles + `<div class="crumb"><a data-act="pplCat" data-c="">Minden kategória</a> › ${h(catName(ui.pplCat))}</div><div class="card">${itemTable(its, part, ui.pplPage, 'ppl')}</div>`;
+    return head + tilesOf(its, `, ${h(catName(ui.pplCat))}`) + `<p class="small mute" style="margin:-4px 0 12px">Minden kategória együtt: ${fmt(sum(items, part))}, ${items.length} tétel. A számok a választott időszakra vonatkoznak.</p><div class="crumb"><a data-act="pplCat" data-c="">Minden kategória</a> › ${h(catName(ui.pplCat))}</div><div class="card">${itemTable(its, part, ui.pplPage, 'ppl')}</div>`;
   }
   const by = {}; items.forEach(t => { const k = t.category || ''; by[k] = by[k] || { v: 0, per: {} }; by[k].v += part(t); sel.forEach(p => by[k].per[p] = (by[k].per[p] || 0) + portion(t, p)); });
   const rows = Object.entries(by).sort((a, b) => b[1].v - a[1].v); const max = Math.max(0, ...rows.map(r => r[1].v));
   const multi = sel.length > 1;
   return head + tiles + `<div class="card"><table><tr><th>Kategória</th><th></th>${multi ? sel.map(p => `<th class="n">${pdot(p)}${h(pname(p))}</th>`).join('') : ''}<th class="n">Összesen</th></tr>
     ${rows.map(([k, b]) => barRow(h(catName(k)), b.v, max, multi ? sel.map(p => `<td class="n small">${fmt(b.per[p] || 0)}</td>`).join('') : '', `data-act="pplCat" data-c="${h(k)}"`)).join('')}</table>
-    <p class="small mute" style="margin-bottom:0">Kattints egy sorra a tételekért.</p></div>`;
+    <p class="small mute" style="margin-bottom:0">Kattints egy sorra a tételekért.</p></div>
+    <div class="card"><h2>Legnagyobb tételek</h2>${archiveNote(items)}${itemTable(expand(items).filter(t => !isSummary(t)).sort((a, b) => part(b) - part(a)).slice(0, 8), part, 0, 'pplTop', true)}</div>`;
 }
 
 // ---------- TRANSACTIONS ----------
@@ -1378,9 +1383,10 @@ async function updateFx(force) {
 }
 
 // ---------- INTERNAL TRANSFERS (money moved between the household's own accounts) ----------
-const TRANSFER_DEFAULTS = { words: ['átvezetés', 'saját számla', 'saját számlák', 'top-up', 'topup', 'top up', 'feltöltés revolut', 'own account'], days: 3, same: 0.5, cross: 3, banks: true };
+const TRANSFER_DEFAULTS = { words: ['átvezetés', 'saját számla', 'saját számlák', 'top-up', 'topup', 'top up', 'feltöltés revolut', 'own account', 'exchanged to', 'átváltás', 'savings vault', 'megtakarítás'], days: 3, same: 0.5, cross: 3, banks: true };
 const trCfg = () => ({ ...TRANSFER_DEFAULTS, ...(S.settings.transfer || {}) });
 // Expenses that look like moving money to another own account, with the reason. Pairs (the other side was imported as incoming) are sure.
+// A currency exchange inside one account (Revolut, Wise) is a pair too: the same account, another currency, about the same forint value.
 function transferCandidates() {
   const no = new Set(S.settings.notInternal || []), C = trCfg();
   const banks = [...new Set(S.accounts.map(a => a.bank).filter(b => b && b !== 'Egyéb'))];
@@ -1389,7 +1395,7 @@ function transferCandidates() {
   for (const t of S.tx) {
     if (!counted(t) || isSummary(t) || no.has(t.id) || t.accountId === 'manual') continue;
     const own = acct(t.accountId), d = lc(t.desc);
-    const pair = incoming.find(u => u.accountId !== t.accountId && acct(u.accountId) && Math.abs(new Date(u.date) - new Date(t.date)) <= C.days * 864e5
+    const pair = incoming.find(u => (u.accountId !== t.accountId || u.currency !== t.currency) && acct(u.accountId) && Math.abs(new Date(u.date) - new Date(t.date)) <= C.days * 864e5
       && (u.currency === t.currency ? Math.abs(u.amount + t.amount) <= Math.max(1, Math.abs(t.amount) * C.same / 100) : Math.abs(hufOf(u) - hufOf(t)) <= hufOf(t) * C.cross / 100));
     if (pair) { out.push({ t, sure: true, pair, why: `párja: ${acct(pair.accountId).name}, ${fdate(pair.date)}, +${Math.abs(pair.amount).toLocaleString('hu-HU')} ${pair.currency === 'HUF' ? 'Ft' : h(pair.currency)}` }); continue; }
     const bank = C.banks && banks.find(b => (!own || own.bank !== b) && new RegExp('(^|[^a-z])' + lc(b) + '([^a-z]|$)').test(d));
@@ -1416,7 +1422,7 @@ const snapTx = l => l.filter(Boolean).map(t => ({ id: t.id, category: t.category
 async function restoreTx(snap) { snap.forEach(c => Object.assign(S.tx.find(x => x.id === c.id) || {}, c)); await call('updateTxMany', snap); render(); }
 // Other side of a transfer: opposite sign, another of the household's accounts, within 7 days, similar amount first.
 function pairCands(t) {
-  return S.tx.filter(u => u.id !== t.id && !u.deleted && !isSummary(u) && (u.amount > 0) !== (t.amount > 0) && u.accountId !== t.accountId && acct(u.accountId) && (!u.pair || u.pair === t.id)
+  return S.tx.filter(u => u.id !== t.id && !u.deleted && !isSummary(u) && (u.amount > 0) !== (t.amount > 0) && (u.accountId !== t.accountId || u.currency !== t.currency) && acct(u.accountId) && (!u.pair || u.pair === t.id)
     && !usedRepay(u.id) && Math.abs(new Date(u.date) - new Date(t.date)) <= 7 * 864e5)
     .map(u => ({ u, d: Math.abs(hufOf(u) - hufOf(t)) / Math.max(1, hufOf(t)) })).filter(x => x.d <= 0.2).sort((x, y) => x.d - y.d).slice(0, 8);
 }

@@ -1,0 +1,94 @@
+# Report totals: every report must add up the same way. Invented data only.
+import os
+src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'fake_google_test.py')).read()
+exec(src.split('with sync_playwright() as p:')[0])
+
+DATA = r'''(() => {
+  const mk = (id, date, payer, acc, desc, amount, cur, category, sharedBy, x = {}) => ({ id, date, payer, accountId: acc, desc, amount, currency: cur, category, sharedBy, splitSrc: sharedBy ? 'manual' : '', catSrc: 'manual', bankCat: '', deleted: false, huf: null, pair: '', note: '', ...x });
+  S.accounts.push({ id: 'otp', name: 'Teszt OTP', bank: 'OTP', owner: 'p1' }, { id: 'rev', name: 'Teszt Revolut', bank: 'Revolut', owner: 'p1' });
+  S.tx.push(
+    mk('a', '2026-03-02', 'p1', 'otp', 'PIZZA TESZT', -10000, 'HUF', 'eatout', ['p1', 'p2']),
+    mk('b', '2026-03-03', 'p2', 'otp', 'BOLT TESZT', -3000, 'HUF', 'groc', null),
+    mk('c', '2026-03-04', 'p1', 'otp', 'ÁRAM TESZT', -9000, 'HUF', 'util', ['p1', 'p2', 'p3', 'p4']),
+    mk('d', '2026-03-05', 'p1', 'rev', 'BÉCSI ÉTTEREM', -100, 'EUR', 'eatout', null, { huf: 40000 }),
+    mk('e', '2026-03-06', 'p1', 'otp', 'VACSORA BARÁTOKKAL', -12000, 'HUF', 'eatout', null),
+    mk('f', '2026-03-07', 'p1', 'otp', 'KIHAGYOTT TESZT', -50000, 'HUF', IGNORE, null),
+    mk('g', '2026-03-08', 'p1', 'otp', 'ÁTVEZETÉS TESZT', -30000, 'HUF', IGNORE, null, { pair: '-' }),
+    mk('h', '2026-03-09', 'p1', 'otp', 'BEJÖVŐ TESZT', 7000, 'HUF', null, null),
+    mk('i', '2025-12-30', 'p1', 'otp', 'TAVALYI TESZT', -99999, 'HUF', 'eatout', null),
+    mk('j', '2026-03-10', 'p3', 'otp', 'TÖRÖLT KATEGÓRIA', -1000, 'HUF', 'nincs-ilyen', null),
+    mk('x1', '2026-03-11', 'p1', 'rev', 'Exchanged to HUF', -100, 'EUR', null, null, { huf: 40000 }),
+    mk('x2', '2026-03-11', 'p1', 'rev', 'Exchanged from EUR', 39900, 'HUF', null, null)
+  );
+  S.settings.advances = [{ id: 'adv1', tx: 'e', items: [{ id: 'ai1', name: 'Barát Béla', amount: 8000, paid: null }] }];
+  ui.from = '2026-01-01'; ui.to = '2026-12-31';
+})()'''
+# The two Revolut exchange rows (x1, x2) are not marked yet: they must show up as a sure internal-transfer pair,
+# and are removed from the totals by marking them, as the user would.
+EXP = {'p1': 5000 + 2250 + 40000 + 4000, 'p2': 5000 + 3000 + 2250, 'p3': 2250 + 1000, 'p4': 2250}
+TOTAL = sum(EXP.values())
+
+def stat(pg, i=0):
+    return pg.evaluate(f"document.querySelectorAll('main .stats .stat .v')[{i}].innerText")
+
+with sync_playwright() as p:
+    b=launch(p)
+    ctx=b.new_context(viewport={'width':1300,'height':900}, locale='hu-HU')
+    ctx.route('https://accounts.google.com/**',lambda r,q:r.fulfill(status=200,body='',content_type='text/javascript'))
+    ctx.route('https://sheets.googleapis.com/**',handle); ctx.route('https://www.googleapis.com/drive/**',drive); ctx.route('https://api.frankfurter.dev/**',fx)
+    ctx.route('**/config.js',lambda r,q:r.fulfill(status=200,content_type='text/javascript',body="window.CONFIG={clientId:'test.apps.googleusercontent.com',apiKey:'k',appId:'1'};"))
+    ctx.add_init_script(GOOGLE_STUB)
+    pg=ctx.new_page(); errs=[]
+    pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console',lambda m:m.type=='error' and errs.append(m.text))
+    pg.goto('http://127.0.0.1:8899/app/'); pg.wait_for_timeout(400)
+    pg.click('[data-st=signin]'); pg.wait_for_timeout(300); pg.click('[data-st=create]'); pg.wait_for_timeout(800)
+    pg.evaluate("S.settings.onboard={done:true}")
+    pg.evaluate(DATA)
+
+    tc = pg.evaluate("transferCandidates().filter(x=>x.sure).map(x=>[x.t.id,x.pair.id])")
+    check(['x1','x2'] in tc, 'currency exchange inside one Revolut account is a sure internal transfer pair: %s' % tc)
+    pg.evaluate("markInternal([S.tx.find(t=>t.id==='x1')],{x1:'x2'})"); pg.wait_for_timeout(300)
+    check(pg.evaluate("S.tx.find(t=>t.id==='x1').category===IGNORE && S.tx.find(t=>t.id==='x2').pair==='x1'"), 'marking the exchange removes it from spending')
+
+    # the same numbers computed by the app's own functions
+    got = pg.evaluate("(()=>{const l=S.tx.filter(t=>counted(t)&&inRange(t.date,ui.from,ui.to));const o={total:sum(l)};S.people.forEach(p=>o[p.id]=sum(l,t=>portion(t,p.id)));return o})()")
+    check(round(got['total'])==TOTAL, 'total %s == %s (shared split, advance share only, EUR at its fixed forint value, no ignored, internal, incoming or out-of-period items)' % (got['total'], TOTAL))
+    for k,v in EXP.items(): check(round(got[k])==v, 'person %s: %s == %s' % (k, got[k], v))
+    check(round(sum(got[k] for k in EXP))==round(got['total']), 'people shares add up to the total')
+
+    B = pg.evaluate("(()=>{const B=balances('2026-01-01','2026-12-31');return {net:Object.values(B.net).reduce((a,b)=>a+b,0),paid:Object.values(B.paid).reduce((a,b)=>a+b,0)}})()")
+    check(abs(B['net'])<0.01 and round(B['paid'])==19000, 'Ki következik: only shared items count (19 000 Ft) and the balances add up to zero: %s' % B)
+    pg.evaluate("go('overview')"); pg.wait_for_timeout(900)
+    check(stat(pg,0)==pg.evaluate(f"fmt({TOTAL})"), 'Áttekintés: Összes kiadás shows the total (%s)' % stat(pg,0))
+    themes = pg.evaluate("[...document.querySelectorAll('main .card table tr[data-act]')].filter(r=>r.closest('.card').querySelector('h2').innerText==='Témák').map(r=>[r.dataset.g||'',r.querySelector('td.n:last-child').innerText])")
+    check(any(g=='Egyéb' for g,_ in themes), 'an item whose category was deleted shows under Egyéb: %s' % themes)
+
+    # Témák szerint: every topic opened shows the same total as its row
+    pg.evaluate("ui.catPath=[]; go('categories')"); pg.wait_for_timeout(900)
+    check(stat(pg,0)==pg.evaluate(f"fmt({TOTAL})"), 'Témák szerint total')
+    rows = pg.evaluate("[...document.querySelectorAll('main tr[data-act=catPath]')].map(r=>[r.dataset.p,r.querySelector('td.n:last-child').innerText])")
+    for g,v in rows:
+        pg.evaluate(f"ui.catPath=[{g!r}]; render()"); pg.wait_for_timeout(900)
+        check(stat(pg,0)==v, 'topic %s opened shows %s (got %s)' % (g, v, stat(pg,0)))
+        pg.evaluate("ui.catPath=[]; render()"); pg.wait_for_timeout(100)
+
+    # Személyek szerint: the tiles follow the opened category
+    pg.evaluate("ui.ppl=['p1']; ui.pplCat=null; go('people')"); pg.wait_for_timeout(900)
+    check(stat(pg,0)==pg.evaluate(f"fmt({EXP['p1']})"), 'Személyek: Ádám tile = all his spending (%s)' % stat(pg,0))
+    check('Legnagyobb tételek' in pg.inner_text('main') and 'BÉCSI ÉTTEREM' in pg.inner_text('main'), 'Személyek: largest items listed')
+    pg.evaluate("ui.pplCat='eatout'; render()"); pg.wait_for_timeout(900)
+    eat = 5000 + 40000 + 4000
+    check(stat(pg,0)==pg.evaluate(f"fmt({eat})"), 'Személyek, Étterem opened: tile shows only that category (%s)' % stat(pg,0))
+    check(pg.evaluate(f"document.querySelector('main').innerText.includes('Minden kategória együtt: '+fmt({EXP['p1']}))"), 'Személyek, Étterem opened: all-category total shown as a note')
+    rowsum = pg.evaluate("[...document.querySelectorAll('main table.itl tr')].slice(1).length")
+    check(rowsum==3, 'Étterem list has the 3 items of the period (%s)' % rowsum)
+    pg.evaluate("ui.ppl=['p1','p2']; render()"); pg.wait_for_timeout(900)
+    check(stat(pg,0)==pg.evaluate(f"fmt({eat+5000})"), 'two people together, Étterem: %s' % stat(pg,0))
+    pg.screenshot(path=T+'report_people.png', full_page=True)
+
+    # phone: the item list is a card list, nothing overflows sideways
+    pg.set_viewport_size({'width':390,'height':844}); pg.evaluate("ui.ppl=['p1']; render()"); pg.wait_for_timeout(600)
+    ov = pg.evaluate("[...document.querySelectorAll('main .card')].some(c=>c.scrollWidth>c.clientWidth+1)")
+    check(not ov, 'phone: report item list fits the screen')
+    pg.screenshot(path=T+'report_people_m.png', full_page=True)
+    finish(errs)
