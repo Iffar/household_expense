@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Útmutató – Háztartási kiadások</title>
+<meta name="description" content="Az első beállítástól a családtagok meghívásáig: hogyan használd a Háztartási kiadások appot, és hogyan töltsd le a kivonatot az OTP, az Erste, a Wise és a Revolut oldalán.">
+<meta name="theme-color" content="#173a30">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../fonts/familjen-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../bemutato/site.css?v=1">
+</head>
+<body>
+<a class="skip" href="#tartalom">Ugrás a tartalomra</a>
+<header class="top">
+  <div class="wrap">
+    <a class="mark" href="../bemutato/"><img src="../icon-192.png" alt=""><span>Háztartási kiadások</span></a>
+    <nav aria-label="Oldalak">
+      <a class="hide-s" href="../bemutato/">Bemutató</a>
+      <a href="./" aria-current="page">Útmutató</a>
+    </nav>
+    <a class="btn brass sm" href="../">Megnyitom</a>
+  </div>
+</header>
+
+<div class="ghead">
+  <div class="wrap">
+    <h1>Útmutató</h1>
+    <p>Az első beállítás nagyjából fél óra. Utána egy-egy import pár perc. Itt minden lépést megtalálsz, a kivonat letöltésétől a családtagok meghívásáig.</p>
+  </div>
+</div>
+
+<div class="wrap guide" id="tartalom">
+  <nav class="toc" aria-label="Tartalom">
+    <b>Tartalom</b>
+    <ol>
+      <li><a href="#elotte">Mielőtt elkezded</a></li>
+      <li><a href="#beallitas">Első beállítás</a></li>
+      <li><a href="#kivonat">Kivonat letöltése a bankból</a></li>
+      <li><a href="#besorolas">Besorolás és szabályok</a></li>
+      <li><a href="#ki-kovetkezik">Ki következik?</a></li>
+      <li><a href="#kimutatasok">Kimutatások</a></li>
+      <li><a href="#keszpenz">Készpénz és új tétel</a></li>
+      <li><a href="#baratok">Baráti elszámolások</a></li>
+      <li><a href="#meghivas">Családtagok meghívása</a></li>
+      <li><a href="#telefon">Telepítés telefonra</a></li>
+      <li><a href="#adatok">Az adatok helye</a></li>
+      <li><a href="#gondok">Ha valami nem stimmel</a></li>
+    </ol>
+  </nav>
+
+  <article class="doc">
+    <section id="elotte">
+      <h2>Mielőtt elkezded</h2>
+      <p>Ehhez lesz szükséged:</p>
+      <ul>
+        <li><b>Egy Google-fiók.</b> Az app egy Google-táblázatot hoz létre a Drive-odban, abban tárol mindent.</li>
+        <li><b>Egy kivonat kártyánként</b>, CSV vagy Excel fájlban. Hogy honnan töltheted le, azt <a href="#kivonat">lent bankonként</a> leírtuk.</li>
+        <li><b>Gép a kezdéshez.</b> Az első beállítás és az import nagy képernyőn kényelmesebb. Utána telefonon is minden megy.</li>
+      </ul>
+      <div class="note"><p>Csak körülnéznél? A <a href="../bemutato/">bemutató oldalon</a> a „Kipróbálom mintaadatokkal” gomb egy kitalált családdal nyitja meg az appot, Google-fiók nélkül. Ez csak a böngésződben fut, és a <span class="ui">Általános</span> oldalon léphetsz ki belőle.</p></div>
+    </section>
+
+    <section id="beallitas">
+      <h2>Első beállítás</h2>
+      <p>Az app az első belépés után egy rövid bevezetővel (Első lépések) végigvezet ezen. Ha kihagytad, az <span class="ui">Általános</span> oldalról újra megnyithatod.</p>
+      <ol class="how">
+        <li><b>Jelentkezz be</b>Nyisd meg az appot, és kattints a <span class="ui">Bejelentkezés Google-fiókkal</span> gombra. A Google megkérdezi, engedélyezed-e, hogy az app a saját fájljait kezelje a Drive-odban. Ennél többet nem kér.</li>
+        <li><b>Hozz létre egy háztartást</b>Adj neki nevet (például „Kovács család”), és kattints a <span class="ui">Létrehozás</span> gombra. Ekkor jön létre a táblázat a Drive-odban. Egy fiókkal több háztartást is vezethetsz.</li>
+        <li><b>Add meg, kik vagytok</b>A <span class="ui">Személyek és meghívás</span> oldalon írd be a családtagokat. Ha valakik együtt gazdálkodnak (például egy házaspár), tedd őket egy <b>kasszába</b>; erről <a href="#ki-kovetkezik">lent</a> olvashatsz.</li>
+        <li><b>Vedd fel a kártyákat</b>A <span class="ui">Számlák</span> oldalon minden kártyát vagy számlát vegyél fel, és add meg, kié. Ebből tudja az app, ki fizette az adott tételt.</li>
+        <li><b>Töltsd be az első kivonatot</b>Az <span class="ui">Importálás</span> oldalon válaszd ki a kártyát, és húzd be a fájlt. Az első alkalommal megmutatod, melyik oszlop a dátum, az összeg és a leírás; az app ezt kártyánként megjegyzi.</li>
+        <li><b>Nézd át a besorolást</b>A <span class="ui">Tranzakciók</span> oldal <span class="ui">Besorolandó</span> szűrője mutatja, mire nem talált szabályt. Ezeket egyszer kell besorolni, és ha szabályt is készítesz, legközelebb maguktól mennek.</li>
+      </ol>
+      <figure class="shot"><img src="../bemutato/img/import.webp" width="1600" height="1025" alt="Az Importálás oldal: kártya kiválasztása, a fájl behúzása, és hogy melyik számla meddig van betöltve." loading="lazy"></figure>
+    </section>
+
+    <section id="kivonat">
+      <h2>Kivonat letöltése a bankból</h2>
+      <p>Mindegyik banknál a <b>számlatörténetet</b> (tranzakciólistát) keresd, és válaszd a CSV vagy az Excel formátumot. A PDF kivonatot az app nem tudja beolvasni. A menüpontok neve bankonként és idővel változhat; ha nem találod, a bank saját súgója segít.</p>
+      <div class="banks-g">
+        <div>
+          <h3>OTP</h3>
+          <p>Internetbankban a számla tranzakciós listájánál állítsd be az időszakot, majd töltsd le Excel vagy CSV formában. Az app az OTP fájljában a tranzakció időpontját használja, és ha az nincs, a könyvelés dátumát.</p>
+          <a href="https://www.otpbank.hu/portal/hu/tudasbazis/ibmb/szamlakivonat-szamlatortenet-elerese">Az OTP leírása</a>
+        </div>
+        <div>
+          <h3>Erste</h3>
+          <p>A George netbankban a számla tranzakciói között szűrj az időszakra, és exportáld a listát CSV vagy Excel fájlba.</p>
+          <a href="https://www.erstebank.hu/">Erste Bank</a>
+        </div>
+        <div>
+          <h3>Revolut</h3>
+          <p>Az appban nyisd meg a számlát, és kérj kivonatot (Statement). Formátumnak az Excelt vagy a CSV-t válaszd, ne a PDF-et. A fájlt a telefon elküldi vagy elmenti, onnan töltsd be.</p>
+          <a href="https://help.revolut.com/help/profile-and-plan/managing-my-account/account-statement-per-chosen-currency/">A Revolut leírása</a>
+        </div>
+        <div>
+          <h3>Wise</h3>
+          <p>A wise.com oldalon a Statements (kivonatok) résznél válaszd az egyenleget, az időszakot és a CSV formátumot. Devizánként külön fájlt kapsz.</p>
+          <a href="https://wise.com/help/articles/2736049/how-do-i-download-a-statement">A Wise leírása</a>
+        </div>
+      </div>
+      <p><b>Más bank?</b> Ha CSV vagy Excel fájlt ad, működni fog: az első importnál megadod az oszlopokat, és kész.</p>
+      <p><b>Milyen időszakot tölts le?</b> Az első alkalommal amennyit szeretnél látni, például az idei évet. Utána elég az utolsó betöltött tétel dátumától; az Importálás oldal kártyánként mutatja, meddig vagytok. Ha átfedés van, a már meglévő tételeket az app kihagyja.</p>
+      <div class="note"><p>A kivonatot a böngésződ olvassa be a gépeden. A fájl nem kerül fel semmilyen szerverre, csak a kinyert tételek a ti táblázatotokba.</p></div>
+    </section>
+
+    <section id="besorolas">
+      <h2>Besorolás és szabályok</h2>
+      <p>Minden kiadásnak két tulajdonsága van: a <b>kategóriája</b> (például Élelmiszer, Közművek) és hogy <b>kik használják</b>. Ha egy ember, az ő saját költése; ha többen, közös, és egyenlően oszlik meg köztük.</p>
+      <p>A <span class="ui">Tranzakciók</span> oldalon a sor végén lévő kezdőbetűkkel jelölöd, kik használják. A sor eleji négyzettel egyszerre több tételt is módosíthatsz. A leírásra kattintva saját leírást adhatsz (például „Születésnapi ajándék Marcinak”); a banki szöveg alatta megmarad.</p>
+      <figure class="shot"><img src="../bemutato/img/tranzakciok.webp" width="1600" height="1025" alt="A Tranzakciók oldal: dátum, ki fizette, leírás, összeg, kategória, és a kezdőbetűk, hogy kik használják." loading="lazy"></figure>
+      <h3>Szabályok</h3>
+      <p>Egy szabály egy mondat: <i>ha a leírásban szerepel ez a szöveg, akkor ez a kategória</i>, és ha kell, kik használják. Az app magyar boltokra és szolgáltatókra kész szabályokkal indul (Lidl, Spar, MVM, Telekom és társaik), a többit ti adjátok hozzá. A Tranzakciók oldalon egy tételnél a szabály gombbal egy kattintással készíthetsz ilyet.</p>
+      <p>Hogy egy tétel kié, azt ez a sorrend dönti el:</p>
+      <ol>
+        <li>amit <b>kézzel</b> beállítottál, az mindig nyer;</li>
+        <li>ha nincs ilyen, a <b>szabály</b>;</li>
+        <li>ha a szabály nem mondja meg, a <b>kategória alapértéke</b> (például a Közművek mindig mindenkié);</li>
+        <li>ha az sincs, <b>aki fizette</b>.</li>
+      </ol>
+      <p>A <b>Kihagyva</b> kategória semmibe nem számít bele: ide valók a saját számlák közötti átutalások és a megtakarítás. A belső átutalásokat (például OTP-ről Revolutra) az app párosítja és fel is ajánlja.</p>
+    </section>
+
+    <section id="ki-kovetkezik">
+      <h2>Ki következik?</h2>
+      <p>A közös költéseknél nincs közös kassza: mindig valaki a saját kártyájával fizet. Az app összeadja, ki mennyit fizetett a közös dolgokból, és mennyi lett volna a része. Akinek a legkevesebbet fizetett a részéhez képest, az következik. Ez az Áttekintés tetején, nagy betűkkel látszik.</p>
+      <figure class="shot"><img src="../bemutato/img/ki-kovetkezik.webp" width="1600" height="1025" alt="A Ki következik oldal: az egyenlegek kasszánként, és ki fizesse a következő közös vásárlást." loading="lazy"></figure>
+      <h3>Kasszák</h3>
+      <p>Ha valakik együtt gazdálkodnak, tedd őket egy kasszába a <span class="ui">Személyek és meghívás</span> oldalon. Például egy házaspár, vagy a nagymama és aki helyette fizet. Az elszámolás ilyenkor kasszák között megy: mindegy, kinek a kártyájáról ment a vásárlás a kasszán belül. A kimutatások ettől még személyenként mutatják, ki mire költött.</p>
+      <p>Ha valaki átutal a másiknak, hogy kiegyenlítsenek, azt a Ki következik? oldalon rögzítheted, és beszámít az egyenlegbe.</p>
+    </section>
+
+    <section id="kimutatasok">
+      <h2>Kimutatások</h2>
+      <p>A <span class="ui">Kimutatások</span> menüpont öt fülből áll. Fent mindig ugyanaz az időszakválasztó van: hónap, előző hónap, idei év, 12 hónap, vagy egyéni időszak.</p>
+      <ul>
+        <li><b>Áttekintés:</b> ki következik, a hónap összesítése (közös és saját), témák, az elmúlt 12 hónap és a legnagyobb tételek.</li>
+        <li><b>Témák:</b> mire ment el a pénz, csoportonként (Otthon, Étel, Extrák) és kategóriánként. Szűrhető csak a közösre vagy csak a sajátra.</li>
+        <li><b>Személyek:</b> egy vagy több ember költése kategóriánként. Ha például magadat és a párodat választod, látod a közös háztartásotok költését.</li>
+        <li><b>Rendszeres:</b> a rezsi havonta (pirossal, ha egy hónap szokatlanul magas) és az előfizetések havi és éves összege. Ami rendszeresen ismétlődik, azt az app előfizetésnek javasolja.</li>
+        <li><b>Éves:</b> egy év a tavalyi év azonos részéhez mérve, témánként és személyenként.</li>
+      </ul>
+      <figure class="shot"><img src="../bemutato/img/rendszeres.webp" width="1600" height="1025" alt="A Rendszeres kiadások fül: közművek havonta, a szokatlanul magas hónapok pirossal, alatta az előfizetések." loading="lazy"></figure>
+      <p>Ha egy kártyáról még nincs betöltve a választott időszak vége, az időszakválasztó mellett <b>Nem teljes</b> jelzés látszik, hogy ne higgy a túl kicsi számoknak. Ha egy kártyát ritkán használtok, a Számlák oldalon kikapcsolhatod ezt a figyelmeztetést.</p>
+    </section>
+
+    <section id="keszpenz">
+      <h2>Készpénz és új tétel</h2>
+      <p>Ami nem kártyával ment, az nincs a kivonatban. Az <span class="ui">Új tétel</span> gombbal (gépen a bal felső sárga gomb vagy az N billentyű, telefonon a középső + gomb) rögzítheted:</p>
+      <ul>
+        <li><b>Készpénzes költés:</b> összeg, kategória, kik használják. Pár másodperc.</li>
+        <li><b>Szétosztott számla:</b> ha barátoknak is fizettél, és a kivonat még nincs bent. Import után az app összeköti a banki tétellel.</li>
+        <li><b>Kivonat importálása.</b></li>
+      </ul>
+      <div class="phones"><div class="phone"><img src="../bemutato/img/mobil-uj.webp" width="780" height="1688" alt="Az Új tétel ablak telefonon." loading="lazy"></div></div>
+    </section>
+
+    <section id="baratok">
+      <h2>Baráti elszámolások</h2>
+      <p>Két esetre van:</p>
+      <h3>Szétosztott számla</h3>
+      <p>Kifizetted a pizzát a társaságnak. A Tranzakciók oldalon a tételnél megadod, ki mennyivel tartozik, vagy betöltesz egy elmentett társaságot, és törlöd, aki nem volt ott. A kimutatásokban csak a ti részetek számít. Amikor visszautalnak, a <span class="ui">Baráti elszámolások</span> oldal név vagy összeg alapján felajánlja a párosítást (60 napon belül); készpénznél a „Készpénzben megkaptam” gomb kell.</p>
+      <h3>Közös program</h3>
+      <p>Nyaralás, szilveszter, ahol ti is és a barátok is fizettetek. Hozz létre egy közös programot, add meg a résztvevőket, a ti tételeiteket vedd át a kivonatból, a barátokét írd be kézzel. Az Elszámolás a lehető legkevesebb utalást mutatja.</p>
+      <p>Az <b>Összesítés</b> fül barátonként mutatja, ki tartozik még, az összes számlát és programot együtt nézve.</p>
+    </section>
+
+    <section id="meghivas">
+      <h2>Családtagok meghívása</h2>
+      <p>A <span class="ui">Személyek és meghívás</span> oldalon a családtagot a Google-fiókja (e-mail címe) alapján hívod meg. Ő kap egy linket; azzal megnyitja az appot, és a háztartás megjelenik nála is. Háromféle szerep van:</p>
+      <table class="roles">
+        <thead><tr><th>Szerep</th><th>Mit tehet</th></tr></thead>
+        <tbody>
+          <tr><td>Megtekintő</td><td>Csak a kimutatásokat látja. Jó azoknak, akiket érdekel az összesítés, de nem akarnak importálni.</td></tr>
+          <tr><td>Tag</td><td>Egy személyhez kötött: importálhat a saját kártyáira, besorolhat, szabályt készíthet.</td></tr>
+          <tr><td>Admin</td><td>Mindent beállíthat: személyeket, kategóriákat, meghívásokat. A táblázat tulajdonosa mindig admin.</td></tr>
+        </tbody>
+      </table>
+      <p>Barátoknak az appot is odaadhatod: ők a saját háztartásukat a saját Drive-jukban kezelik, a ti adataitokat nem látják. Elég ezt az oldalt elküldeni nekik.</p>
+    </section>
+
+    <section id="telefon">
+      <h2>Telepítés telefonra</h2>
+      <p>Az app weboldal, de kiteheted a kezdőképernyőre, és onnan úgy nyílik, mint egy rendes app, böngészősáv nélkül.</p>
+      <h3>Android (Chrome)</h3>
+      <ol>
+        <li>Nyisd meg az appot Chrome-ban, és jelentkezz be.</li>
+        <li>Koppints a jobb felső sarokban a ⋮ menüre.</li>
+        <li>Válaszd a <b>Hozzáadás a kezdőképernyőhöz</b> vagy az <b>Alkalmazás telepítése</b> pontot.</li>
+      </ol>
+      <h3>iPhone (Safari)</h3>
+      <ol>
+        <li>Nyisd meg az appot Safariban, és jelentkezz be.</li>
+        <li>Koppints a Megosztás gombra (négyzet felfelé mutató nyíllal).</li>
+        <li>Görgess le, és válaszd a <b>Főképernyőhöz adás</b> pontot.</li>
+      </ol>
+      <p>Telefonon alul találod a menüt: Kimutatások, Tételek, a + gomb, Barátok és a Több, ahol a beállítások vannak.</p>
+    </section>
+
+    <section id="adatok">
+      <h2>Az adatok helye</h2>
+      <p>Minden adat egy Google-táblázatban van a háztartás létrehozójának Drive-jában. A táblázat fejlécei magyarok, így Google Táblázatokban is olvasható. Az app a Google-tól csak a <code>drive.file</code> engedélyt kéri: csak azt a fájlt látja, amit ő hozott létre, vagy amit te kiválasztottál. Részletek az <a href="../adatvedelem.html">adatvédelmi tájékoztatóban</a>.</p>
+      <ul>
+        <li><b>Visszavonás:</b> a legtöbb műveletnél azonnal megjelenik a Visszavonás gomb.</li>
+        <li><b>Rossz import:</b> az Importálás oldal <b>Korábbi importok</b> listájában egyben törölhető.</li>
+        <li><b>Régebbi állapot:</b> a Google Táblázatok verzióelőzményeiből bármikor visszaállítható.</li>
+        <li><b>Év lezárása:</b> ha a táblázat nagyra nő, egy régi évet az Általános oldalon átteheted egy külön archív táblázatba. A kimutatásokban havi összesítőként megmarad.</li>
+        <li><b>Törlés:</b> ha törlöd a táblázatot a Drive-ból, az adatok is eltűnnek. A hozzáférést a <a href="https://myaccount.google.com/permissions">Google-fiókodban</a> vonhatod vissza.</li>
+      </ul>
+    </section>
+
+    <section id="gondok">
+      <h2>Ha valami nem stimmel</h2>
+      <h3>Az import furcsa számokat hozott</h3>
+      <p>Valószínűleg rossz oszlopot jelöltél összegnek vagy dátumnak. Töröld az importot a Korábbi importok listában, és töltsd be újra. Az Oszlopok párosítása lépésben az előnézet alapján javíthatod, melyik oszlop mi.</p>
+      <h3>Túl kicsi a hónap összege</h3>
+      <p>Nézd meg, nincs-e <b>Nem teljes</b> jelzés az időszakválasztó mellett: lehet, hogy valamelyik kártyáról még nincs betöltve az egész hónap.</p>
+      <h3>Egy átutalás költésként számít</h3>
+      <p>Ha a saját számláitok között ment, jelöld belső átutalásnak a sor végi ⇄ gombbal, vagy tedd a Kihagyva kategóriába.</p>
+      <h3>Euróban fizettem, más az összeg, mint a bankban</h3>
+      <p>Az app a devizás tételt a saját napjának hivatalos (EKB) árfolyamán számolja át, és később sem változtatja. Ha a bank mást számolt, a tételre kattintva megadhatod a pontos forintösszeget.</p>
+      <h3>A családtag nem látja a háztartást</h3>
+      <p>Küldd el neki újra a meghívó linket, és ugyanazzal a Google-fiókkal lépjen be, amelyre a meghívást küldted. Ha már bent van, a <b>Másik háztartás</b> menüben a „velem megosztottak” között keresse.</p>
+      <div class="note"><p>Az appon belül a <span class="ui">Súgó</span> oldal és az oldalcímek melletti <b>?</b> jelek ugyanezt röviden, az adott oldalhoz igazítva is elmondják.</p></div>
+    </section>
+  </article>
+</div>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Háztartási kiadások. Ingyenes, nyílt forráskódú.</span>
+    <nav aria-label="Lábléc">
+      <a href="../">Az app</a>
+      <a href="../bemutato/">Bemutató</a>
+      <a href="../adatvedelem.html">Adatvédelem</a>
+      <a href="https://github.com/iffar/household_expense">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script>
+// Highlights the section being read in the table of contents.
+(() => {
+  const links = [...document.querySelectorAll('.toc a')], map = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+  if (!('IntersectionObserver' in window)) return;
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    links.forEach(a => a.classList.remove('on')); const a = map.get(e.target.id); if (a) a.classList.add('on');
+  }), { rootMargin: '-90px 0px -70% 0px' });
+  document.querySelectorAll('.doc section').forEach(s => io.observe(s));
+})();
+</script>
+</body>
+</html>

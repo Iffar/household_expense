@@ -9,6 +9,10 @@ Files: `index.html`, `style.css`, `app.js` (UI), `store.js` (Google sign-in, She
 
 Design (v59): "családi pénzkönyv" look (spruce, sage paper, brass accent; Familjen Grotesk for headings and money figures, system font for text). Kimutatások is one menu item with tabs; phones get a bottom bar and an "Új tétel" button that opens cash entry, split bill or import (keyboard: N).
 
+## Bemutató és útmutató
+
+`bemutato/` is the landing page (what the app is, privacy, questions) and `utmutato/` the user guide; both share `bemutato/site.css` and the app's fonts. The app itself stays at the site root, so installed apps and invite links keep working. "Kipróbálom mintaadatokkal" stores an invented household (`bemutato/minta.js`, `makeSample()`) as the app's demo data and opens the app in demo mode; someone's own demo data is never overwritten. Screenshots in `bemutato/img/` come from that sample household: `python3 test/site_screens.py` (see the comment at its top).
+
 ## One-time setup
 1. Host these files on HTTPS (e.g. GitHub Pages).
 2. Google Cloud project: enable Google Sheets API and Google Picker API; OAuth consent screen (External,
