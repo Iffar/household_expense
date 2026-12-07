@@ -39,12 +39,16 @@ body{margin:0;font:15px/1.55 var(--text);background:var(--paper);color:var(--ink
 
 /* ---- rail (desktop) ---- */
 #side{width:var(--rail-w);flex:none;background:var(--spruce);color:var(--sp-ink);padding:18px 12px 12px;overflow:auto;display:flex;flex-direction:column;position:relative}
-#side .brand{display:flex;gap:11px;align-items:center;padding:2px 8px 16px}
-#side .brand img{width:36px;height:36px;border-radius:10px}
-#side .brand b{font:700 17px/1.15 var(--display);color:#fff;display:block;letter-spacing:-.005em;word-break:break-word}
-#side .brand .hh{font-size:12.5px;color:var(--brass-l);cursor:pointer;text-decoration:none}
-#side .brand .hh:hover{text-decoration:underline}
-#side .brand .hh[hidden]{display:none}
+#side .brand{display:flex;gap:11px;align-items:center;padding:4px 6px 16px}
+#side .brand .mark{width:40px;height:40px;flex:none}
+#side .brand .wm{display:block;font:700 18px/1.05 var(--display);color:#fff;letter-spacing:-.015em}
+#side .brand .hh{display:inline-flex;align-items:center;gap:3px;margin-top:4px;font-size:12.5px;color:var(--brass-l);cursor:pointer;text-decoration:none;border-radius:6px;max-width:170px}
+#side .brand .hh span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#side .brand .hh .chev{width:12px;height:12px;flex:none}
+#side .brand .hh:hover span{text-decoration:underline}
+#side .brand .hh.off{cursor:default;color:var(--sp-ink)}
+#side .brand .hh.off .chev{display:none}
+#side .brand .hh.off:hover span{text-decoration:none}
 #side .navmain{margin-top:68px}
 #side .sec{font:600 12.5px var(--text);color:#7f9a8e;padding:20px 12px 6px}
 #side a[data-page]{position:relative;display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:var(--r-ctl);cursor:pointer;color:var(--sp-ink);text-decoration:none;margin:1px 0;font-size:14.5px;transition:background .15s,color .15s}
@@ -489,7 +493,7 @@ tr.picked td{background:#edf6f1}
   body{display:block}
   #side{display:none}
   #topbar{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:15;background:var(--spruce);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;font:700 18px var(--display);letter-spacing:-.005em}
-  #topbar .tmark{width:26px;height:26px;border-radius:7px}
+  #topbar .tmark{width:28px;height:28px;flex:none;margin-left:-2px}
   #topbar .sync{margin-left:auto;font:13px var(--text);color:var(--sp-ink)}
   #tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;height:calc(var(--tab-h) + env(safe-area-inset-bottom));padding:0 6px env(safe-area-inset-bottom);background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
   #tabbar a,#tabbar .tabgap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--mute);text-decoration:none;font-size:11.5px;font-weight:600;cursor:pointer;position:relative}

@@ -1,5 +1,5 @@
 "use strict";
-/* Háztartási kiadások – user interface */
+/* Otthoni pénzügyek – user interface */
 const IGNORE = 'ignore';
 let S = null;              // all data, loaded from the database
 const PAGE = 50;           // rows per page in long lists
@@ -374,7 +374,7 @@ function render() {
   const M = document.getElementById('main'), isRep = REPORT_PAGES.includes(ui.page) && !needsData, samePage = lastPage === ui.page;
   M.innerHTML = `<div class="wrap ${isRep ? 'rep' : ''} pg-${ui.page}">${needsData ? (S.role === 'admin' && !obDone() ? vWizard() : vWelcome()) : (isRep ? reportTabs() + (usesPeriod() ? periodBar() : '') + views[ui.page]() : withPeriod(views[ui.page]()))}</div>`;
   const on = document.querySelector('#side [data-page].on');
-  document.getElementById('topTitle').textContent = isRep ? 'Kimutatások' : ui.page === 'more' ? 'Több' : on ? on.querySelector('.lb').textContent.trim() : 'Háztartás';
+  document.getElementById('topTitle').textContent = isRep ? 'Kimutatások' : ui.page === 'more' ? 'Több' : on ? on.querySelector('.lb').textContent.trim() : 'Otthoni pénzügyek';
   juice(M, samePage);
   lastPage = ui.page;
   saveUi();
@@ -2423,7 +2423,7 @@ M.addEventListener('click', async e => {
       const role = pid || isAdmin ? 'writer' : 'reader';
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Adj meg egy érvényes e-mail-címet.', true); return; }
       const link = location.origin + location.pathname + '?h=' + encodeURIComponent(DB.id);
-      const msg = `Meghívtalak a „${S.title}” háztartásba a Háztartási kiadások appban. Nyisd meg ezt a linket, jelentkezz be a Google-fiókoddal, és kattints a Háztartás megnyitása gombra: ${link}`;
+      const msg = `Meghívtalak a „${S.title}” háztartásba az Otthoni pénzügyek appban. Nyisd meg ezt a linket, jelentkezz be a Google-fiókoddal, és kattints a Háztartás megnyitása gombra: ${link}`;
       el.disabled = true;
       let r;
       try {
@@ -2434,8 +2434,8 @@ M.addEventListener('click', async e => {
       }
       finally { el.disabled = false; }
       if (r && r.googleMail) { toast('Meghívó elküldve: ' + email); break; }
-      const subj = `Meghívó: ${S.title} – Háztartási kiadások`;
-      const text = `Szia!\n\nMeghívtalak a „${S.title}” háztartásba a Háztartási kiadások appban.\n\n1. Nyisd meg ezt a linket:\n${link}\n\n2. Jelentkezz be a Google-fiókoddal (${email}).\n3. Kattints a „Háztartás megnyitása” gombra, és a felugró ablakban válaszd ki a már kijelölt táblázatot.\n\nUtána a háztartás mindig ott lesz a listádban.`;
+      const subj = `Meghívó: ${S.title} – Otthoni pénzügyek`;
+      const text = `Szia!\n\nMeghívtalak a „${S.title}” háztartásba az Otthoni pénzügyek appban.\n\n1. Nyisd meg ezt a linket:\n${link}\n\n2. Jelentkezz be a Google-fiókoddal (${email}).\n3. Kattints a „Háztartás megnyitása” gombra, és a felugró ablakban válaszd ki a már kijelölt táblázatot.\n\nUtána a háztartás mindig ott lesz a listádban.`;
       const gmail = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${encodeURIComponent(subj)}&body=${encodeURIComponent(text)}`;
       const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(text)}`;
       const pr = modal('Hozzáférés megadva', `<p>${h(email)} már hozzáfér a háztartáshoz. Most küldd el neki a meghívót egy kattintható linkkel:</p>
@@ -2593,7 +2593,8 @@ async function reload(keepView) {
   ui.imp = null; ui.keep.clear(); ui.catPath = []; ui.pplCat = null;
   if (ui.ppl) ui.ppl = ui.ppl.filter(person);
   document.getElementById('hhName').textContent = S.title || '';
-  document.getElementById('hhSwitch').hidden = !!S.demo;
+  document.getElementById('hhSwitch').classList.toggle('off', !!S.demo);
+  if (S.demo) document.getElementById('hhName').textContent = 'Próba mód';
   S.role = roleOf(S);
   document.body.classList.toggle('ro', S.role === 'viewer');
   document.body.classList.toggle('member', S.role === 'member');
@@ -2656,13 +2657,13 @@ function showStart(step) {
   else if (step === 'household') {
     body = `<div class="card"><h2>Háztartásaid</h2><div id="hhList"><p class="small mute">Betöltés…</p></div>
       <p class="small mute" style="margin:12px 0 0">Valaki megosztott veled egy háztartást, de nincs a listában? <a class="lnk" data-st="pick">Keresés a velem megosztottak között</a>. Elég egyszer kiválasztani, utána mindig itt lesz.</p></div>
-    <div class="card"><h2>Új háztartás</h2><p class="small mute">Létrehoz egy új Google-táblázatot a Drive-odban.</p><div class="row"><input type="text" id="hhNew" value="Háztartási kiadások" style="flex:1;min-width:200px"><button class="b" data-st="create">Létrehozás</button></div></div>`;
+    <div class="card"><h2>Új háztartás</h2><p class="small mute">Létrehoz egy új Google-táblázatot a Drive-odban.</p><div class="row"><input type="text" id="hhNew" value="Otthoni pénzügyek" style="flex:1;min-width:200px"><button class="b" data-st="create">Létrehozás</button></div></div>`;
     setTimeout(fillHouseholds, 0);
   }
   else body = `<p>Jelentkezz be a Google-fiókoddal. Az adatok a saját Google Drive-odban lesznek, egy táblázatban, amelyet te osztasz meg, akivel akarsz.</p>
     <button class="b p" data-st="signin" style="font-size:16px;padding:10px 18px">${localStorage.getItem('hz-signed') ? 'Folytatás Google-fiókkal' : 'Bejelentkezés Google-fiókkal'}</button>${demoBtn}`;
   const note = startMsg ? `<p class="note warn">${h(startMsg)}</p>` : ''; startMsg = '';
-  main.innerHTML = `<div class="startbox"><div class="logo"><img src="../icon-192.png" alt=""><div><h1>Háztartási kiadások</h1><span>Ki mennyit költött, és kinek a kártyája jön.</span></div></div>${note}${/^\s*<div class="card"/.test(body) ? body : `<div class="card">${body}</div>`}<p id="stErr" class="note warn" hidden></p><p class="small mute foot" style="margin-top:30px"><a href="../adatvedelem.html">Adatvédelem / Privacy policy</a></p></div>`;
+  main.innerHTML = `<div class="startbox"><div class="logo"><img src="../icon-192.png" alt=""><div><h1>Otthoni pénzügyek</h1><span>Ki mennyit költött, és kinek a kártyája jön.</span></div></div>${note}${/^\s*<div class="card"/.test(body) ? body : `<div class="card">${body}</div>`}<p id="stErr" class="note warn" hidden></p><p class="small mute foot" style="margin-top:30px"><a href="../adatvedelem.html">Adatvédelem / Privacy policy</a></p></div>`;
 }
 async function fillHouseholds() {
   const el = document.getElementById('hhList'); if (!el) return;
@@ -2688,7 +2689,7 @@ document.getElementById('main').addEventListener('click', async e => {
       }
       case 'create': {
         b.disabled = true; b.textContent = 'Létrehozás…';
-        const st = await SheetStore.create(document.getElementById('hhNew').value.trim() || 'Háztartási kiadások');
+        const st = await SheetStore.create(document.getElementById('hhNew').value.trim() || 'Otthoni pénzügyek');
         localStorage.setItem('hz-sheet', st.id); DB = st; await enter(); break;
       }
       case 'skipInvite': localStorage.removeItem('hz-invite'); showStart('household'); return;
@@ -2724,7 +2725,7 @@ async function enter() {
   if (S.role === 'admin' && !obDone() && !S.tx.length) ui.page = 'welcome';
   render();
 }
-document.getElementById('hhSwitch').onclick = () => { if (!DB || S.demo) return; document.body.classList.remove('menu'); DB = null; accessCache = null; showStart('household'); };
+document.getElementById('hhSwitch').onclick = () => { if (!DB || !S || S.demo) return; document.body.classList.remove('menu'); DB = null; accessCache = null; showStart('household'); };
 document.getElementById('fab').onclick = () => { if (S && S.canEdit !== false) quickMenu(); };
 document.getElementById('side').addEventListener('click', e => { if (e.target.closest('[data-page]')) document.body.classList.remove('menu'); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
