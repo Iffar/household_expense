@@ -100,7 +100,7 @@ function expand(items) {
 }
 function archiveNote(items) {
   const ys = [...new Set(items.filter(isSummary).map(t => t.date.slice(0, 4)))].filter(y => !ARC[y]);
-  return ys.length ? `<p class="note sun small">A ${ys.join(', ')}. év le van zárva, itt havi összesítések látszanak. <button class="b small" data-act="loadArc" data-y="${ys.join(',')}">Tételek betöltése az archívumból</button></p>` : '';
+  return ys.length ? `<p class="note sun small">A ${ys.join(', ')}. év le van zárva, itt havi összesítések látszanak. <button class="b small" data-act="loadArc" data-y="${h(ys.join(','))}">Tételek betöltése az archívumból</button></p>` : '';
 }
 
 // Each person keeps one colour everywhere (chips, charts, balances).
@@ -109,7 +109,7 @@ const pcolor = id => PCOLORS[Math.max(0, S.people.findIndex(p => p.id === id)) %
 const pdot = id => `<span class="dot" style="--pc:${pcolor(id)}"></span>`;
 const initials = n => { const w = String(n || '?').trim().split(/\s+/); return (w.length > 1 && !/^\d/.test(w[0]) ? w[0][0] + w[1][0] : w[0].slice(0, 2)).toUpperCase(); };
 const empty = (title, text = '', actions = '') => `<div class="empty"><b>${title}</b>${text}${actions ? `<div class="row">${actions}</div>` : ''}</div>`;
-const emptyPeriod = key => empty('Nincs kiadás ebben az időszakban.', '<div class="small">Válassz másik hónapot, vagy nézd a teljes időszakot.</div>', `<button class="b small" data-act="preset" data-k="${key}" data-p="all">Teljes időszak</button>`);
+const emptyPeriod = key => empty('Nincs kiadás ebben az időszakban.', '<div class="small">Válassz másik hónapot, vagy nézd a teljes időszakot.</div>', `<button class="b small" data-act="preset" data-k="${h(key)}" data-p="all">Teljes időszak</button>`);
 
 let DB = null, opening = false, startMsg = '';
 // Friendly explanation when a remembered household can't be opened.
@@ -305,11 +305,11 @@ function periodBar(key = 'rep') {
   const P = ui;
   const presets = [['thisM', 'Ez a hónap'], ['lastM', 'Előző hónap'], ['thisY', 'Idei év'], ['last12', '12 hónap'], ['all', 'Mind']];
   const active = presets.find(([k]) => { const [f, t] = presetRange(k); return f === P.from && t === P.to; });
-  return `<div class="period gperiod"><div class="step"><button data-act="mstep" data-k="${key}" data-d="-1" title="Előző hónap (← billentyű)" aria-label="Előző hónap">◀</button>
+  return `<div class="period gperiod"><div class="step"><button data-act="mstep" data-k="${h(key)}" data-d="-1" title="Előző hónap (← billentyű)" aria-label="Előző hónap">◀</button>
     <span class="lbl">${h(periodLabel(P.from, P.to))}</span>
-    <button data-act="mstep" data-k="${key}" data-d="1" title="Következő hónap (→ billentyű)" aria-label="Következő hónap">▶</button></div>
-    <div class="segs">${presets.map(([k, l]) => `<button class="seg ${active && active[0] === k ? 'on' : ''}" data-act="preset" data-k="${key}" data-p="${k}">${l}</button>`).join('')}
-    <details><summary class="${!active && monthOf(P.from, P.to) == null ? 'on' : ''}">Egyéni…</summary><div class="custom"><input type="date" data-pf="${key}" data-w="from" value="${P.from}" aria-label="Kezdete"> – <input type="date" data-pf="${key}" data-w="to" value="${P.to}" aria-label="Vége"></div></details></div>${periodWarn()}</div>`;
+    <button data-act="mstep" data-k="${h(key)}" data-d="1" title="Következő hónap (→ billentyű)" aria-label="Következő hónap">▶</button></div>
+    <div class="segs">${presets.map(([k, l]) => `<button class="seg ${active && active[0] === k ? 'on' : ''}" data-act="preset" data-k="${h(key)}" data-p="${h(k)}">${l}</button>`).join('')}
+    <details><summary class="${h(!active && monthOf(P.from, P.to) == null ? 'on' : '')}">Egyéni…</summary><div class="custom"><input type="date" data-pf="${h(key)}" data-w="from" value="${h(P.from)}" aria-label="Kezdete"> – <input type="date" data-pf="${h(key)}" data-w="to" value="${h(P.to)}" aria-label="Vége"></div></details></div>${periodWarn()}</div>`;
 }
 function setPeriod(key, f, to) {
   ui.from = f; ui.to = to; ui.catPage = 0; ui.pplPage = 0; ui.txF.page = 0; ui.keep.clear();
@@ -322,10 +322,10 @@ document.getElementById('tabbar').addEventListener('click', e => { const a = e.t
 const REPORT_TABS = [['overview', 'Áttekintés'], ['categories', 'Témák'], ['people', 'Személyek'], ['regular', 'Rendszeres'], ['year', 'Éves']];
 const REPORT_PAGES = [...REPORT_TABS.map(x => x[0]), 'balance'];
 const navOf = pg => REPORT_PAGES.includes(pg) ? 'overview' : ({ advPre: 'advances', trip: 'advances', setPeople: 'more', accts: 'more', setCats: 'more', setData: 'more', help: 'more', welcome: 'more', import: 'more' }[pg] || pg);
-const reportTabs = () => `<div class="reptabs" role="tablist">${REPORT_TABS.map(([k, l]) => `<button role="tab" aria-selected="${ui.page === k || (k === 'overview' && ui.page === 'balance')}" class="rtab ${ui.page === k || (k === 'overview' && ui.page === 'balance') ? 'on' : ''}" data-go="${k}">${l}</button>`).join('')}</div>`;
+const reportTabs = () => `<div class="reptabs" role="tablist">${REPORT_TABS.map(([k, l]) => `<button role="tab" aria-selected="${h(ui.page === k || (k === 'overview' && ui.page === 'balance'))}" class="rtab ${ui.page === k || (k === 'overview' && ui.page === 'balance') ? 'on' : ''}" data-go="${h(k)}">${l}</button>`).join('')}</div>`;
 // "Több" on phones: everything that is not in the bottom bar.
 function vMore() {
-  const it = (pg, ic, l, sub, cls = '') => `<a class="moreit ${cls}" data-go="${pg}">${icon(ic)}<span><b>${l}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</span></a>`;
+  const it = (pg, ic, l, sub, cls = '') => `<a class="moreit ${cls}" data-go="${h(pg)}">${icon(ic)}<span><b>${l}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</span></a>`;
   return `<h1>Több</h1>
   <div class="morelist">${it('import', 'import', 'Importálás', 'Bankkivonat betöltése', 'edit-only')}</div>
   <h2 class="secth">Beállítások</h2>
@@ -334,7 +334,7 @@ function vMore() {
 }
 // The "Új" button: the three ways to add money, one tap away.
 async function quickMenu() {
-  const opt = (k, ic, t, d) => `<button type="button" class="qopt" data-q="${k}"><span class="qic">${icon(ic)}</span><span><b>${t}</b><span class="sub">${d}</span></span></button>`;
+  const opt = (k, ic, t, d) => `<button type="button" class="qopt" data-q="${h(k)}"><span class="qic">${icon(ic)}</span><span><b>${t}</b><span class="sub">${d}</span></span></button>`;
   const el = document.getElementById('modal'), back = document.activeElement;
   el.innerHTML = `<div class="mbox qmenu" role="dialog" aria-modal="true" aria-labelledby="qmT"><h3 id="qmT">Mit rögzítesz?</h3>
     ${opt('cash', 'cash', 'Készpénzes költés', 'Összeg, kategória, ki használja')}
@@ -397,17 +397,17 @@ function juice(M, samePage) {
   });
   lastNums = nums;
 }
-const personOpts = (sel, blank) => (blank ? `<option value="">${blank}</option>` : '') + S.people.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${h(p.name)}</option>`).join('');
+const personOpts = (sel, blank) => (blank ? `<option value="">${blank}</option>` : '') + S.people.map(p => `<option value="${h(p.id)}" ${p.id === sel ? 'selected' : ''}>${h(p.name)}</option>`).join('');
 // "Kihagyva" is a system category: never counted. It goes last, after a divider, so it is not mistaken for a normal one.
-const catOpts = sel => `<option value="">– válassz –</option>` + groups().map(g => `<optgroup label="${h(g)}">` + S.categories.filter(c => c.grp === g && c.id !== IGNORE).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${h(c.name)}</option>`).join('') + '</optgroup>').join('')
-  + `<option disabled>──────────────</option><option value="${IGNORE}" ${sel === IGNORE ? 'selected' : ''}>⊘ Kihagyva (nem számít)</option>`;
+const catOpts = sel => `<option value="">– válassz –</option>` + groups().map(g => `<optgroup label="${h(g)}">` + S.categories.filter(c => c.grp === g && c.id !== IGNORE).map(c => `<option value="${h(c.id)}" ${c.id === sel ? 'selected' : ''}>${h(c.name)}</option>`).join('') + '</optgroup>').join('')
+  + `<option disabled>──────────────</option><option value="${h(IGNORE)}" ${sel === IGNORE ? 'selected' : ''}>⊘ Kihagyva (nem számít)</option>`;
 function pager(total, page, key) {
   const pages = Math.ceil(total / PAGE);
   if (pages <= 1) return '';
   return `<div class="pager small"><span class="mute">${page * PAGE + 1}–${Math.min(total, (page + 1) * PAGE)} / ${total}</span>
-    <button class="b small" data-act="page" data-k="${key}" data-d="-1" ${page <= 0 ? 'disabled' : ''}>Előző</button>
+    <button class="b small" data-act="page" data-k="${h(key)}" data-d="-1" ${page <= 0 ? 'disabled' : ''}>Előző</button>
     <span class="mute">${page + 1}. / ${pages} oldal</span>
-    <button class="b small" data-act="page" data-k="${key}" data-d="1" ${page >= pages - 1 ? 'disabled' : ''}>Következő</button></div>`;
+    <button class="b small" data-act="page" data-k="${h(key)}" data-d="1" ${page >= pages - 1 ? 'disabled' : ''}>Következő</button></div>`;
 }
 function itemTable(items, valFn, page, key) {
   const note = archiveNote(items);
@@ -417,7 +417,7 @@ function itemTable(items, valFn, page, key) {
     ${shown.map(t => `<tr><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(dsc(t))}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td class="small mute">${isShared(t) ? 'közös: ' + shareOf(t).map(pname).map(h).join(', ') : 'saját'}</td><td class="n">${fmt(valFn(t))}</td></tr>`).join('')}
   </table>${pager(items.length, page, key)}${note}`;
 }
-const barRow = (label, v, max, extra = '', attrs = '') => `<tr class="${attrs ? 'click' : ''}" ${attrs}><td>${label}</td><td style="width:40%"><div class="barw"><div class="bar" style="width:${max ? v / max * 100 : 0}%"></div></div></td>${extra}<td class="n">${fmt(v)}</td></tr>`;
+const barRow = (label, v, max, extra = '', attrs = '') => `<tr class="${h(attrs ? 'click' : '')}" ${attrs}><td>${label}</td><td style="width:40%"><div class="barw"><div class="bar" style="width:${max ? v / max * 100 : 0}%"></div></div></td>${extra}<td class="n">${fmt(v)}</td></tr>`;
 
 function vWelcome() {
   if (S.canEdit === false) return `<h1>Üdv!</h1><p class="lead">Ebben a háztartásban még nincs adat. Amint a többiek feltöltik a kiadásokat, itt látod a kimutatásokat.</p>`;
@@ -427,7 +427,7 @@ function vWelcome() {
     <span class="n">1</span><span>${done1 ? '<span class="pos">Kész: </span>' : ''}${S.role === 'admin' ? 'A <a class="lnk" data-go="setPeople">Személyek</a> oldalon írd át a neveket, a' : 'A'} <a class="lnk" data-go="accts">Számlák</a> oldalon pedig vedd fel a bankkártyákat (kié melyik).</span>
     <span class="n">2</span><span>Az <a class="lnk" data-go="import">Importálás</a> oldalon töltsd be a bankok kivonatfájljait (CSV vagy Excel).</span>
     <span class="n">3</span><span>A <a class="lnk" data-go="tx">Tranzakciók</a> oldalon add meg a kategóriát, és hogy kik használják az adott dolgot.</span>
-  </div><div class="row" style="margin-top:16px"><button class="b p" data-go="${done1 ? 'import' : 'accts'}">${done1 ? 'Kivonat importálása' : 'Első kártya felvétele'}</button></div></div><p class="small mute">${S.demo ? 'Próba mód: az adatok csak ebben a böngészőben vannak.' : 'Minden adat a saját Google Drive-odban lévő táblázatban van: ' + h(S.title)}</p>`;
+  </div><div class="row" style="margin-top:16px"><button class="b p" data-go="${h(done1 ? 'import' : 'accts')}">${done1 ? 'Kivonat importálása' : 'Első kártya felvétele'}</button></div></div><p class="small mute">${S.demo ? 'Próba mód: az adatok csak ebben a böngészőben vannak.' : 'Minden adat a saját Google Drive-odban lévő táblázatban van: ' + h(S.title)}</p>`;
 }
 
 // ---------- FIRST-RUN GUIDE ----------
@@ -438,15 +438,15 @@ async function setOb(o) { S.settings.onboard = { ...ob(), ...o }; await call('se
 const WIZ = [['people', 'Kik vagytok?'], ['accts', 'Kártyák és számlák'], ['import', 'Első kivonat'], ['done', 'Kész']];
 function vWizard() {
   const step = Math.max(0, Math.min(ob().step || 0, WIZ.length - 1)), k = WIZ[step][0];
-  const bar = `<ol class="wiz">${WIZ.map(([, l], i) => `<li class="${i < step ? 'ok' : i === step ? 'on' : ''}"><button type="button" data-act="wizGo" data-v="${i}"><span class="n">${i < step ? '✓' : i + 1}</span>${l}</button></li>`).join('')}</ol>`;
+  const bar = `<ol class="wiz">${WIZ.map(([, l], i) => `<li class="${h(i < step ? 'ok' : i === step ? 'on' : '')}"><button type="button" data-act="wizGo" data-v="${h(i)}"><span class="n">${i < step ? '✓' : i + 1}</span>${l}</button></li>`).join('')}</ol>`;
   let body = '';
   if (k === 'people') body = `<h2>Kik élnek a háztartásban?</h2>
     <p class="small">Írd be mindenkinek a nevét, aki a közös költésekben részt vesz. A közös tételeket köztük osztja el az app. Google-fiók nem kell hozzá, a meghívást később is elintézheted a <b>Személyek és meghívás</b> oldalon.</p>
-    <table>${S.people.map(p => `<tr><td style="width:34px">${pdot(p.id)}</td><td><input type="text" data-act="pname" data-id="${p.id}" value="${h(p.name)}" aria-label="Név" style="width:100%;max-width:320px"></td><td class="n">${S.people.length > 1 && !S.tx.some(t => t.payer === p.id) && !S.accounts.some(a => a.owner === p.id) ? `<button class="x" data-act="delPerson" data-id="${p.id}" title="Eltávolítás" aria-label="Eltávolítás">✕</button>` : ''}</td></tr>`).join('')}</table>
+    <table>${S.people.map(p => `<tr><td style="width:34px">${pdot(p.id)}</td><td><input type="text" data-act="pname" data-id="${h(p.id)}" value="${h(p.name)}" aria-label="Név" style="width:100%;max-width:320px"></td><td class="n">${S.people.length > 1 && !S.tx.some(t => t.payer === p.id) && !S.accounts.some(a => a.owner === p.id) ? `<button class="x" data-act="delPerson" data-id="${h(p.id)}" title="Eltávolítás" aria-label="Eltávolítás">✕</button>` : ''}</td></tr>`).join('')}</table>
     <div class="row" style="margin-top:10px"><button class="b small" data-act="addPerson">+ Még valaki</button></div>`;
   if (k === 'accts') body = `<h2>Milyen kártyákkal fizettek?</h2>
     <p class="small">Vegyél fel minden bankkártyát vagy számlát, amelyről a háztartás költ, és add meg, kié. Ami egy kártyáról ment, az a gazdája kiadásaként számít. A készpénzt nem kell felvenni, azt a jobb alsó <b>+</b> gombbal rögzítheted.</p>
-    ${S.accounts.length ? `<table>${S.accounts.map(a => `<tr><td>${pdot(a.owner)}<b>${h(a.name)}</b></td><td class="small mute">${h(a.bank)}, ${h(pname(a.owner))}</td><td class="n"><button class="x" data-act="delAcct" data-id="${a.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : ''}
+    ${S.accounts.length ? `<table>${S.accounts.map(a => `<tr><td>${pdot(a.owner)}<b>${h(a.name)}</b></td><td class="small mute">${h(a.bank)}, ${h(pname(a.owner))}</td><td class="n"><button class="x" data-act="delAcct" data-id="${h(a.id)}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : ''}
     <div class="fields" style="margin-top:12px"><label>Név<input type="text" id="naName" placeholder="pl. ${h((S.people[0] || {}).name || 'Saját')} OTP kártya"></label><label>Bank<select id="naBank">${['OTP', 'Erste', 'Wise', 'Revolut', 'Egyéb'].map(b => `<option>${b}</option>`).join('')}</select></label><label>Kié<select id="naOwner">${personOpts((myPerson() || S.people[0] || {}).id)}</select></label><div class="act"><button class="b p" data-act="addAcct" data-wiz="1">Hozzáadás</button></div></div>`;
   if (k === 'import') { const n = S.tx.filter(t => !isSummary(t)).length; body = `<h2>Töltsd be az első kivonatot</h2>
     <p class="small">A netbankban vagy a bank appjában keresd a <b>számlatörténet exportálása</b> lehetőséget (CSV vagy Excel). Az OTP-nél és az Erstében a netbank tranzakciós listájánál, a Revolutnál és a Wise-nál a kivonat (Statement) menüben találod. Az első importnál megadod, melyik oszlop mit jelent, és ezt az app megjegyzi.</p>
@@ -461,7 +461,7 @@ function vWizard() {
   const last = step === WIZ.length - 1;
   return `<h1>Első lépések</h1><p class="lead">Négy rövid lépés, és kész a háztartásod. Bármikor abbahagyhatod: legközelebb innen folytatod.</p>${bar}
   <div class="card">${body}
-    <div class="row" style="margin-top:18px">${step ? '<button class="b" data-act="wizStep" data-d="-1">Vissza</button>' : ''}<span class="spacer"></span>${last ? '' : '<a class="lnk small" data-act="wizSkip">Kihagyom a bevezetőt</a>'}<button class="b p" data-act="${last ? 'wizFinish' : 'wizStep'}" data-d="1">${last ? 'Befejezés' : 'Tovább'}</button></div></div>`;
+    <div class="row" style="margin-top:18px">${step ? '<button class="b" data-act="wizStep" data-d="-1">Vissza</button>' : ''}<span class="spacer"></span>${last ? '' : '<a class="lnk small" data-act="wizSkip">Kihagyom a bevezetőt</a>'}<button class="b p" data-act="${h(last ? 'wizFinish' : 'wizStep')}" data-d="1">${last ? 'Befejezés' : 'Tovább'}</button></div></div>`;
 }
 
 // ---------- QUICK CASH ENTRY ----------
@@ -469,13 +469,13 @@ async function quickCash() {
   const el = document.getElementById('modal'), back = document.activeElement;
   const me = (myPerson() || S.people[0] || {}).id;
   const st = { use: 'cat', payer: me };
-  const pills = () => `<button type="button" class="chip ${st.use === 'cat' ? 'on' : ''}" data-u="cat" title="A kategória alapértéke dönt">Kategória szerint</button><button type="button" class="chip payer ${st.use === 'payer' ? 'on' : ''}" data-u="payer">Aki fizette</button><button type="button" class="chip all ${st.use === 'all' ? 'on' : ''}" data-u="all">Mindenki</button>${S.people.map(p => { const on = Array.isArray(st.use) && st.use.includes(p.id); return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" data-u="${p.id}">${h(p.name)}</button>`; }).join('')}`;
+  const pills = () => `<button type="button" class="chip ${st.use === 'cat' ? 'on' : ''}" data-u="cat" title="A kategória alapértéke dönt">Kategória szerint</button><button type="button" class="chip payer ${st.use === 'payer' ? 'on' : ''}" data-u="payer">Aki fizette</button><button type="button" class="chip all ${st.use === 'all' ? 'on' : ''}" data-u="all">Mindenki</button>${S.people.map(p => { const on = Array.isArray(st.use) && st.use.includes(p.id); return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" data-u="${h(p.id)}">${h(p.name)}</button>`; }).join('')}`;
   el.innerHTML = `<div class="mbox qcash" role="dialog" aria-modal="true" aria-labelledby="qcT"><h3 id="qcT">Készpénzes költés</h3>
     <div class="qamt"><input type="text" id="qcAmt" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Összeg"><span>Ft</span></div>
     <label class="ql">Kategória<select id="qcCat">${catOpts('')}</select></label>
     <label class="ql"><span>Mire? <span class="mute" style="font-weight:400">(nem kötelező)</span></span><input type="text" id="qcDesc" placeholder="pl. piac, fodrász"></label>
     <div class="ql">Ki használja?<div class="pills" id="qcUse">${pills()}</div></div>
-    <div class="qrow"><label class="ql">Ki fizette<select id="qcPayer">${personOpts(me)}</select></label><label class="ql">Mikor<input type="date" id="qcDate" value="${today()}"></label></div>
+    <div class="qrow"><label class="ql">Ki fizette<select id="qcPayer">${personOpts(me)}</select></label><label class="ql">Mikor<input type="date" id="qcDate" value="${h(today())}"></label></div>
     <div class="row end" style="margin-top:14px"><button type="button" class="lnk small" id="qcPre" style="background:none;border:0;cursor:pointer;margin-right:auto;text-align:left">Barátoknak is fizetted? Szétosztott számla előre</button><button class="b" id="mNo">Mégse</button><button class="b p" id="mYes">Mentés</button></div></div>`;
   el.hidden = false; document.getElementById('qcAmt').focus();
   document.getElementById('qcUse').onclick = e => { const b = e.target.closest('[data-u]'); if (!b) return; const u = b.dataset.u; if (['cat', 'payer', 'all'].includes(u)) st.use = u; else { let x = Array.isArray(st.use) ? st.use : []; x = x.includes(u) ? x.filter(y => y !== u) : [...x, u]; st.use = x.length ? x : 'cat'; } document.getElementById('qcUse').innerHTML = pills(); };
@@ -503,7 +503,7 @@ async function quickCash() {
 }
 
 // ---------- HELP ----------
-const helpQ = sec => `<a class="helpq" data-act="help" data-s="${sec}" title="Súgó ehhez" aria-label="Súgó ehhez" role="button" tabindex="0">?</a>`;
+const helpQ = sec => `<a class="helpq" data-act="help" data-s="${h(sec)}" title="Súgó ehhez" aria-label="Súgó ehhez" role="button" tabindex="0">?</a>`;
 const HELP = [
   ['start', 'Hogyan működik?', `<p>Az app a bankkivonatokból összegyűjti, ki mire költött, és kiszámolja, ki mennyit fizetett a közös dolgokból. Az adatok egy Google-táblázatban vannak, a te Google Drive-odon: az app csak azt a táblázatot látja, amit ő maga hozott létre, vagy amit megnyitottál vele.</p>
     <p>A menete: felveszed a személyeket és a kártyákat, betöltöd a kivonatokat, besorolod a tételeket (kategória, és hogy kik használják), és a kimutatások maguktól elkészülnek. Az <b>Első lépések</b> bevezető végigvezet ezen, az <b>Általános</b> oldalról újra megnyithatod.</p>`],
@@ -541,7 +541,7 @@ const HELP = [
 ];
 function vHelp() {
   return `<h1>Súgó</h1><p class="lead">Rövid magyarázat az app minden részéhez. Az oldalak címe mellett lévő <b>?</b> ide hoz, a megfelelő részhez.</p>
-  <div class="card helptoc">${HELP.map(([k, t]) => `<a class="lnk" data-act="help" data-s="${k}">${t}</a>`).join('')}</div>
+  <div class="card helptoc">${HELP.map(([k, t]) => `<a class="lnk" data-act="help" data-s="${h(k)}">${t}</a>`).join('')}</div>
   ${HELP.map(([k, t, b]) => `<section class="card helps" id="h-${k}"><h2>${t}</h2>${b}</section>`).join('')}`;
 }
 
@@ -616,9 +616,9 @@ function vOverview() {
     <div class="stat ${untag ? 'attn' : ''}"><div class="l">Kategória nélkül</div><div class="v">${untag ? untag + ' tétel' : 'Nincs'}</div>${untag ? `<button class="b small edit-only" data-act="reviewUntagged">Átnézem</button>` : ''}</div>
   </div>
   <div class="card"><h2>Témák</h2>${gs.length ? `<table>${gs.map(([g, v]) => barRow(h(g), v, gmax, `<td class="n mute small">${Math.round(v / (total || 1) * 100)}%</td>`, g === 'Kategória nélkül' ? 'data-act="reviewUntagged"' : `data-act="openGroup" data-g="${h(g)}"`)).join('')}</table>` : emptyPeriod('rep')}</div>
-  <div class="card"><h2>Az elmúlt 12 hónap</h2><div class="months">${ms.map(m => `<div class="m ${selMonth && selMonth.y === m.y && selMonth.m === m.m ? 'sel' : ''}" data-act="openMonth" data-y="${m.y}" data-m="${m.m}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><span class="tip">${short(m.v)}</span><div class="col" style="height:${m.v / mmax * 100}%"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div>
+  <div class="card"><h2>Az elmúlt 12 hónap</h2><div class="months">${ms.map(m => `<div class="m ${selMonth && selMonth.y === m.y && selMonth.m === m.m ? 'sel' : ''}" data-act="openMonth" data-y="${h(m.y)}" data-m="${h(m.m)}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><span class="tip">${short(m.v)}</span><div class="col" style="height:${m.v / mmax * 100}%"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div>
     <p class="small mute" style="margin:10px 0 0">Kattints egy hónapra, és témák szerint látod, mire ment el.</p></div>
-  ${list.length ? `<div class="card"><h2>Legnagyobb tételek</h2>${archiveNote(list)}<table>${expand(list).filter(t => !isSummary(t)).sort((a, b) => val(b) - val(a)).slice(0, 8).map(t => `<tr class="${S.canEdit === false || !S.tx.includes(t) ? '' : 'click'}" ${S.tx.includes(t) ? 'data-act="findTx"' : ''} data-q="${h((t.desc || '').slice(0, 40))}"><td class="small" style="white-space:nowrap">${fdate(t.date)}</td><td>${h(dsc(t))}<div class="sub">${pdot(t.payer)}${h(pname(t.payer))}, ${h(catName(t.category))}</div></td><td class="n">${fmt(val(t))}${t.currency && t.currency !== 'HUF' ? `<div class="small mute">${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}</div>` : ''}</td></tr>`).join('')}</table></div>` : ''}`;
+  ${list.length ? `<div class="card"><h2>Legnagyobb tételek</h2>${archiveNote(list)}<table>${expand(list).filter(t => !isSummary(t)).sort((a, b) => val(b) - val(a)).slice(0, 8).map(t => `<tr class="${h(S.canEdit === false || !S.tx.includes(t) ? '' : 'click')}" ${S.tx.includes(t) ? 'data-act="findTx"' : ''} data-q="${h((t.desc || '').slice(0, 40))}"><td class="small" style="white-space:nowrap">${fdate(t.date)}</td><td>${h(dsc(t))}<div class="sub">${pdot(t.payer)}${h(pname(t.payer))}, ${h(catName(t.category))}</div></td><td class="n">${fmt(val(t))}${t.currency && t.currency !== 'HUF' ? `<div class="small mute">${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}</div>` : ''}</td></tr>`).join('')}</table></div>` : ''}`;
 }
 
 // ---------- YEAR SUMMARY (Éves összefoglaló): a year against the one before, by topic and category ----------
@@ -632,7 +632,7 @@ function vYear() {
   const cur = S.tx.filter(t => counted(t) && inY(t, y)), prev = S.tx.filter(t => counted(t) && inY(t, py));
   const T = sum(cur), P = sum(prev), hasP = prev.length > 0;
   const pct = (a, b) => b > 0 ? Math.round((a / b - 1) * 100) : null;
-  const delta = (a, b) => { if (!hasP) return '<span class="mute">–</span>'; const d = a - b, q = pct(a, b); return `<span class="${d > 0.5 ? 'neg' : d < -0.5 ? 'pos' : 'mute'}">${d > 0.5 ? '+' : d < -0.5 ? '−' : ''}${fmt(Math.abs(d))}${q != null && Math.abs(d) > 0.5 ? ` <span class="small">(${q > 0 ? '+' : ''}${q}%)</span>` : b <= 0 && a > 0 ? ' <span class="small">(új)</span>' : ''}</span>`; };
+  const delta = (a, b) => { if (!hasP) return '<span class="mute">–</span>'; const d = a - b, q = pct(a, b); return `<span class="${h(d > 0.5 ? 'neg' : d < -0.5 ? 'pos' : 'mute')}">${d > 0.5 ? '+' : d < -0.5 ? '−' : ''}${fmt(Math.abs(d))}${q != null && Math.abs(d) > 0.5 ? ` <span class="small">(${q > 0 ? '+' : ''}${q}%)</span>` : b <= 0 && a > 0 ? ' <span class="small">(új)</span>' : ''}</span>`; };
   const byC = (l) => { const m = {}; l.forEach(t => { const k = t.category || ''; m[k] = (m[k] || 0) + val(t); }); return m; };
   const cC = byC(cur), cP = byC(prev);
   const grpOf = k => k ? (cat(k) || {}).grp || 'Egyéb' : 'Kategória nélkül';
@@ -646,7 +646,7 @@ function vYear() {
   const short = v => v >= 1e6 ? (v / 1e6).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' M' : v >= 1000 ? Math.round(v / 1000) + ' e' : Math.round(v) + '';
   const yi = ys.indexOf(y);
   return `<h1>Éves összefoglaló</h1><p class="lead">Mire ment el a pénz egy év alatt, és mennyiben más, mint az előző évben.</p>
-  <div class="period"><div class="step"><button data-act="yearStep" data-y="${ys[yi - 1] || ''}" ${yi > 0 ? '' : 'disabled'} aria-label="Előző év">◀</button><span class="lbl">${y}</span><button data-act="yearStep" data-y="${ys[yi + 1] || ''}" ${yi >= 0 && yi < ys.length - 1 ? '' : 'disabled'} aria-label="Következő év">▶</button></div>
+  <div class="period"><div class="step"><button data-act="yearStep" data-y="${h(ys[yi - 1] || '')}" ${yi > 0 ? '' : 'disabled'} aria-label="Előző év">◀</button><span class="lbl">${y}</span><button data-act="yearStep" data-y="${h(ys[yi + 1] || '')}" ${yi >= 0 && yi < ys.length - 1 ? '' : 'disabled'} aria-label="Következő év">▶</button></div>
     ${y === cy ? `<span class="small mute">Az idei év január 1. és ${fdate(now)} között, a tavalyi év ugyanezen időszakával összevetve.</span>` : ''}</div>
   ${archiveNote(cur.concat(prev))}
   <div class="stats"><div class="stat"><div class="l">Összes kiadás ${y}</div><div class="v">${fmt(T)}</div>${hasP ? `<div class="small">${delta(T, P)} ${py}-hoz képest</div>` : ''}</div>
@@ -658,7 +658,7 @@ function vYear() {
     ${hasP ? `<p class="small mute" style="margin:10px 0 0"><span class="lg prev"></span> ${py} <span class="lg"></span> ${y}</p>` : ''}</div>
   <div class="card"><h2>Témák szerint</h2><p class="small mute" style="margin-top:0">Kattints egy témára a kategóriákért.</p>
     <table class="yeart"><tr><th>Téma</th><th class="n">${py}</th><th class="n">${y}</th><th class="n">Változás</th></tr>
-    ${gl.map(([g, v], gi) => `<tr class="click grp" data-act="yearGrp" data-g="${gi}"><td><b>${h(g)}</b><div class="ybars">${hasP ? `<div class="bar prev" style="width:${v.p / gmax * 100}%"></div>` : ''}<div class="bar" style="width:${v.c / gmax * 100}%"></div></div></td><td class="n mute">${hasP ? fmt(v.p) : '–'}</td><td class="n"><b>${fmt(v.c)}</b></td><td class="n">${delta(v.c, v.p)}</td></tr>
+    ${gl.map(([g, v], gi) => `<tr class="click grp" data-act="yearGrp" data-g="${h(gi)}"><td><b>${h(g)}</b><div class="ybars">${hasP ? `<div class="bar prev" style="width:${v.p / gmax * 100}%"></div>` : ''}<div class="bar" style="width:${v.c / gmax * 100}%"></div></div></td><td class="n mute">${hasP ? fmt(v.p) : '–'}</td><td class="n"><b>${fmt(v.c)}</b></td><td class="n">${delta(v.c, v.p)}</td></tr>
       ${(ui.yearOpen || []).includes(gi) ? v.cats.sort((a, b) => b.c - a.c).map(c => `<tr class="sub-row"><td style="padding-left:22px">${h(c.k ? catName(c.k) : 'Kategória nélkül')}</td><td class="n mute">${hasP ? fmt(c.p) : '–'}</td><td class="n">${fmt(c.c)}</td><td class="n">${delta(c.c, c.p)}</td></tr>`).join('') : ''}`).join('')}
     <tr class="tot"><td><b>Összesen</b></td><td class="n mute">${hasP ? fmt(P) : '–'}</td><td class="n"><b>${fmt(T)}</b></td><td class="n">${delta(T, P)}</td></tr></table></div>
   ${moves.length ? `<div class="card"><h2>A legnagyobb változások</h2><div class="cols2"><div><h3 class="small">Többet költöttetek</h3><table>${moves.filter(x => x.d > 0).slice(0, 5).map(x => `<tr><td>${h(x.k ? catName(x.k) : 'Kategória nélkül')}</td><td class="n neg">+${fmt(x.d)}</td></tr>`).join('') || '<tr><td class="mute small">semmire</td></tr>'}</table></div>
@@ -681,12 +681,12 @@ function periodWarn() {
   const l = missingAccounts(); if (!l.length) return '';
   const tip = `Nem teljes időszak. Ezeknél a számláknál korábban érnek véget a tételek: ${l.map(x => `${x.a.name} (${fdate(x.last)})`).join(', ')}`;
   return `<details class="pwarn"><summary title="${h(tip)}" aria-label="${h(tip)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.5"/><circle cx="12" cy="17" r=".6"/></svg><span>Nem teljes</span></summary>
-    <div class="pop"><b>Nem teljes az időszak.</b> Ezeknél a számláknál korábban érnek véget a betöltött tételek:<ul>${l.map(x => `<li>${S.canEdit === false ? acctLabel(x.a) : `<a class="lnk" data-act="importAcct" data-id="${x.a.id}">${acctLabel(x.a)}</a>`}: ${fdate(x.last)}</li>`).join('')}</ul></div></details>`;
+    <div class="pop"><b>Nem teljes az időszak.</b> Ezeknél a számláknál korábban érnek véget a betöltött tételek:<ul>${l.map(x => `<li>${S.canEdit === false ? acctLabel(x.a) : `<a class="lnk" data-act="importAcct" data-id="${h(x.a.id)}">${acctLabel(x.a)}</a>`}: ${fdate(x.last)}</li>`).join('')}</ul></div></details>`;
 }
 function coverageNote() {
   const l = missingAccounts(); if (!l.length) return '';
   return `<div class="note sun small remind"><b>${h(periodLabel(ui.from, ui.to))}: még nem teljes.</b> ${l.length === 1 ? 'Ennél a számlánál' : 'Ezeknél a számláknál'} korábban véget érnek a betöltött tételek, ezért a számok kisebbek lehetnek a valósnál.
-    <div class="rlist">${l.map(x => `<span class="rchip">${S.canEdit === false ? `<b>${acctLabel(x.a)}</b>` : `<button class="lnk" data-act="importAcct" data-id="${x.a.id}">${acctLabel(x.a)}</button>`} <span class="mute">utolsó tétel: ${fdate(x.last)}</span></span>`).join('')}</div></div>`;
+    <div class="rlist">${l.map(x => `<span class="rchip">${S.canEdit === false ? `<b>${acctLabel(x.a)}</b>` : `<button class="lnk" data-act="importAcct" data-id="${h(x.a.id)}">${acctLabel(x.a)}</button>`} <span class="mute">utolsó tétel: ${fdate(x.last)}</span></span>`).join('')}</div></div>`;
 }
 function lastImportsCard(accs) {
   if (!accs.length) return '';
@@ -710,15 +710,15 @@ function vBalance() {
   <div class="card"><h2>Részletesen</h2><table><tr><th>${B.P.some(x => x.unit) ? 'Kassza' : 'Személy'}</th><th class="n">Fizetett közös dolgokra</th><th class="n">${B.P.some(x => x.unit) ? "Rá eső rész" : "Az ő része"}</th><th class="n">Átutalások</th><th class="n">Egyenleg</th></tr>
     ${B.order.map(p => `<tr><td style="white-space:nowrap">${pdotP(p)}${h(p.name)}${p.unit ? '<div class="sub">közös kassza</div>' : ''}</td><td class="n">${fmt(B.paid[p.id])}</td><td class="n">${fmt(B.share[p.id])}</td><td class="n">${B.settle[p.id] ? fmt(B.settle[p.id]) : '–'}</td><td class="n ${B.net[p.id] >= 0 ? 'pos' : 'neg'}">${B.net[p.id] >= 0.5 ? '+' : ''}${fmt(B.net[p.id])}</td></tr>`).join('')}</table>
     <p class="small mute" style="margin-bottom:0">Pozitív egyenleg: a többiek tartoznak neki. Negatív: ő tartozik a többieknek. A közös tétel egyenlően oszlik meg azok között, akiket bejelöltél rajta.${B.P.some(x => x.unit) ? ' Egy kasszán belül mindegy, kinek a kártyájáról ment a fizetés, és az egymás közötti átutalások sem számítanak.' : ''} A kasszákat a <a class="lnk" data-go="setPeople">Személyek és meghívás</a> oldalon állíthatod be.</p></div>
-  ${sug.length ? `<div class="card"><h2>Ha pénzzel rendeznétek</h2><table>${sug.map(x => { const a = B.byId(x.from), b = B.byId(x.to); return `<tr><td>${pdotP(a)}<b>${h(a.name)}</b> utal ${pdotP(b)}<b>${h(b.name)}</b> részére</td><td class="n num">${fmt(x.v)}</td><td class="n edit-only" style="width:1%"><button class="b small" data-act="prefillSettle" data-f="${a.members[0]}" data-t="${b.members[0]}" data-v="${x.v}">Rögzítem</button></td></tr>`; }).join('')}</table></div>` : ''}
+  ${sug.length ? `<div class="card"><h2>Ha pénzzel rendeznétek</h2><table>${sug.map(x => { const a = B.byId(x.from), b = B.byId(x.to); return `<tr><td>${pdotP(a)}<b>${h(a.name)}</b> utal ${pdotP(b)}<b>${h(b.name)}</b> részére</td><td class="n num">${fmt(x.v)}</td><td class="n edit-only" style="width:1%"><button class="b small" data-act="prefillSettle" data-f="${h(a.members[0])}" data-t="${h(b.members[0])}" data-v="${h(x.v)}">Rögzítem</button></td></tr>`; }).join('')}</table></div>` : ''}
   <div class="card edit-only" id="settleCard"><h2>Átutalások egymás között</h2><p class="small mute">Ha valaki pénzt ad a másiknak a tartozás rendezésére, itt rögzítsd.</p>
-    <div class="row"><input type="date" id="stDate" value="${today()}" aria-label="Dátum"><select id="stFrom" aria-label="Ki fizetett">${personOpts('')}</select> fizetett <select id="stTo" aria-label="Kinek">${personOpts(S.people[1] && S.people[1].id)}</select> részére <input type="number" id="stAmt" placeholder="Ft" style="width:130px" aria-label="Összeg"><button class="b p" data-act="addSettle">Rögzítés</button></div>
-    ${S.settlements.length ? `<table style="margin-top:12px">${[...S.settlements].sort((a, b) => b.date.localeCompare(a.date)).map(s => `<tr><td style="white-space:nowrap">${fdate(s.date)}</td><td>${h(pname(s.from_id))} → ${h(pname(s.to_id))}</td><td class="n">${fmt(s.amount)}</td><td style="width:30px"><button class="x" data-act="delSettle" data-id="${s.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : ''}</div>`;
+    <div class="row"><input type="date" id="stDate" value="${h(today())}" aria-label="Dátum"><select id="stFrom" aria-label="Ki fizetett">${personOpts('')}</select> fizetett <select id="stTo" aria-label="Kinek">${personOpts(S.people[1] && S.people[1].id)}</select> részére <input type="number" id="stAmt" placeholder="Ft" style="width:130px" aria-label="Összeg"><button class="b p" data-act="addSettle">Rögzítés</button></div>
+    ${S.settlements.length ? `<table style="margin-top:12px">${[...S.settlements].sort((a, b) => b.date.localeCompare(a.date)).map(s => `<tr><td style="white-space:nowrap">${fdate(s.date)}</td><td>${h(pname(s.from_id))} → ${h(pname(s.to_id))}</td><td class="n">${fmt(s.amount)}</td><td style="width:30px"><button class="x" data-act="delSettle" data-id="${h(s.id)}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : ''}</div>`;
 }
 
 // ---------- CATEGORIES ----------
 function scopeBar() {
-  return `<div class="segs" style="margin-bottom:14px">${[['all', 'Minden kiadás'], ['shared', 'Csak közös'], ['personal', 'Csak saját']].map(([k, l]) => `<button class="seg ${ui.scope === k ? 'on' : ''}" data-act="scope" data-v="${k}">${l}</button>`).join('')}</div>`;
+  return `<div class="segs" style="margin-bottom:14px">${[['all', 'Minden kiadás'], ['shared', 'Csak közös'], ['personal', 'Csak saját']].map(([k, l]) => `<button class="seg ${ui.scope === k ? 'on' : ''}" data-act="scope" data-v="${h(k)}">${l}</button>`).join('')}</div>`;
 }
 function vCategories() {
   const list = S.tx.filter(t => counted(t) && inRange(t.date, ui.from, ui.to) && (ui.scope === 'all' || (ui.scope === 'shared' ? isShared(t) : !isShared(t))));
@@ -755,7 +755,7 @@ function vPeople() {
   const list = S.tx.filter(t => counted(t) && inRange(t.date, ui.from, ui.to));
   const part = t => sel.reduce((a, p) => a + portion(t, p), 0);
   const items = list.filter(t => part(t) > 0);
-  const chips = S.people.map(p => `<span class="chip pchip ${sel.includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" role="button" tabindex="0" aria-pressed="${sel.includes(p.id)}" data-act="pplToggle" data-p="${p.id}">${h(p.name)}</span>`).join('')
+  const chips = S.people.map(p => `<span class="chip pchip ${sel.includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" role="button" tabindex="0" aria-pressed="${h(sel.includes(p.id))}" data-act="pplToggle" data-p="${h(p.id)}">${h(p.name)}</span>`).join('')
     + (S.people.length > 2 ? ` <a class="lnk small" data-act="pplAll">${sel.length === S.people.length ? 'Senki' : 'Mindenki'}</a>` : '');
   const head = `<h1>Személyek szerint</h1><p class="lead">Mennyit költött egy vagy több személy, és mire. A saját vásárlás teljes egészében az övé, a közösből a ráeső rész számít.</p>
     <div class="row" style="margin-bottom:14px">${chips}</div>`;
@@ -799,14 +799,14 @@ function vTx() {
     : F.status === 'untagged' ? empty('Minden tétel be van sorolva.', '<div class="small">Ebben az időszakban nincs teendő. Szép munka!</div>', '<button class="b small" data-go="overview">Áttekintés</button>')
     : empty('Nincs ilyen tétel ebben az időszakban.', '', `<button class="b small" data-act="preset" data-k="tx" data-p="all">Teljes időszak</button><button class="b small" data-go="import">Importálás</button>`);
   return `<h1>Tranzakciók ${helpQ('split')}</h1><p class="lead">A kezdőbetűkkel jelölöd, kik használják: ha többen, közös lesz, és egyenlően oszlik meg. A leírásra kattintva átírhatod, a sor eleji négyzettel egyszerre többet is módosíthatsz.</p>
-  <div class="segs scroll" style="margin-bottom:12px">${sts.map(([k, l]) => `<button class="seg ${F.status === k ? 'on' : ''}" data-act="txStatus" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="segs scroll" style="margin-bottom:12px">${sts.map(([k, l]) => `<button class="seg ${F.status === k ? 'on' : ''}" data-act="txStatus" data-v="${h(k)}">${l}</button>`).join('')}</div>
   <div class="row" style="margin-bottom:14px">
     <select data-f="payer" aria-label="Ki fizette">${personOpts(F.payer, 'Bárki fizette')}</select>
     <input type="search" id="txQ" placeholder="Keresés a leírásban  ( / )" value="${h(F.q)}" style="min-width:220px">
     <span class="mute small">${list.length} tétel</span><span class="spacer"></span>
  <button class="b small" data-act="reapply" title="A szabályok és a banki kategóriák alapján újra besorolja a tételeket. Amit kézzel állítottál be, azt nem írja felül.">Szabályok alkalmazása</button>
   </div>
-  ${ui.showManual ? `<div class="card"><h2>Készpénzes vagy kézi tétel</h2><div class="row"><input type="date" id="mDate" value="${today()}" aria-label="Dátum"><select id="mPayer" aria-label="Ki fizette">${personOpts((myPerson() || S.people[0] || {}).id)}</select><input type="text" id="mDesc" placeholder="Leírás"><input type="number" id="mAmt" placeholder="Ft" style="width:120px" aria-label="Összeg"><select id="mCat" aria-label="Kategória">${catOpts('')}</select><button class="b p" data-act="addManual">Hozzáadás</button></div></div>` : ''}
+  ${ui.showManual ? `<div class="card"><h2>Készpénzes vagy kézi tétel</h2><div class="row"><input type="date" id="mDate" value="${h(today())}" aria-label="Dátum"><select id="mPayer" aria-label="Ki fizette">${personOpts((myPerson() || S.people[0] || {}).id)}</select><input type="text" id="mDesc" placeholder="Leírás"><input type="number" id="mAmt" placeholder="Ft" style="width:120px" aria-label="Összeg"><select id="mCat" aria-label="Kategória">${catOpts('')}</select><button class="b p" data-act="addManual">Hozzáadás</button></div></div>` : ''}
   ${nTr && F.status !== 'internal' ? `<p class="note sun small">${nTr} tétel saját számlák közötti átutalásnak tűnik. Ezek nem valódi költések. <button class="b small" data-act="txStatus" data-v="internal">Átnézem</button></p>` : ''}
   ${nNoRate ? `<p class="note sun small">${nNoRate} devizás tételhez még nem sikerült lekérni a napi árfolyamot, ezeket becsült forintértékkel számolom. <button class="b small" data-act="fxRefresh">Újrapróbálom</button> Vagy kattints a tételnél a becsült összegre, és írd be, hány forint volt.</p>` : ''}
   ${ui.keep.size ? `<p class="note small">A most besorolt tételek zölden látszanak, amíg nem váltasz szűrőt vagy oldalt. <a class="lnk" data-act="clearKeep">Elrejtés most</a></p>` : ''}
@@ -823,7 +823,7 @@ function bulkBar(list) {
   const out = sel.filter(t => t.amount < 0).length;
   return `<div class="bulk" role="region" aria-label="Tömeges művelet"><div class="row"><b>${n} kijelölve</b>${n < list.length ? `<a class="lnk small" data-act="txSelAll">Mind a ${list.length} tétel a szűrőben</a>` : ''}<a class="lnk small" data-act="txSelNone">Kijelölés törlése</a></div>
     <div class="row">${out ? `<select data-act="bulkCat" aria-label="Kategória a kijelölteknek"><option value="">Kategória…</option>${catOpts('').replace('<option value="">– válassz –</option>', '')}</select>
-      <span class="small mute">Kik használják:</span>${S.people.map(p => `<button type="button" class="chip" style="--pc:${pcolor(p.id)}" data-act="bulkShareP" data-p="${p.id}" title="${h(p.name)}">${h(initials(p.name))}</button>`).join('')}<button type="button" class="chip all" data-act="bulkShare" data-v="all">Mind</button><button type="button" class="chip payer" data-act="bulkShare" data-v="payer">Aki fizette</button>` : ''}
+      <span class="small mute">Kik használják:</span>${S.people.map(p => `<button type="button" class="chip" style="--pc:${pcolor(p.id)}" data-act="bulkShareP" data-p="${h(p.id)}" title="${h(p.name)}">${h(initials(p.name))}</button>`).join('')}<button type="button" class="chip all" data-act="bulkShare" data-v="all">Mind</button><button type="button" class="chip payer" data-act="bulkShare" data-v="payer">Aki fizette</button>` : ''}
       <select data-act="bulkPayer" aria-label="Ki fizette"><option value="">Ki fizette…</option>${personOpts('')}</select>
       ${out ? `<button class="b small" data-act="bulkIgnore">Kihagyva</button>` : ''}<button class="b small" data-act="bulkInternal">Belső átutalás</button>${sel.some(t => t.pair || (t.amount < 0 && t.category === IGNORE)) ? `<button class="b small" data-act="bulkRestore" title="A belső átutalás vagy Kihagyva jelölés megszüntetése">Mégsem belső átutalás / kihagyott</button>` : ''}</div>
     ${bulkPick ? `<div class="row small"><span class="mute">Kik használják:</span> ${bulkPick.map(id => `<span class="chip ro on" style="--pc:${pcolor(id)}">${h(pname(id))}</span>`).join('')}<button class="b small p" data-act="bulkShareGo">Beállítom ${out} tételre</button><a class="lnk small" data-act="bulkShareX">Mégse</a></div>` : ''}</div>`;
@@ -865,14 +865,14 @@ async function noteEdit(t) {
 function txRow(t) {
   const inc = t.amount >= 0;
   const s = shareOf(t), shared = isShared(t);
-  const chips = S.people.map(p => { const on = s.includes(p.id); return `<span class="chip ${on && !shared ? 'own' : on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" role="button" tabindex="0" aria-pressed="${on}" data-act="share" data-id="${t.id}" data-p="${p.id}" title="${h(p.name)}">${h(initials(p.name))}</span>`; }).join('') + `<span class="chip all" role="button" tabindex="0" data-act="shareAll" data-id="${t.id}" title="Mindenki használja">Mind</span>`;
+  const chips = S.people.map(p => { const on = s.includes(p.id); return `<span class="chip ${on && !shared ? 'own' : on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" role="button" tabindex="0" aria-pressed="${h(on)}" data-act="share" data-id="${h(t.id)}" data-p="${h(p.id)}" title="${h(p.name)}">${h(initials(p.name))}</span>`; }).join('') + `<span class="chip all" role="button" tabindex="0" data-act="shareAll" data-id="${h(t.id)}" title="Mindenki használja">Mind</span>`;
   const a = acct(t.accountId);
   const cls = (ui.keep.has(t.id) ? 'done' : (!inc && !t.category ? 'untag' : '')) + (t.category === IGNORE ? ' ign' : '');
-  return `<tr class="${cls}${ui.txSel.has(t.id) ? ' picked' : ''}"><td class="sel"><input type="checkbox" data-act="txSel" data-id="${t.id}" ${ui.txSel.has(t.id) ? 'checked' : ''} aria-label="Kijelölés"></td><td style="white-space:nowrap">${fdate(t.date)}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td><button type="button" class="inl desc" data-act="noteEdit" data-id="${t.id}" title="Saját leírás megadása (a banki szöveg megmarad)">${h(dsc(t))}</button>${t.note ? `<div class="sub orig" title="Eredeti banki leírás">bank: ${h(t.desc)}</div>` : ''}<div class="sub">${h(a ? a.name : 'Készpénz / kézi')}${t.bankCat ? ', bank: ' + h(t.bankCat) : ''}</div>${advLine(t)}${internalLine(t)}</td>
-    <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute"><a class="${t.huf == null ? 'warn' : ''}" data-act="setHuf" data-id="${t.id}" style="cursor:pointer" title="${t.huf == null ? 'Még nincs árfolyam ehhez a naphoz. Kattints, és add meg, hány forint volt.' : 'A tétel napjának árfolyamán rögzítve. Kattints, ha a bank más összeget terhelt.'}">≈ ${fmt(hufOf(t))}${t.huf == null ? ' (becsült)' : ''}</a></div>` : 'Ft'}</td>
-    <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${t.id}" style="max-width:190px" aria-label="Kategória">${catOpts(t.category)}</select>`}</td>
+  return `<tr class="${cls}${ui.txSel.has(t.id) ? ' picked' : ''}"><td class="sel"><input type="checkbox" data-act="txSel" data-id="${h(t.id)}" ${ui.txSel.has(t.id) ? 'checked' : ''} aria-label="Kijelölés"></td><td style="white-space:nowrap">${fdate(t.date)}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td><button type="button" class="inl desc" data-act="noteEdit" data-id="${h(t.id)}" title="Saját leírás megadása (a banki szöveg megmarad)">${h(dsc(t))}</button>${t.note ? `<div class="sub orig" title="Eredeti banki leírás">bank: ${h(t.desc)}</div>` : ''}<div class="sub">${h(a ? a.name : 'Készpénz / kézi')}${t.bankCat ? ', bank: ' + h(t.bankCat) : ''}</div>${advLine(t)}${internalLine(t)}</td>
+    <td class="n ${inc ? 'pos' : ''}">${inc ? '+' : ''}${Math.abs(t.amount).toLocaleString('hu-HU', { maximumFractionDigits: 2 })} ${t.currency && t.currency !== 'HUF' ? h(t.currency) + `<div class="small mute"><a class="${h(t.huf == null ? 'warn' : '')}" data-act="setHuf" data-id="${h(t.id)}" style="cursor:pointer" title="${h(t.huf == null ? 'Még nincs árfolyam ehhez a naphoz. Kattints, és add meg, hány forint volt.' : 'A tétel napjának árfolyamán rögzítve. Kattints, ha a bank más összeget terhelt.')}">≈ ${fmt(hufOf(t))}${t.huf == null ? ' (becsült)' : ''}</a></div>` : 'Ft'}</td>
+    <td>${inc ? '<span class="small mute">bejövő</span>' : `<select data-act="cat" data-id="${h(t.id)}" style="max-width:190px" aria-label="Kategória">${catOpts(t.category)}</select>`}</td>
     <td style="white-space:nowrap">${inc ? '' : t.category === IGNORE ? `<span class="small">${t.pair ? 'belső átutalás' : 'nem számít bele a költésekbe'}</span>` : chips + srcHint(t)}</td>
-    <td class="acts">${inc ? '' : `<button class="ib" data-act="remember" data-id="${t.id}" title="Megjegyzés szabályként: a hasonló tételek legközelebb maguktól ezt a kategóriát kapják" aria-label="Megjegyzés szabályként">${icon('rule')}</button>`}${inc || t.category === IGNORE || tripOf(t) ? '' : `<button class="ib" data-act="advEdit" data-id="${t.id}" title="Szétosztott számla: kifizetted másoknak is, és visszaadják" aria-label="Szétosztott számla">${icon('advances')}</button>`}${t.pair ? `<button class="ib on" data-act="internalOff" data-id="${t.id}" title="Belső átutalásként jelölve. Kattints, ha mégsem az (a párja is felszabadul)." aria-label="Belső átutalás megszüntetése">${icon('swap')}</button>` : `<button class="ib" data-act="internalEdit" data-id="${t.id}" title="Belső átutalás: pénzmozgás a saját számláitok között, nem költés" aria-label="Belső átutalás">${icon('swap')}</button>`}<button class="ib del" data-act="delTx" data-id="${t.id}" title="Törlés" aria-label="Törlés">${icon('trash')}</button></td></tr>`;
+    <td class="acts">${inc ? '' : `<button class="ib" data-act="remember" data-id="${h(t.id)}" title="Megjegyzés szabályként: a hasonló tételek legközelebb maguktól ezt a kategóriát kapják" aria-label="Megjegyzés szabályként">${icon('rule')}</button>`}${inc || t.category === IGNORE || tripOf(t) ? '' : `<button class="ib" data-act="advEdit" data-id="${h(t.id)}" title="Szétosztott számla: kifizetted másoknak is, és visszaadják" aria-label="Szétosztott számla">${icon('advances')}</button>`}${t.pair ? `<button class="ib on" data-act="internalOff" data-id="${h(t.id)}" title="Belső átutalásként jelölve. Kattints, ha mégsem az (a párja is felszabadul)." aria-label="Belső átutalás megszüntetése">${icon('swap')}</button>` : `<button class="ib" data-act="internalEdit" data-id="${h(t.id)}" title="Belső átutalás: pénzmozgás a saját számláitok között, nem költés" aria-label="Belső átutalás">${icon('swap')}</button>`}<button class="ib del" data-act="delTx" data-id="${h(t.id)}" title="Törlés" aria-label="Törlés">${icon('trash')}</button></td></tr>`;
 }
 
 // ---------- IMPORT ----------
@@ -887,18 +887,18 @@ function vImport() {
   const selA = I ? I.acct : (accs.find(a => a.id === ui.impAcct) ? ui.impAcct : myDefaultAcct());
   let out = head;
   if (I && I.msg) out += `<div class="note">${I.msg}</div>`;
-  if (!I || !I.rows) out += `<div class="card"><div class="row" style="margin-bottom:14px"><label for="impAcct"><b>Melyik számla kivonata?</b></label><select id="impAcct">${accs.map(a => `<option value="${a.id}" ${a.id === selA ? 'selected' : ''}>${h(a.name)} (${h(pname(a.owner))})</option>`).join('')}</select></div>
+  if (!I || !I.rows) out += `<div class="card"><div class="row" style="margin-bottom:14px"><label for="impAcct"><b>Melyik számla kivonata?</b></label><select id="impAcct">${accs.map(a => `<option value="${h(a.id)}" ${a.id === selA ? 'selected' : ''}>${h(a.name)} (${h(pname(a.owner))})</option>`).join('')}</select></div>
     <label class="drop" id="dropZone"><b>Húzd ide a kivonatfájlt</b><span class="small mute">vagy kattints a kiválasztáshoz (CSV, XLS, XLSX)</span><input type="file" id="impFile" accept=".csv,.txt,.xls,.xlsx" hidden></label></div>`;
   else out += `<div class="row" style="margin-bottom:12px"><span>Számla: <b>${h(acct(I.acct).name)}</b></span></div>`;
   if (!I || !I.rows) out += lastImportsCard(accs) + importHistory();
   if (I && I.rows) {
     const hdr = I.rows[I.hr] || [];
-    const colOpts = sel => `<option value="-1">– nincs –</option>` + hdr.map((c, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${h(String(c) || (i + 1) + '. oszlop')}</option>`).join('');
+    const colOpts = sel => `<option value="-1">– nincs –</option>` + hdr.map((c, i) => `<option value="${h(i)}" ${i === sel ? 'selected' : ''}>${h(String(c) || (i + 1) + '. oszlop')}</option>`).join('');
     const M = I.map, prev = buildImport();
     out += `<div class="card"><h2>Oszlopok párosítása <span class="mute small">(${h(I.fileName)})</span></h2>
     <p class="note small ${I.known ? '' : 'sun'}">${I.known ? 'A számlához elmentett oszlopbeállítást használom. Nézd meg az előnézetet, és importálj.' : 'Add meg, melyik oszlop mit jelent. Ezt megjegyzem ehhez a számlához, legközelebb nem kell újra.'}</p>
     <table style="width:auto">
-      <tr><td>Fejléc sora</td><td><select id="mHr">${I.rows.slice(0, 25).map((r, i) => `<option value="${i}" ${i === I.hr ? 'selected' : ''}>${i + 1}. sor: ${h(r.slice(0, 4).join(' | ').slice(0, 60))}</option>`).join('')}</select></td></tr>
+      <tr><td>Fejléc sora</td><td><select id="mHr">${I.rows.slice(0, 25).map((r, i) => `<option value="${h(i)}" ${i === I.hr ? 'selected' : ''}>${i + 1}. sor: ${h(r.slice(0, 4).join(' | ').slice(0, 60))}</option>`).join('')}</select></td></tr>
       <tr><td>Dátum</td><td><select data-m="date">${colOpts(M.date)}</select> ha üres: <select data-m="date2">${colOpts(M.date2 ?? -1)}</select></td></tr>
       <tr><td>Összeg</td><td><button class="seg ${M.mode === 'single' ? 'on' : ''}" data-act="mMode" data-v="single">egy oszlopban</button><button class="seg ${M.mode === 'split' ? 'on' : ''}" data-act="mMode" data-v="split">külön terhelés / jóváírás</button></td></tr>
       ${M.mode === 'single' ? `<tr><td></td><td><select data-m="amount">${colOpts(M.amount)}</select> <label class="small"><input type="checkbox" id="mFlip" ${M.flip ? 'checked' : ''}> a kiadás pozitív számként szerepel</label></td></tr>`
@@ -913,7 +913,7 @@ function vImport() {
     ${(S.settings.noIncoming || []).includes(I.acct) && prev.add.some(t => t.amount > 0) ? `<p class="note small">A bejövő tételeket is elmentem, de ennél a számlánál a bejövő pénz ki van kapcsolva, ezért nem jelennek meg. A Számlák oldalon bekapcsolhatod.</p>` : ''}
     ${prev.closed ? `<p class="note sun small">${prev.closed} tétel lezárt évhez tartozik, ezeket nem importálom. Ha mégis kellenek, előbb nyisd újra az évet (Általános oldal).</p>` : ''}
     <p class="small mute">Kihagyva: ${prev.bad} sor, amelyben nincs érvényes dátum vagy összeg, vagy visszavont fizetés.</p>
-    ${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').length ? `<p class="note warn small">Nem forintos tételek is vannak (${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').join(', ')}), ezeket átváltom. Ha a számla valójában forintos, állítsd a pénznemet HUF-ra.</p>` : ''}`}
+    ${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').length ? `<p class="note warn small">Nem forintos tételek is vannak (${h([...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').join(', '))}), ezeket átváltom. Ha a számla valójában forintos, állítsd a pénznemet HUF-ra.</p>` : ''}`}
     <table class="small">${prev.add.slice(0, 8).map(t => `<tr><td>${fdate(t.date)}</td><td>${h(dsc(t))}</td><td class="n">${t.amount.toLocaleString('hu-HU')} ${h(t.currency)}</td></tr>`).join('')}</table>
     <div class="row" style="margin-top:12px"><button class="b p" data-act="doImport" ${prev.err || !prev.add.length ? 'disabled' : ''}>${prev.add.length ? prev.add.length + ' tétel importálása' : 'Nincs új tétel'}</button><button class="b" data-act="cancelImport">Mégse</button></div></div>`;
   }
@@ -959,7 +959,7 @@ function buildImport() {
     else { const d = M.debit >= 0 ? Parse.amount(r[M.debit]) : null, c = M.credit >= 0 ? Parse.amount(r[M.credit]) : null; amt = d ? -Math.abs(d) : c ? Math.abs(c) : null; }
     if (!date || amt == null || amt === 0) { bad++; continue; }
     if (archiveOf(date.slice(0, 4))) { closed++; continue; }
-    const cur = (M.curCol >= 0 && String(r[M.curCol]).trim()) ? String(r[M.curCol]).trim().toUpperCase() : M.cur;
+    const cur = (M.curCol >= 0 && String(r[M.curCol]).trim()) ? (String(r[M.curCol]).trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) || M.cur) : M.cur;
     const desc = [M.desc1, M.desc2].filter(i => i >= 0).map(i => String(r[i] ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
     const t = { id: uid(), imp: I.batch, accountId: I.acct, payer: a.owner, date, amount: Math.round(amt * 100) / 100, currency: cur, desc, category: null, sharedBy: null, bankCat: (M.bankCat ?? -1) >= 0 ? String(r[M.bankCat] ?? '').trim() : '' };
     const k = key(t); seen[k] = (seen[k] || 0) + 1;
@@ -1023,9 +1023,9 @@ function unitsCard() {
   const alone = S.people.filter(p => !inU.has(p.id));
   return `<div class="card"><h2>Kasszák ${helpQ('units')}</h2>
     <p class="small">Akik együtt gazdálkodnak (például egy házaspár), azok egy kasszát alkotnak. A <b>Ki következik?</b> és a tartozások kasszák között számolódnak, így mindegy, hogy a kasszán belül kinek a kártyájáról ment a fizetés. A személyenkénti kimutatások ettől nem változnak.</p>
-    ${us.map(u => { const nm = (u.members || []).filter(person).map(pname).join(' és '); return `<div class="unitrow"><input type="text" data-act="unitName" data-id="${u.id}" value="${h(u.name || '')}" placeholder="${h(nm || 'Kassza neve')}" aria-label="Kassza neve">
-      <span class="pills">${S.people.map(p => { const on = (u.members || []).includes(p.id), other = !on && inU.has(p.id); return `<button type="button" class="chip ${on ? 'on' : ''} ${other ? 'dim' : ''}" style="--pc:${pcolor(p.id)}" data-act="unitToggle" data-id="${u.id}" data-p="${p.id}" title="${other ? 'Most egy másik kasszában van; kattintásra áttéve ide' : ''}">${h(p.name)}</button>`; }).join('')}</span>
-      <button class="x" data-act="unitDel" data-id="${u.id}" title="Kassza törlése" aria-label="Kassza törlése">✕</button></div>`; }).join('')}
+    ${us.map(u => { const nm = (u.members || []).filter(person).map(pname).join(' és '); return `<div class="unitrow"><input type="text" data-act="unitName" data-id="${h(u.id)}" value="${h(u.name || '')}" placeholder="${h(nm || 'Kassza neve')}" aria-label="Kassza neve">
+      <span class="pills">${S.people.map(p => { const on = (u.members || []).includes(p.id), other = !on && inU.has(p.id); return `<button type="button" class="chip ${on ? 'on' : ''} ${other ? 'dim' : ''}" style="--pc:${pcolor(p.id)}" data-act="unitToggle" data-id="${h(u.id)}" data-p="${h(p.id)}" title="${h(other ? 'Most egy másik kasszában van; kattintásra áttéve ide' : '')}">${h(p.name)}</button>`; }).join('')}</span>
+      <button class="x" data-act="unitDel" data-id="${h(u.id)}" title="Kassza törlése" aria-label="Kassza törlése">✕</button></div>`; }).join('')}
     <div class="row" style="margin-top:10px"><button class="b small" data-act="unitAdd">+ Új kassza</button>${alone.length ? `<span class="small mute">Külön kasszán: ${alone.map(p => h(p.name)).join(', ')}</span>` : ''}</div></div>`;
 }
 async function saveUnits(list) { S.settings.units = list; await call('setSetting', 'units', list); }
@@ -1035,7 +1035,7 @@ function vSetPeople() {
   const invite = canShare ? `<div class="card"><h2>Meghívás</h2>
     <p class="small mute">Add meg a Google-fiókja e-mail-címét, és válaszd ki, melyik személy ő a háztartásban.</p>
     <div class="row"><input type="email" id="invEmail" placeholder="pelda@gmail.com" style="flex:1;min-width:200px">
-      <select id="invPerson"><option value="">– nem tagja (csak megtekintő) –</option>${S.people.filter(x => !x.email).map(x => `<option value="${x.id}">${h(x.name)}</option>`).join('')}</select>
+      <select id="invPerson"><option value="">– nem tagja (csak megtekintő) –</option>${S.people.filter(x => !x.email).map(x => `<option value="${h(x.id)}">${h(x.name)}</option>`).join('')}</select>
       <label class="small"><input type="checkbox" id="invAdmin"> admin</label>
       <button class="b p" data-act="invite">Meghívás</button></div>
     <p class="small mute" style="margin:8px 0 0">Aki egy személyhez van kötve, az <b>tag</b>: importálhat a saját kártyáira, besorolhat, szabályt menthet. Akit nem kötsz személyhez, az <b>megtekintő</b>: csak a kimutatásokat látja. Az <b>admin</b> mindent kezelhet. A tagok és adminok Google-szerkesztők, így a táblázatot a Google Táblázatokban közvetlenül is módosíthatnák.</p></div>` : '';
@@ -1059,11 +1059,11 @@ function memberTable(used) {
   const free = acc ? acc.filter(p => !S.people.some(x => lc(x.email) === lc(p.emailAddress))) : [];
   const rows = S.people.map(x => {
     const p = permOf(x.email);
-    const acctCell = acc ? `<select data-act="personAcct" data-id="${x.id}" aria-label="Google-fiók"><option value="">– nincs –</option>${[...(p ? [p] : []), ...free].map(q => `<option value="${h(q.id)}" ${p && p.id === q.id ? 'selected' : ''}>${h(q.emailAddress || q.displayName || '')}</option>`).join('')}</select>`
+    const acctCell = acc ? `<select data-act="personAcct" data-id="${h(x.id)}" aria-label="Google-fiók"><option value="">– nincs –</option>${[...(p ? [p] : []), ...free].map(q => `<option value="${h(q.id)}" ${p && p.id === q.id ? 'selected' : ''}>${h(q.emailAddress || q.displayName || '')}</option>`).join('')}</select>`
       : `<span class="small mute">${h(x.email || (S.demo ? '' : 'Betöltés…'))}</span>`;
-    return `<tr><td style="white-space:nowrap">${pdot(x.id)}<input type="text" data-act="pname" data-id="${x.id}" value="${h(x.name)}" style="width:150px" aria-label="Név"></td><td>${acctCell}</td>
+    return `<tr><td style="white-space:nowrap">${pdot(x.id)}<input type="text" data-act="pname" data-id="${h(x.id)}" value="${h(x.name)}" style="width:150px" aria-label="Név"></td><td>${acctCell}</td>
       <td>${adminBox(p)}</td><td class="small">${p ? roleTxt(p) : x.email ? 'meghívás nélkül' : '<span class="mute">nincs fiókja</span>'}</td>
-      <td style="width:40px;white-space:nowrap">${unshareBtn(p)}${used(x.id) || p ? '' : `<button class="x" data-act="delPerson" data-id="${x.id}" title="Személy törlése" aria-label="Személy törlése">✕</button>`}</td></tr>`;
+      <td style="width:40px;white-space:nowrap">${unshareBtn(p)}${used(x.id) || p ? '' : `<button class="x" data-act="delPerson" data-id="${h(x.id)}" title="Személy törlése" aria-label="Személy törlése">✕</button>`}</td></tr>`;
   }).join('');
   const viewers = free.map(p => `<tr><td class="mute small">nincs személyhez kötve</td><td>${h(p.displayName || '')}<div class="small mute">${h(p.emailAddress || '')}</div></td><td>${adminBox(p)}</td><td class="small">${roleTxt(p)}</td><td>${unshareBtn(p)}</td></tr>`).join('');
   return `${accessCache && accessCache.err ? `<p class="note warn small">A hozzáféréseket nem sikerült lekérni: ${h(accessCache.err)}</p>` : ''}
@@ -1071,15 +1071,15 @@ function memberTable(used) {
 }
 function vSetCats() {
   const tab = ui.catTab || 'cats';
-  const tabs = `<div class="segs" style="margin-bottom:16px">${[['cats', 'Kategóriák'], ['rules', `Szabályok (${S.rules.length})`], ['transfer', 'Belső átutalás']].map(([k, l]) => `<button class="seg ${tab === k ? 'on' : ''}" data-act="catTab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="segs" style="margin-bottom:16px">${[['cats', 'Kategóriák'], ['rules', `Szabályok (${S.rules.length})`], ['transfer', 'Belső átutalás']].map(([k, l]) => `<button class="seg ${tab === k ? 'on' : ''}" data-act="catTab" data-v="${h(k)}">${l}</button>`).join('')}</div>`;
   if (tab === 'transfer') {
     const C = trCfg();
     return `<h1>Kategóriák és szabályok ${helpQ('transfer')}</h1>${tabs}
   <div class="card"><h2>Belső átutalások felismerése</h2><p class="small mute">Ezek alapján keresi az app a saját számlák közötti átutalásokat (például OTP-ről Revolutra), hogy ne számítsanak költésnek.</p>
     <h3>1. Párosítás (biztos, magától jelöli)</h3><p class="small">Egy kiadás és egy ugyanakkora bejövő tétel a háztartás egy másik számláján.</p>
-    <div class="fields"><label>Legfeljebb ennyi nap eltérés<input type="number" min="0" max="30" step="1" data-act="trSet" data-id="days" value="${C.days}" style="width:110px"></label>
-      <label>Eltérés azonos pénznemnél (%)<input type="number" min="0" max="20" step="0.1" data-act="trSet" data-id="same" value="${C.same}" style="width:110px"></label>
-      <label>Eltérés eltérő pénznemnél (%)<input type="number" min="0" max="20" step="0.1" data-act="trSet" data-id="cross" value="${C.cross}" style="width:110px"></label></div>
+    <div class="fields"><label>Legfeljebb ennyi nap eltérés<input type="number" min="0" max="30" step="1" data-act="trSet" data-id="days" value="${h(C.days)}" style="width:110px"></label>
+      <label>Eltérés azonos pénznemnél (%)<input type="number" min="0" max="20" step="0.1" data-act="trSet" data-id="same" value="${h(C.same)}" style="width:110px"></label>
+      <label>Eltérés eltérő pénznemnél (%)<input type="number" min="0" max="20" step="0.1" data-act="trSet" data-id="cross" value="${h(C.cross)}" style="width:110px"></label></div>
     <h3 style="margin-top:20px">2. Banknév a leírásban (csak felajánlja)</h3>
     <label class="small"><input type="checkbox" data-act="trSet" data-id="banks" ${C.banks ? 'checked' : ''}> Gyanús, ha a leírásban egy olyan bank neve szerepel, amelynél van számlátok (a tétel saját bankját kivéve)</label>
     <h3 style="margin-top:20px">3. Kulcsszavak (csak felajánlja)</h3><p class="small">Gyanús, ha a leírás tartalmazza valamelyiket. Soronként egy; a kis- és nagybetű mindegy.</p>
@@ -1094,9 +1094,9 @@ function vSetCats() {
 const catPills = (u, none = 'nincs alapérték') => !u || !u.length ? `<span class="small mute nodef">${none}</span>` : usePills(useToShared(u));
 function catUseCell(c) {
   const u = c.use && c.use.length ? c.use : null, specific = u && u[0] !== 'payer' && !isAll(u) ? u : [];
-  if (!(ui.cInl === c.id)) return `<button type="button" class="inl" data-act="cUseOpen" data-id="${c.id}" title="Kattints: ki használja alapból">${catPills(u)}</button>`;
-  const a = `data-act="cUse" data-id="${c.id}"`;
-  return `<span class="pills inlpick"><button type="button" class="chip ${!u ? 'on' : ''}" ${a} data-p="none">Nincs</button><button type="button" class="chip payer ${u && u[0] === 'payer' ? 'on' : ''}" ${a} data-p="payer">Aki fizette</button><button type="button" class="chip all ${u && isAll(u) ? 'on' : ''}" ${a} data-p="all">Mindenki</button><span class="pillsep"></span>${S.people.map(p => `<button type="button" class="chip ${specific.includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" ${a} data-p="${p.id}">${h(p.name)}</button>`).join('')}<button type="button" class="b small" data-act="cUseDone" style="margin-left:6px">Kész</button></span>`;
+  if (!(ui.cInl === c.id)) return `<button type="button" class="inl" data-act="cUseOpen" data-id="${h(c.id)}" title="Kattints: ki használja alapból">${catPills(u)}</button>`;
+  const a = `data-act="cUse" data-id="${h(c.id)}"`;
+  return `<span class="pills inlpick"><button type="button" class="chip ${!u ? 'on' : ''}" ${a} data-p="none">Nincs</button><button type="button" class="chip payer ${u && u[0] === 'payer' ? 'on' : ''}" ${a} data-p="payer">Aki fizette</button><button type="button" class="chip all ${u && isAll(u) ? 'on' : ''}" ${a} data-p="all">Mindenki</button><span class="pillsep"></span>${S.people.map(p => `<button type="button" class="chip ${specific.includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" ${a} data-p="${h(p.id)}">${h(p.name)}</button>`).join('')}<button type="button" class="b small" data-act="cUseDone" style="margin-left:6px">Kész</button></span>`;
 }
 const nextCatUse = (u, p) => { if (p === 'none') return null; if (p === 'payer') return ['payer']; if (p === 'all') return S.people.map(x => x.id); let x = !u || u[0] === 'payer' || isAll(u) ? [] : u; x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; return x.length ? x : null; };
 async function setCatUse(id, u) {
@@ -1117,7 +1117,7 @@ function vCatGroups() {
   const gs = allGroups(), n = id => S.tx.filter(t => t.category === id && !isSummary(t)).length;
   const card = (g, k) => { const cs = S.categories.filter(c => c.grp === g && c.id !== IGNORE); return `<details class="card catgrp" open data-g="${h(g)}"><summary><span class="grip" data-drag="grp" data-g="${h(g)}" title="Húzd a csoport áthelyezéséhez" aria-hidden="true">⠿</span><span class="gname">${h(g)}</span> <span class="small mute">${cs.length} kategória</span><span class="spacer"></span>
       <span class="gact"><button class="b small" data-act="grpRename" data-g="${h(g)}">Átnevezés</button><button class="x" data-act="grpDel" data-g="${h(g)}" title="Csoport törlése" aria-label="Csoport törlése">✕</button></span></summary>
-    ${cs.length ? `<table><tr><th>Kategória</th><th>Ki használja (alapérték)</th><th class="n">Tételek</th><th></th></tr>${cs.map(c => `<tr data-cat="${c.id}"><td><div class="cn"><span class="grip" data-drag="cat" data-id="${c.id}" title="Húzd a kategória áthelyezéséhez (másik csoportba is)" aria-hidden="true">⠿</span><input type="text" data-act="cname" data-id="${c.id}" value="${h(c.name)}" style="width:100%;max-width:300px" aria-label="Kategória neve"></div></td><td class="rinl">${catUseCell(c)}</td><td class="n small mute">${n(c.id) || ''}</td><td class="n"><button class="x" data-act="delCat" data-id="${c.id}" title="Kategória törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : '<p class="small mute">Még üres. Adj hozzá kategóriát, vagy húzz ide egy meglévőt.</p>'}
+    ${cs.length ? `<table><tr><th>Kategória</th><th>Ki használja (alapérték)</th><th class="n">Tételek</th><th></th></tr>${cs.map(c => `<tr data-cat="${h(c.id)}"><td><div class="cn"><span class="grip" data-drag="cat" data-id="${h(c.id)}" title="Húzd a kategória áthelyezéséhez (másik csoportba is)" aria-hidden="true">⠿</span><input type="text" data-act="cname" data-id="${h(c.id)}" value="${h(c.name)}" style="width:100%;max-width:300px" aria-label="Kategória neve"></div></td><td class="rinl">${catUseCell(c)}</td><td class="n small mute">${n(c.id) || ''}</td><td class="n"><button class="x" data-act="delCat" data-id="${h(c.id)}" title="Kategória törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>` : '<p class="small mute">Még üres. Adj hozzá kategóriát, vagy húzz ide egy meglévőt.</p>'}
     <div class="row" style="margin-top:8px"><input type="text" class="ncName" data-g="${h(g)}" placeholder="Új kategória ebbe a csoportba" style="flex:1;max-width:300px"><button class="b small" data-act="addCat" data-g="${h(g)}">Hozzáadás</button></div></details>`; };
   return `<p class="lead" style="margin-top:0">A kategóriák csoportokba rendeződnek. A kimutatásokban a csoportok összesítve is látszanak (például minden „Otthon” csoportú költés együtt), és a kategóriaválasztóban is csoportonként jelennek meg. A sorrendet és azt, hogy melyik kategória melyik csoportba tartozik, a ⠿ fogantyúnál fogva húzással állíthatod (telefonon is).</p>
   <p class="small mute">A <b>Ki használja</b> alapérték azt adja meg, hogyan oszlik meg egy ilyen kategóriájú tétel, ha más nem dönt róla. A sorrend: a tételnél kézzel beállított szétosztás nyer, utána a szabály, aztán a kategória alapértéke, végül az, hogy annak a kiadása, aki fizette. Vegyes kategóriáknál (például Élelmiszer) hagyd „nincs alapérték”-en.</p>
@@ -1146,23 +1146,23 @@ function ruleSentence(r) {
 // The same sentence, but every part can be clicked and changed in place.
 function ruleSentenceInl(r) {
   const f = ui.rInl && ui.rInl.id === r.id ? ui.rInl.f : null;
-  const kw = f === 'match' ? `<input type="text" id="rInlMatch" data-id="${r.id}" value="${h(r.match)}" class="inlin" aria-label="A leírásban keresett szöveg">`
-    : `<button type="button" class="inl kw" data-act="rInl" data-f="match" data-id="${r.id}" title="Kattints a szöveg módosításához">${h(r.match || '…')}</button>`;
-  const ct = f === 'cat' ? `<select id="rInlCat" data-id="${r.id}" class="inlin" aria-label="Kategória">${catOpts(r.category)}</select>`
-    : `<button type="button" class="inl" data-act="rInl" data-f="cat" data-id="${r.id}" title="Kattints a kategória módosításához"><b>${r.category ? h(catName(r.category)) : '<span class="warn">nincs kategória</span>'}</b></button>`;
+  const kw = f === 'match' ? `<input type="text" id="rInlMatch" data-id="${h(r.id)}" value="${h(r.match)}" class="inlin" aria-label="A leírásban keresett szöveg">`
+    : `<button type="button" class="inl kw" data-act="rInl" data-f="match" data-id="${h(r.id)}" title="Kattints a szöveg módosításához">${h(r.match || '…')}</button>`;
+  const ct = f === 'cat' ? `<select id="rInlCat" data-id="${h(r.id)}" class="inlin" aria-label="Kategória">${catOpts(r.category)}</select>`
+    : `<button type="button" class="inl" data-act="rInl" data-f="cat" data-id="${h(r.id)}" title="Kattints a kategória módosításához"><b>${r.category ? h(catName(r.category)) : '<span class="warn">nincs kategória</span>'}</b></button>`;
   const sb = r.shared_by, allOn = isAll(sb);
-  const use = f === 'use' ? `<span class="pills inlpick">${useChips(sb, `data-act="rUse" data-id="${r.id}"`)}<button type="button" class="b small" data-act="rInlDone" style="margin-left:6px">Kész</button></span>`
-    : `<button type="button" class="inl" data-act="rInl" data-f="use" data-id="${r.id}" title="Kattints: ki használja">${catPills(sb, 'a kategória szerint')}</button>`;
-  const nt = f === 'note' ? `<input type="text" id="rInlNote" data-id="${r.id}" value="${h(r.note || '')}" class="inlin" placeholder="saját leírás" aria-label="Saját leírás">`
-    : r.note ? `<button type="button" class="inl" data-act="rInl" data-f="note" data-id="${r.id}" title="Kattints a leírás módosításához"><span class="chip ro notechip">leírás: ${h(r.note)}</span></button>` : '';
+  const use = f === 'use' ? `<span class="pills inlpick">${useChips(sb, `data-act="rUse" data-id="${h(r.id)}"`)}<button type="button" class="b small" data-act="rInlDone" style="margin-left:6px">Kész</button></span>`
+    : `<button type="button" class="inl" data-act="rInl" data-f="use" data-id="${h(r.id)}" title="Kattints: ki használja">${catPills(sb, 'a kategória szerint')}</button>`;
+  const nt = f === 'note' ? `<input type="text" id="rInlNote" data-id="${h(r.id)}" value="${h(r.note || '')}" class="inlin" placeholder="saját leírás" aria-label="Saját leírás">`
+    : r.note ? `<button type="button" class="inl" data-act="rInl" data-f="note" data-id="${h(r.id)}" title="Kattints a leírás módosításához"><span class="chip ro notechip">leírás: ${h(r.note)}</span></button>` : '';
   const advG = r.adv && r.adv !== 'ask' ? fgroups().find(g => g.id === r.adv) : null;
-  const adv = f === 'adv' ? `<select id="rInlAdv" data-id="${r.id}" class="inlin" aria-label="Megelőlegezés">${advOpts(r.adv)}</select>`
-    : r.adv ? `<button type="button" class="inl" data-act="rInl" data-f="adv" data-id="${r.id}" title="Kattints a módosításhoz"><span class="chip ro advchip">👥 Megelőlegezés${advG ? ': ' + h(advG.name) : ''}</span></button>` : '';
-  const catPart = !r.category && r.note && f !== 'cat' ? `<button type="button" class="inl" data-act="rInl" data-f="cat" data-id="${r.id}" title="Kategóriát is adhatsz"><span class="mute small">kategória nélkül</span></button>` : `${ct} ${use}`;
+  const adv = f === 'adv' ? `<select id="rInlAdv" data-id="${h(r.id)}" class="inlin" aria-label="Megelőlegezés">${advOpts(r.adv)}</select>`
+    : r.adv ? `<button type="button" class="inl" data-act="rInl" data-f="adv" data-id="${h(r.id)}" title="Kattints a módosításhoz"><span class="chip ro advchip">👥 Megelőlegezés${advG ? ': ' + h(advG.name) : ''}</span></button>` : '';
+  const catPart = !r.category && r.note && f !== 'cat' ? `<button type="button" class="inl" data-act="rInl" data-f="cat" data-id="${h(r.id)}" title="Kategóriát is adhatsz"><span class="mute small">kategória nélkül</span></button>` : `${ct} ${use}`;
   return `<span class="rinl">Ha a leírásban szerepel: ${kw} <span class="arrow">→</span> ${catPart} ${nt} ${adv}</span>`;
 }
-const advOpts = v => `<option value="" ${!v ? 'selected' : ''}>Nem megelőlegezés</option><option value="ask" ${v === 'ask' ? 'selected' : ''}>Megelőlegezés, a neveket később adom meg</option>${fgroups().map(g => `<option value="${g.id}" ${v === g.id ? 'selected' : ''}>Megelőlegezés: ${h(g.name)} (${g.members.length} fő, egyenlő részek)</option>`).join('')}`;
-const useChips = (sb, attrs) => `<button type="button" class="chip ${!sb || !sb.length ? 'on' : ''}" ${attrs} data-p="none" title="A szabály csak a kategóriát adja meg, a szétosztást a kategória alapértéke dönti el">Nincs</button><button type="button" class="chip payer ${sb && sb[0] === 'payer' ? 'on' : ''}" ${attrs} data-p="payer">Aki fizette</button><button type="button" class="chip all ${isAll(sb) ? 'on' : ''}" ${attrs} data-p="all">Mindenki</button><span class="pillsep"></span>${S.people.map(p => { const on = !isAll(sb) && (sb || []).includes(p.id) && sb[0] !== 'payer'; return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" ${attrs} data-p="${p.id}" aria-pressed="${on}">${h(p.name)}</button>`; }).join('')}`;
+const advOpts = v => `<option value="" ${!v ? 'selected' : ''}>Nem megelőlegezés</option><option value="ask" ${v === 'ask' ? 'selected' : ''}>Megelőlegezés, a neveket később adom meg</option>${fgroups().map(g => `<option value="${h(g.id)}" ${v === g.id ? 'selected' : ''}>Megelőlegezés: ${h(g.name)} (${g.members.length} fő, egyenlő részek)</option>`).join('')}`;
+const useChips = (sb, attrs) => `<button type="button" class="chip ${!sb || !sb.length ? 'on' : ''}" ${attrs} data-p="none" title="A szabály csak a kategóriát adja meg, a szétosztást a kategória alapértéke dönti el">Nincs</button><button type="button" class="chip payer ${sb && sb[0] === 'payer' ? 'on' : ''}" ${attrs} data-p="payer">Aki fizette</button><button type="button" class="chip all ${isAll(sb) ? 'on' : ''}" ${attrs} data-p="all">Mindenki</button><span class="pillsep"></span>${S.people.map(p => { const on = !isAll(sb) && (sb || []).includes(p.id) && sb[0] !== 'payer'; return `<button type="button" class="chip ${on ? 'on' : ''}" style="--pc:${pcolor(p.id)}" ${attrs} data-p="${h(p.id)}" aria-pressed="${h(on)}">${h(p.name)}</button>`; }).join('')}`;
 const nextUse = (sb, p) => nextCatUse(sb, p);
 const nextUseOld = (sb, p) => { if (p === 'payer') return null; if (p === 'all') return S.people.map(x => x.id); let x = isAll(sb) ? [] : (sb || []); x = x.includes(p) ? x.filter(y => y !== p) : [...x, p]; return x.length ? x : null; };
 async function ruleUpdate(id, patch) {
@@ -1201,7 +1201,7 @@ function vRules() {
     <p class="small" style="margin:8px 0 0">A listában egy szabály bármelyik részére (szöveg, kategória, ki használja) kattintva ott helyben módosíthatod. A <b>Részletek</b> gomb megmutatja, mely tételekre illik, és ott állíthatod be azt is, hogy a szabály megelőlegezésnek jelölje a tételt.</p></div>
   ${editor}
   <div class="card"><div class="row" style="margin-bottom:8px"><input type="search" id="ruleQ" placeholder="Keresés (szöveg vagy kategória)…" value="${h(ui.ruleQ || '')}" style="flex:1">${creators.length > 1 ? `<select id="ruleBy" aria-label="Ki hozta létre"><option value="">Bárki hozta létre</option>${creators.map(c => `<option value="${h(c || '-')}" ${by === (c || '-') ? 'selected' : ''}>${h(whoName(c))} (${S.rules.filter(r => (r.created_by || '') === c).length})</option>`).join('')}</select>` : ''}${E ? '' : '<button class="b p" data-act="addRule">+ Új szabály</button>'}</div>
-    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${E && E.id === r.id ? 'sel' : ''}"><td>${ruleSentenceInl(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${r.id}" title="Megnyitja a szerkesztőt: látod, mely tételekre illik, és itt állíthatod be a megelőlegezést is">Részletek</button> <button class="x" data-act="delRule" data-id="${r.id}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
+    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${h(E && E.id === r.id ? 'sel' : '')}"><td>${ruleSentenceInl(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${h(r.id)}" title="Megnyitja a szerkesztőt: látod, mely tételekre illik, és itt állíthatod be a megelőlegezést is">Részletek</button> <button class="x" data-act="delRule" data-id="${h(r.id)}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
       : `<p class="small mute">${S.rules.length ? 'Nincs találat.' : 'Még nincs szabály.'}</p>`}
     ${S.rules.length ? '<div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Szabályok alkalmazása most</button></div>' : ''}</div>`;
 }
@@ -1274,7 +1274,7 @@ function vAccts() {
   const newForm = `<div class="card"><h2>Új számla vagy kártya</h2><p class="small mute">Új bank vagy új kivonatfajta esetén is ide vedd fel. Az első importnál megadod, melyik oszlop mit jelent, és ezt megjegyzi.</p>
     <div class="fields"><label>Név<input type="text" id="naName" placeholder="pl. ${h(me ? me.name : 'Saját')} OTP kártya"></label><label>Bank<select id="naBank">${['OTP', 'Erste', 'Wise', 'Revolut', 'Egyéb'].map(b => `<option>${b}</option>`).join('')}</select></label>
     ${S.role === 'admin' ? `<label>Kié<select id="naOwner">${personOpts(me ? me.id : '')}</select></label>` : ''}<div class="act"><button class="b p" data-act="addAcct">Hozzáadás</button>${a ? '<button class="b" data-act="accNewOff">Mégse</button>' : ''}</div></div></div>`;
-  const tabs = `<div class="segs" style="margin-bottom:16px">${list.map(x => `<button class="seg ${x.id === a.id && !ui.accNew ? 'on' : ''}" data-act="accSel" data-id="${x.id}">${S.role === 'admin' ? pdot(x.owner) : ''}${h(x.name)}</button>`).join('')}<button class="seg ${ui.accNew ? 'on' : ''}" data-act="accNew">+ Új számla</button></div>`;
+  const tabs = `<div class="segs" style="margin-bottom:16px">${list.map(x => `<button class="seg ${x.id === a.id && !ui.accNew ? 'on' : ''}" data-act="accSel" data-id="${h(x.id)}">${S.role === 'admin' ? pdot(x.owner) : ''}${h(x.name)}</button>`).join('')}<button class="seg ${ui.accNew ? 'on' : ''}" data-act="accNew">+ Új számla</button></div>`;
   if (a && ui.accNew) return `<h1>${title}</h1>${tabs}${newForm}`;
   if (!a) return `<h1>${title}</h1><p class="lead">Itt veheted fel a bankszámlákat és kártyákat. Minden kártyának van gazdája: az ő kiadásaként számít, amit róla fizettek.</p>${newForm}`;
   const cats = [...new Set([...Object.keys(catMapOf(a)), ...S.tx.filter(t => t.accountId === a.id).map(t => t.bankCat).filter(Boolean)])].sort((x, y) => x.localeCompare(y, 'hu'));
@@ -1284,14 +1284,14 @@ function vAccts() {
   return `<h1>${title} ${helpQ('bankcat')}</h1><p class="lead">${S.role === 'admin' ? 'Minden számla és kártya, a saját banki kategória-párosításukkal.' : 'A saját kártyáid és a hozzájuk tartozó banki kategória-párosítás.'}</p>
   ${tabs}
   <div class="card"><h2>A számla adatai</h2><div class="fields">
-    <label>Név<input type="text" data-act="aname" data-id="${a.id}" value="${h(a.name)}"></label>
+    <label>Név<input type="text" data-act="aname" data-id="${h(a.id)}" value="${h(a.name)}"></label>
     <div><span class="fl">Bank</span><b>${h(a.bank)}</b></div>
-    ${S.role === 'admin' ? `<label>Kié<select data-act="aowner" data-id="${a.id}">${personOpts(a.owner)}</select></label>` : `<div><span class="fl">Kié</span><b>${h(pname(a.owner))}</b></div>`}
+    ${S.role === 'admin' ? `<label>Kié<select data-act="aowner" data-id="${h(a.id)}">${personOpts(a.owner)}</select></label>` : `<div><span class="fl">Kié</span><b>${h(pname(a.owner))}</b></div>`}
     <div><span class="fl">Tételek</span><b>${S.tx.filter(t => t.accountId === a.id).length}</b></div>
-    <label class="chkrow"><input type="checkbox" data-act="aincoming" data-id="${a.id}" ${(S.settings.noIncoming || []).includes(a.id) ? '' : 'checked'} ${canEditAcct(a) ? '' : 'disabled'} style="margin-top:3px"><span><b>Bejövő pénz használata</b><br><span class="small mute">A bejövő tételeket (fizetés, visszautalás, feltöltés) importáláskor mindig elmentem. Ha ez be van kapcsolva, látszanak a tranzakciók között, és felhasználom őket a megelőlegezések visszafizetéséhez és a saját számlák közötti átvezetések felismeréséhez. Kikapcsolva rejtve maradnak. Költésként sosem számítanak.</span></span></label>
-    <label class="chkrow"><input type="checkbox" data-act="aremind" data-id="${a.id}" ${(S.settings.noRemind || []).includes(a.id) ? '' : 'checked'} ${canEditAcct(a) ? '' : 'disabled'} style="margin-top:3px"><span><b>Figyelmeztetés hiányos időszakra</b><br><span class="small mute">Az Áttekintésen szólok, ha a választott időszak végéig nincs betöltve ennek a számlának a kivonata. Kapcsold ki, ha a számlát már nem használjátok.</span></span></label>
+    <label class="chkrow"><input type="checkbox" data-act="aincoming" data-id="${h(a.id)}" ${(S.settings.noIncoming || []).includes(a.id) ? '' : 'checked'} ${canEditAcct(a) ? '' : 'disabled'} style="margin-top:3px"><span><b>Bejövő pénz használata</b><br><span class="small mute">A bejövő tételeket (fizetés, visszautalás, feltöltés) importáláskor mindig elmentem. Ha ez be van kapcsolva, látszanak a tranzakciók között, és felhasználom őket a megelőlegezések visszafizetéséhez és a saját számlák közötti átvezetések felismeréséhez. Kikapcsolva rejtve maradnak. Költésként sosem számítanak.</span></span></label>
+    <label class="chkrow"><input type="checkbox" data-act="aremind" data-id="${h(a.id)}" ${(S.settings.noRemind || []).includes(a.id) ? '' : 'checked'} ${canEditAcct(a) ? '' : 'disabled'} style="margin-top:3px"><span><b>Figyelmeztetés hiányos időszakra</b><br><span class="small mute">Az Áttekintésen szólok, ha a választott időszak végéig nincs betöltve ennek a számlának a kivonata. Kapcsold ki, ha a számlát már nem használjátok.</span></span></label>
     ${a.mapping && a.mapping.map && a.mapping.map.skipIncoming && !S.tx.some(t => t.accountId === a.id && t.amount > 0) ? `<p class="note sun small" style="flex-basis:100%;margin:0">Korábban ennél a számlánál a bejövő tételek kimaradtak az importból. Ha kellenek, importáld újra a kivonatokat: a már meglévő tételeket nem duplázom, csak a hiányzókat veszem fel.</p>` : ''}
-    <div class="act">${a.mapping ? `<button class="b small" data-act="forgetMap" data-id="${a.id}" title="Az oszlopok párosítását a következő importnál újra megkérdezi">Oszlopbeállítás törlése</button>` : ''}<button class="b small d" data-act="delAcct" data-id="${a.id}">Számla törlése</button></div></div></div>
+    <div class="act">${a.mapping ? `<button class="b small" data-act="forgetMap" data-id="${h(a.id)}" title="Az oszlopok párosítását a következő importnál újra megkérdezi">Oszlopbeállítás törlése</button>` : ''}<button class="b small d" data-act="delAcct" data-id="${h(a.id)}">Számla törlése</button></div></div></div>
   <div class="card"><h2>Banki kategóriák párosítása</h2>
     <p class="small" style="margin-top:0">Néhány bank (például az OTP) a kivonatban minden tételhez saját kategóriát ír, például „Bevásárlás” vagy „Vendéglátás”. Itt adhatod meg, hogy ezek melyik kategóriának feleljenek meg az appban. Ha egy tételre nincs szabály, ez alapján kap kategóriát. Ha üresen hagyod, a tétel átnézésre vár.</p>
     <p class="small mute">A lista magától bővül: ha egy importban új banki kategória jön, itt megjelenik.</p>
@@ -1302,7 +1302,7 @@ function vAccts() {
 `;
 }
 let accessCache = null;
-const roleOpts = sel => [['member', 'Tag'], ['admin', 'Admin'], ['viewer', 'Megtekintő']].map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`).join('');
+const roleOpts = sel => [['member', 'Tag'], ['admin', 'Admin'], ['viewer', 'Megtekintő']].map(([k, l]) => `<option value="${h(k)}" ${k === sel ? 'selected' : ''}>${l}</option>`).join('');
 async function setAdmin(email, on) {
   const a = (S.settings.admins || []).filter(x => lc(x) !== lc(email));
   if (on) a.push(email);
@@ -1422,7 +1422,7 @@ function pairCands(t) {
 }
 async function internalEdit(t) {
   const c = pairCands(t), cur = t.pair && t.pair !== '-' ? t.pair : (c[0] && c[0].d <= 0.01 ? c[0].u.id : '');
-  const opt = (id, label) => `<label class="chkrow" style="margin:6px 0"><input type="radio" name="ipair" value="${id}" ${id === cur ? 'checked' : ''}><span>${label}</span></label>`;
+  const opt = (id, label) => `<label class="chkrow" style="margin:6px 0"><input type="radio" name="ipair" value="${h(id)}" ${id === cur ? 'checked' : ''}><span>${label}</span></label>`;
   let sel = cur;
   const p = modal('Belső átutalás', `<p class="small">${h(dsc(t))}, ${fdate(t.date)}: <b>${t.amount > 0 ? '+' : ''}${fmt(hufOf(t))}</b></p>
     <p class="small mute">Pénzmozgás a háztartás saját számlái között (például OTP-ről Revolutra, vagy egymásnak). Nem költés, ezért nem számít bele a kimutatásokba, és visszafizetésként sem ajánlom fel.</p>
@@ -1452,7 +1452,7 @@ const isInternal = t => !!t.pair;
 function internalLine(t) {
   if (!t.pair) return '';
   const o = t.pair !== '-' && S.tx.find(x => x.id === t.pair), a = o && acct(o.accountId);
-  return `<div class="sub intrl"><span class="chip ro intr">⇄ Belső átutalás</span> ${o ? `<a class="lnk" data-act="internalEdit" data-id="${t.id}" title="A párja módosítása">párja: ${h(a ? a.name : '')}, ${fdate(o.date)}</a>` : `<a class="lnk" data-act="internalEdit" data-id="${t.id}">párja nincs megadva</a>`}, <a class="lnk" data-act="internalOff" data-id="${t.id}">megszüntetés</a></div>`;
+  return `<div class="sub intrl"><span class="chip ro intr">⇄ Belső átutalás</span> ${o ? `<a class="lnk" data-act="internalEdit" data-id="${h(t.id)}" title="A párja módosítása">párja: ${h(a ? a.name : '')}, ${fdate(o.date)}</a>` : `<a class="lnk" data-act="internalEdit" data-id="${h(t.id)}">párja nincs megadva</a>`}, <a class="lnk" data-act="internalOff" data-id="${h(t.id)}">megszüntetés</a></div>`;
 }
 
 function vTransfers() {
@@ -1460,7 +1460,7 @@ function vTransfers() {
   if (!c.length) return `<div class="card">${empty('Nincs több gyanús átutalás.', '<div class="small">Amit belső átutalásnak jelöltél, a „Kihagyott / bejövő” szűrőben találod.</div>')}</div>`;
   return `<div class="card"><h2>Lehetséges belső átutalások</h2><p class="small mute">Ezek a tételek úgy néznek ki, mintha pénzt tettél volna át a saját másik számládra (például OTP-ről Revolutra). Ha az, jelöld belső átutalásnak: így nem számít bele a költésekbe, és a másik oldalon sem lesz kétszer.</p>
     <table><tr><th>Dátum</th><th>Leírás</th><th class="n">Összeg</th><th>Miért gyanús</th><th></th></tr>${c.map(x => `<tr><td style="white-space:nowrap">${fdate(x.t.date)}</td><td>${h(dsc(x.t))}<div class="sub">${pdot(x.t.payer)}${h((acct(x.t.accountId) || {}).name || '')}</div></td><td class="n">${fmt(hufOf(x.t))}</td><td class="small">${x.sure ? '<b class="pos">biztos</b>, ' : ''}${x.why}</td>
-      <td class="n" style="white-space:nowrap"><button class="b small p" data-act="internalYes" data-id="${x.t.id}">Belső átutalás</button> <button class="b small" data-act="internalNo" data-id="${x.t.id}">Nem az</button></td></tr>`).join('')}</table>
+      <td class="n" style="white-space:nowrap"><button class="b small p" data-act="internalYes" data-id="${h(x.t.id)}">Belső átutalás</button> <button class="b small" data-act="internalNo" data-id="${h(x.t.id)}">Nem az</button></td></tr>`).join('')}</table>
     ${c.length > 1 ? `<div class="row" style="margin-top:10px"><button class="b small" data-act="internalAll">Mind a ${c.length} belső átutalás</button></div>` : ''}</div>`;
 }
 
@@ -1507,8 +1507,8 @@ function vRegular() {
   return `<h1>Rendszeres kiadások ${helpQ('regular')}</h1><p class="lead">A rezsi alakulása és az előfizetéseitek. Az app javaslatot is tesz: ami rendszeresen ismétlődik, arról megkérdezi, előfizetés-e.</p>
   <div class="card"><h2>Közművek havonta</h2>
     ${cid ? `<p class="small" style="margin-top:0">${h(pl)}: <b>${fmt(uSum)}</b> közműre.</p>` : ''}
-    ${spikes.length ? spikes.map(m => `<p class="note warn small">${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}, ez ${Math.round((m.v / m.avg - 1) * 100)}%-kal több az előző hónapok átlagánál (${fmt(m.avg)}). <a class="lnk" data-act="utilMonth" data-y="${m.y}" data-m="${m.m}">Mi volt benne?</a></p>`).join('') : ''}
-    ${cid && ms.some(m => m.v) ? `<div class="months">${ms.map(m => `<div class="m ${m.spike ? 'sel' : ''} ${m.inP ? '' : 'outp'}" data-act="utilMonth" data-y="${m.y}" data-m="${m.m}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><span class="tip">${short(m.v)}</span><div class="col" style="height:${m.v / max * 100}%;${m.spike ? 'background:var(--plum)' : ''}"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div>
+    ${spikes.length ? spikes.map(m => `<p class="note warn small">${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}, ez ${Math.round((m.v / m.avg - 1) * 100)}%-kal több az előző hónapok átlagánál (${fmt(m.avg)}). <a class="lnk" data-act="utilMonth" data-y="${h(m.y)}" data-m="${h(m.m)}">Mi volt benne?</a></p>`).join('') : ''}
+    ${cid && ms.some(m => m.v) ? `<div class="months">${ms.map(m => `<div class="m ${m.spike ? 'sel' : ''} ${m.inP ? '' : 'outp'}" data-act="utilMonth" data-y="${h(m.y)}" data-m="${h(m.m)}" title="${m.y}. ${MONTHS[m.m]}: ${fmt(m.v)}"><span class="tip">${short(m.v)}</span><div class="col" style="height:${m.v / max * 100}%;${m.spike ? 'background:var(--plum)' : ''}"></div><div class="ml">${MSHORT[m.m]}</div></div>`).join('')}</div>
       <p class="small mute" style="margin:10px 0 0">A piros hónap szokatlanul magas: legalább 30%-kal több, mint az előző hónapok átlaga (ehhez a választott időszak előtti hónapokat is figyelembe veszem). A halvány hónapok a választott időszakon kívül esnek. Kattints egy hónapra a tételekért.</p>`
     : empty('Még nincs közmű kiadás az elmúlt 12 hónapban.', '<div class="small">A „Közművek” kategóriájú tételek jelennek meg itt.</div>')}</div>
   ${subsCard(rec)}`;
@@ -1547,7 +1547,7 @@ function subsCard(rec) {
   return `<div class="card"><h2>Előfizetések</h2>
     ${subs.length || extra.size ? `<div class="stats"><div class="stat"><div class="l">Havonta összesen</div><div class="v">${fmt(sum(active, r => r.monthly))}</div></div><div class="stat"><div class="l">Évente összesen</div><div class="v">${fmt(sum(active, r => r.monthly) * 12)}</div></div><div class="stat"><div class="l">${h(pl)}</div><div class="v">${fmt(sum([...subs, ...extra.values()], r => pSumOf(r.key)[0]))}</div></div></div>
       <table><tr><th>Mi</th><th>Milyen gyakran</th><th class="n">Szokásos összeg</th><th class="n">Havonta</th><th class="n">Az időszakban</th><th>Utoljára</th></tr>
-      ${subs.map(r => { const [ps, pn] = pSumOf(r.key); return `<tr ${click(r)} style="${r.late ? 'opacity:.6' : ''}"><td>${h(dsc(r.t))}<div class="sub">${rowMeta(r)}</div></td><td>${r.freq}<div class="sub">${r.n} alkalom</div></td><td class="n">${fmt(r.avg)}</td><td class="n">${r.late ? '<span class="small mute">megszűnt?</span>' : fmt(r.monthly)}</td><td class="n">${pn ? `${fmt(ps)}<div class="sub">${pn}×</div>` : '<span class="small mute">–</span>'}</td><td style="white-space:nowrap">${fdate(r.t.date)}</td></tr>`; }).join('')}
+      ${subs.map(r => { const [ps, pn] = pSumOf(r.key); return `<tr ${click(r)} style="${h(r.late ? 'opacity:.6' : '')}"><td>${h(dsc(r.t))}<div class="sub">${rowMeta(r)}</div></td><td>${r.freq}<div class="sub">${r.n} alkalom</div></td><td class="n">${fmt(r.avg)}</td><td class="n">${r.late ? '<span class="small mute">megszűnt?</span>' : fmt(r.monthly)}</td><td class="n">${pn ? `${fmt(ps)}<div class="sub">${pn}×</div>` : '<span class="small mute">–</span>'}</td><td style="white-space:nowrap">${fdate(r.t.date)}</td></tr>`; }).join('')}
       ${[...extra.values()].map(r => { const [ps, pn] = pSumOf(r.key); return `<tr ${click(r)}><td>${h(dsc(r.t))}<div class="sub">${rowMeta(r)}</div></td><td><span class="small mute">még nem ismétlődött</span><div class="sub">${r.n} alkalom</div></td><td class="n">${fmt(hufOf(r.t))}</td><td class="n"><span class="small mute">–</span></td><td class="n">${pn ? fmt(ps) : '<span class="small mute">–</span>'}</td><td style="white-space:nowrap">${fdate(r.t.date)}</td></tr>`; }).join('')}</table>
       <p class="small mute" style="margin-bottom:0">Az Előfizetések kategóriájú tételek. A halvány sorok egy ideje nem jöttek: lehet, hogy lemondtátok őket. Kattints egy sorra a tételekért.</p>`
     : empty('Még nincs előfizetés.', `<div class="small">${sugg.length ? 'Nézd át lent a javaslatokat, vagy sorold' : 'Sorold'} a tételeket az Előfizetések kategóriába a Tranzakciók oldalon.</div>`)}</div>
@@ -1603,13 +1603,13 @@ function lastCrew(skipTx) {
   return l && l.a.items.length > 1 ? l.a.items.map(i => i.name) : null;
 }
 function advLine(t) {
-  const tu = tripMap().used.get(t.id); if (tu) return `<div class="sub"><a class="lnk" data-act="tripOpen" data-id="${tu.tr.id}">Közös program elszámolása: ${h(tu.tr.name)}</a></div>`;
-  const tt = tripOf(t); if (tt) return `<div class="sub"><a class="lnk" data-act="tripOpen" data-id="${tt.id}">Közös program: ${h(tt.name)}</a>, a tiétek ebből ${fmt(val(t))}</div>`;
+  const tu = tripMap().used.get(t.id); if (tu) return `<div class="sub"><a class="lnk" data-act="tripOpen" data-id="${h(tu.tr.id)}">Közös program elszámolása: ${h(tu.tr.name)}</a></div>`;
+  const tt = tripOf(t); if (tt) return `<div class="sub"><a class="lnk" data-act="tripOpen" data-id="${h(tt.id)}">Közös program: ${h(tt.name)}</a>, a tiétek ebből ${fmt(val(t))}</div>`;
   if (t.amount >= 0) { const r = advMap().repaid.get(t.id); return r ? `<div class="sub pos">visszafizetés: ${h(r.i.name)}</div>` : ''; }
   const a = advOf(t); if (!a) return '';
-  if (a.auto) return `<div class="sub"><a class="lnk warn" data-act="advEdit" data-id="${t.id}">Szabály szerint megelőlegezés${a.items.length ? ` (${a.items.length} fő)` : ''}, ellenőrizd</a></div>`;
+  if (a.auto) return `<div class="sub"><a class="lnk warn" data-act="advEdit" data-id="${h(t.id)}">Szabály szerint megelőlegezés${a.items.length ? ` (${a.items.length} fő)` : ''}, ellenőrizd</a></div>`;
   const open = advOpen(a);
-  return `<div class="sub"><a class="lnk" data-act="advEdit" data-id="${t.id}">Megelőlegezve ${a.items.length} főnek, ${fmt(advTotal(a))}</a>: ${open.length ? `<span class="warn">még ${open.length} tartozik</span>` : '<span class="pos">rendezve ✓</span>'}</div>`;
+  return `<div class="sub"><a class="lnk" data-act="advEdit" data-id="${h(t.id)}">Megelőlegezve ${a.items.length} főnek, ${fmt(advTotal(a))}</a>: ${open.length ? `<span class="warn">még ${open.length} tartozik</span>` : '<span class="pos">rendezve ✓</span>'}</div>`;
 }
 // Opens the split-bill editor for a bill that is not in the bank statement yet (new when a is empty).
 // A full page (not a popup), so it is easy to fill in on a phone. State lives in ui.preEd until saved.
@@ -1635,10 +1635,10 @@ function vAdvPre() {
   </div>
   <h2 class="secth">Kik tartoznak?</h2>
   <div class="card preform">
-    ${fgroups().length ? `<div class="small mute" style="margin-bottom:6px">Csoport betöltése (utána ✕-szel kiveheted, aki most nem volt ott):</div><div class="pills" style="margin-bottom:10px">${fgroups().map(g => `<button type="button" class="chip on" data-act="peGroup" data-id="${g.id}" title="${h(g.members.join(', '))}">👥 ${h(g.name)} (${g.members.length})</button>`).join('')}</div>` : ''}
+    ${fgroups().length ? `<div class="small mute" style="margin-bottom:6px">Csoport betöltése (utána ✕-szel kiveheted, aki most nem volt ott):</div><div class="pills" style="margin-bottom:10px">${fgroups().map(g => `<button type="button" class="chip on" data-act="peGroup" data-id="${h(g.id)}" title="${h(g.members.join(', '))}">👥 ${h(g.name)} (${g.members.length})</button>`).join('')}</div>` : ''}
     ${chips.length ? `<div class="small mute" style="margin-bottom:6px">${fgroups().length ? 'Vagy egyenként:' : 'Gyakori nevek:'}</div><div class="pills" style="margin-bottom:12px">${chips.map(f => `<button type="button" class="chip" data-act="peFriend" data-name="${h(f.name)}">+ ${h(f.name)}</button>`).join('')}</div>` : ''}
     <datalist id="peFriends">${fr.map(f => `<option value="${h(f.name)}">`).join('')}</datalist>
-    <div class="perows">${E.items.map((i, k) => `<div class="perow"><input type="text" list="peFriends" data-pe="${k}" data-pef="name" value="${h(i.name)}" placeholder="Név" aria-label="Név"><span class="peamt"><input type="text" inputmode="decimal" data-pe="${k}" data-pef="amount" value="${h(i.amount)}" placeholder="0" aria-label="Összeg"><span>Ft</span></span>${i.paid ? '<span class="pos" title="Már rendezte">✓</span>' : `<button type="button" class="ib del" data-act="peDel" data-k="${k}" title="Sor törlése" aria-label="Sor törlése">${icon('trash')}</button>`}</div>`).join('')}</div>
+    <div class="perows">${E.items.map((i, k) => `<div class="perow"><input type="text" list="peFriends" data-pe="${h(k)}" data-pef="name" value="${h(i.name)}" placeholder="Név" aria-label="Név"><span class="peamt"><input type="text" inputmode="decimal" data-pe="${h(k)}" data-pef="amount" value="${h(i.amount)}" placeholder="0" aria-label="Összeg"><span>Ft</span></span>${i.paid ? '<span class="pos" title="Már rendezte">✓</span>' : `<button type="button" class="ib del" data-act="peDel" data-k="${h(k)}" title="Sor törlése" aria-label="Sor törlése">${icon('trash')}</button>`}</div>`).join('')}</div>
     <div class="row" style="margin-top:10px"><button type="button" class="b small" data-act="peAdd">+ Még valaki</button><button type="button" class="b small" data-act="peEven">Egyenlő részek</button></div>
     <p class="small" id="peSum" style="margin:10px 0 0">${preSumTxt()}</p>
   </div>
@@ -1677,14 +1677,14 @@ async function advEdit(t) {
     el.innerHTML = `<div class="mbox" role="dialog" aria-modal="true"><h3>${pre ? 'Szétosztott számla előre' : 'Megelőlegezett költés'}</h3>
       ${pre ? `<p class="small">Ha még nincs bent a kivonat: írd be most, és import után összekötheted a banki tétellel. A visszafizetéseket addig is követheted.</p>
       <label class="ql">Mi volt?<input type="text" id="preDesc" value="${h(t.desc)}" placeholder="pl. pizza a fociról"></label>
-      <div class="qrow"><label class="ql">Összesen (Ft)<input type="text" id="preAmt" inputmode="decimal" value="${hufOf(t) || ''}" placeholder="0"></label><label class="ql">Mikor<input type="date" id="preDate" value="${h(t.date)}"></label><label class="ql">Ki fizette<select id="prePayer">${personOpts(t.payer)}</select></label></div>`
+      <div class="qrow"><label class="ql">Összesen (Ft)<input type="text" id="preAmt" inputmode="decimal" value="${h(hufOf(t) || '')}" placeholder="0"></label><label class="ql">Mikor<input type="date" id="preDate" value="${h(t.date)}"></label><label class="ql">Ki fizette<select id="prePayer">${personOpts(t.payer)}</select></label></div>`
       : `<p class="small">${h(dsc(t))}, ${fdate(t.date)}: <b>${fmt(hufOf(t))}</b>. Írd be, ki mennyivel tartozik. A kimutatásokban csak a fennmaradó rész számít a ti költésetekként.</p>`}
       ${pm ? `<div class="note sun small" style="margin:8px 0">Ezt előre felvitted? <b>${h(pm.pre.desc || 'Szétosztott számla')}</b>, ${fdate(pm.pre.date)}, ${fmt(pm.pre.amount)} (${h(pm.items.map(i => i.name).join(', '))}) <button class="b small p" id="advLinkPre">Összekötöm vele</button></div>` : ''}
       <datalist id="advFriends">${fr.map(f => `<option value="${h(f.name)}">`).join('')}</datalist>
-      ${fgroups().length ? `<div class="small mute" style="margin:6px 0 4px">Csoport betöltése (utána ✕-szel kiveheted, aki most nem volt ott):</div><div>${fgroups().map(g => `<button type="button" class="chip on" data-group="${g.id}" title="${h(g.members.join(', '))}">👥 ${h(g.name)} (${g.members.length})</button>`).join('')}</div>` : ''}
+      ${fgroups().length ? `<div class="small mute" style="margin:6px 0 4px">Csoport betöltése (utána ✕-szel kiveheted, aki most nem volt ott):</div><div>${fgroups().map(g => `<button type="button" class="chip on" data-group="${h(g.id)}" title="${h(g.members.join(', '))}">👥 ${h(g.name)} (${g.members.length})</button>`).join('')}</div>` : ''}
       ${chips().length || crew ? `<div class="small mute" style="margin:6px 0 4px">${fgroups().length ? 'Vagy egyenként:' : 'Gyakori nevek, egy kattintással hozzáadhatod:'}</div><div>${crew ? `<button type="button" class="chip all" id="advCrew" title="${h(crew.join(', '))}">Mint legutóbb (${crew.length} fő)</button>` : ''}${chips().map(f => `<button type="button" class="chip" data-friend="${h(f.name)}">+ ${h(f.name)}</button>`).join('')}</div>` : ''}
       <div style="height:10px"></div>
-      <table>${items.map((i, k) => `<tr><td><input type="text" list="advFriends" data-k="${k}" data-f="name" value="${h(i.name)}" placeholder="Név (ahogy az utalásban szerepel)" style="width:100%"></td><td style="width:130px"><input type="number" data-k="${k}" data-f="amount" value="${h(i.amount)}" placeholder="Ft" style="width:120px"></td><td style="width:30px">${i.paid ? '<span class="pos" title="Már rendezte">✓</span>' : `<button class="x" data-del="${k}" aria-label="Törlés">✕</button>`}</td></tr>`).join('')}</table>
+      <table>${items.map((i, k) => `<tr><td><input type="text" list="advFriends" data-k="${h(k)}" data-f="name" value="${h(i.name)}" placeholder="Név (ahogy az utalásban szerepel)" style="width:100%"></td><td style="width:130px"><input type="number" data-k="${h(k)}" data-f="amount" value="${h(i.amount)}" placeholder="Ft" style="width:120px"></td><td style="width:30px">${i.paid ? '<span class="pos" title="Már rendezte">✓</span>' : `<button class="x" data-del="${h(k)}" aria-label="Törlés">✕</button>`}</td></tr>`).join('')}</table>
       <div class="row" style="margin-top:8px"><button class="b small" id="advAdd">+ Még valaki</button><button class="b small" id="advEven">Egyenlő részek</button><span class="small mute" id="advSum"></span></div>
       <div class="row" style="margin-top:8px"><input type="text" id="fgName" list="fgList" placeholder="Csoport neve, pl. Foci után" style="flex:1;min-width:140px"><datalist id="fgList">${fgroups().map(g => `<option value="${h(g.name)}">`).join('')}</datalist><button class="b small" id="grpSave" title="A fenti nevek elmentése, hogy legközelebb egyben betölthesd">Mentés csoportként</button></div>
       <div class="row end" style="margin-top:16px">${a ? `<button class="b d" id="advDel">${pre ? 'Törlés' : 'Nem megelőlegezett'}</button><span class="spacer"></span>` : ''}<button class="b" id="mNo">Mégse</button><button class="b p" id="mYes">Mentés</button></div></div>`;
@@ -1696,7 +1696,7 @@ async function advEdit(t) {
       pa.oninput = () => { t.amount = -Math.abs(Parse.amount(pa.value) || 0); upd(); };
     }
     el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { items.splice(+b.dataset.del, 1); if (!items.length) items.push({ id: uid(), name: '', amount: '', paid: null }); draw(); });
-    document.getElementById('advAdd').onclick = () => { items.push({ id: uid(), name: '', amount: '', paid: null }); draw(); el.querySelector(`input[data-k="${items.length - 1}"]`).focus(); };
+    document.getElementById('advAdd').onclick = () => { items.push({ id: uid(), name: '', amount: '', paid: null }); draw(); el.querySelector(`input[data-k="${h(items.length - 1)}"]`).focus(); };
     el.querySelectorAll('[data-group]').forEach(c => c.onclick = () => { const g = fgroups().find(x => x.id === c.dataset.group); if (g) g.members.forEach(addName); draw(); });
     document.getElementById('grpSave').onclick = async () => {
       const gn = document.getElementById('fgName').value.trim(), mem = [...new Set(items.map(i => i.name.trim()).filter(Boolean))];
@@ -1748,16 +1748,16 @@ function vAdvances() {
   const open = all.filter(x => advOpen(x.a).length), done = all.filter(x => !advOpen(x.a).length);
   const owed = sum(open, x => advOpen(x.a).reduce((s, i) => s + i.amount, 0));
   const person = (a, i) => {
-    if (i.paid) { const u = i.paid.tx && S.tx.find(x => x.id === i.paid.tx); return `<tr><td>${h(i.name)}</td><td class="n">${fmt(i.amount)}</td><td><span class="pos">✓ ${u ? `megjött ${fdate(u.date)}` : `készpénzben, ${fdate(i.paid.cash)}`}</span></td><td class="n"><button class="x" data-act="advUnpay" data-a="${a.id}" data-i="${i.id}" title="Mégsem rendezte" aria-label="Visszavonás">↺</button></td></tr>`; }
+    if (i.paid) { const u = i.paid.tx && S.tx.find(x => x.id === i.paid.tx); return `<tr><td>${h(i.name)}</td><td class="n">${fmt(i.amount)}</td><td><span class="pos">✓ ${u ? `megjött ${fdate(u.date)}` : `készpénzben, ${fdate(i.paid.cash)}`}</span></td><td class="n"><button class="x" data-act="advUnpay" data-a="${h(a.id)}" data-i="${h(i.id)}" title="Mégsem rendezte" aria-label="Visszavonás">↺</button></td></tr>`; }
     const c = repayCands(a, i), best = c[0];
     return `<tr><td>${h(i.name)}</td><td class="n">${fmt(i.amount)}</td><td>${best ? `<span class="small">Ez lehet az: <b>${fdate(best.u.date)}</b> ${h(dsc(best.u))}, +${fmt(hufOf(best.u))}${best.name && best.amt ? '' : best.name ? ' <span class="mute">(név egyezik)</span>' : ' <span class="mute">(összeg egyezik)</span>'}</span>` : '<span class="small mute">még nem jött meg</span>'}</td>
-      <td class="n" style="white-space:nowrap">${best ? `<button class="b small p" data-act="advMatch" data-a="${a.id}" data-i="${i.id}" data-u="${best.u.id}">Ez az</button> ` : ''}${c.length > 1 ? `<select data-act="advPick" data-a="${a.id}" data-i="${i.id}" aria-label="Másik bejövő tétel" style="max-width:150px"><option value="">Másik…</option>${c.slice(1, 12).map(x => `<option value="${x.u.id}">${fdate(x.u.date)} +${fmt(hufOf(x.u))} ${h(dsc(x.u).slice(0, 30))}</option>`).join('')}</select> ` : ''}<button class="b small" data-act="advCash" data-a="${a.id}" data-i="${i.id}">Készpénzben megkaptam</button></td></tr>`;
+      <td class="n" style="white-space:nowrap">${best ? `<button class="b small p" data-act="advMatch" data-a="${h(a.id)}" data-i="${h(i.id)}" data-u="${h(best.u.id)}">Ez az</button> ` : ''}${c.length > 1 ? `<select data-act="advPick" data-a="${h(a.id)}" data-i="${h(i.id)}" aria-label="Másik bejövő tétel" style="max-width:150px"><option value="">Másik…</option>${c.slice(1, 12).map(x => `<option value="${h(x.u.id)}">${fdate(x.u.date)} +${fmt(hufOf(x.u))} ${h(dsc(x.u).slice(0, 30))}</option>`).join('')}</select> ` : ''}<button class="b small" data-act="advCash" data-a="${h(a.id)}" data-i="${h(i.id)}">Készpénzben megkaptam</button></td></tr>`;
   };
   const event = x => `<div class="card"><div class="row"><h2 style="margin:0">${h(dsc(x.t))}</h2><span class="spacer"></span>${advOpen(x.a).length ? `<span class="warn small"><b>még ${advOpen(x.a).length} tartozik</b></span>` : '<span class="pos"><b>Rendezve ✓</b></span>'}</div>
-    <p class="small mute">${fdate(x.t.date)}, ${pdot(x.t.payer)}${h(pname(x.t.payer))} fizette: ${fmt(hufOf(x.t))}. A tiétek ebből ${fmt(val(x.t))}. <a class="lnk" data-act="advEdit" data-id="${x.t.id}">Szerkesztés</a></p>
+    <p class="small mute">${fdate(x.t.date)}, ${pdot(x.t.payer)}${h(pname(x.t.payer))} fizette: ${fmt(hufOf(x.t))}. A tiétek ebből ${fmt(val(x.t))}. <a class="lnk" data-act="advEdit" data-id="${h(x.t.id)}">Szerkesztés</a></p>
     <table>${x.a.items.map(i => person(x.a, i)).join('')}</table></div>`;
   const tab = advTab(), nBills = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length || (a.pre && !a.tx && preCands(a).length)).length, nTrips = trips().filter(tr => tripStatus(tr).open.length).length;
-  const tabs = `<div class="segs" role="tablist" style="margin-bottom:16px">${[['sum', 'Összesítés', 0], ['bills', 'Szétosztott számlák', nBills], ['trips', 'Közös programok', nTrips]].map(([k, l, n]) => `<button class="seg ${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-act="advTab" data-v="${k}">${l}${n ? ` <span class="segn">${n}</span>` : ''}</button>`).join('')}</div>`;
+  const tabs = `<div class="segs" role="tablist" style="margin-bottom:16px">${[['sum', 'Összesítés', 0], ['bills', 'Szétosztott számlák', nBills], ['trips', 'Közös programok', nTrips]].map(([k, l, n]) => `<button class="seg ${tab === k ? 'on' : ''}" role="tab" aria-selected="${h(tab === k)}" data-act="advTab" data-v="${h(k)}">${l}${n ? ` <span class="segn">${n}</span>` : ''}</button>`).join('')}</div>`;
   const head = `<h1>Baráti elszámolások ${helpQ('advances')}</h1><p class="lead">Amikor barátokkal együtt költötök. A kimutatásokban mindig csak a ti részetek számít.</p>${tabs}`;
   if (tab === 'sum') return head + advSummary(pend.length, pres.filter(a => preCands(a).length).length);
   if (tab === 'trips') return head + tripsCard();
@@ -1766,12 +1766,12 @@ function vAdvances() {
   <div class="row" style="margin:-4px 0 12px"><button class="b small" data-act="advPreNew" title="Ha még nincs bent a kivonat: most felviszed, import után összekötöd a banki tétellel">+ Előre felviszem</button><span class="small mute">ha még nincs bent a kivonat</span></div>
   ${pres.length ? `<div class="card"><h2>Banki tételre vár (${pres.length})</h2><p class="small mute" style="margin-top:0">Ezeket előre vitted fel. Import után a dátum és az összeg alapján felajánlom a hozzá illő saját kiadást. Amíg nincs összekötve, a kimutatásokban nem szerepel.</p>
     ${pres.map(a => { const c = preCands(a), best = c[0]; return `<div class="prerow"><div class="row"><b>${h(a.pre.desc || 'Szétosztott számla')}</b><span class="small mute">${fdate(a.pre.date)}, ${pdot(a.pre.payer)}${h(pname(a.pre.payer))}: ${fmt(a.pre.amount)}</span><span class="spacer"></span><span class="chip ro waitchip">Banki tételre vár</span></div>
-      <div class="small" style="margin:6px 0">${best ? `Ez lehet az: <b>${fdate(best.t.date)}</b> ${h(dsc(best.t))}, ${fmt(hufOf(best.t))} <span class="mute">(${h(pname(best.t.payer))})</span> <button class="b small p" data-act="preLink" data-a="${a.id}" data-u="${best.t.id}">Ez az</button>${c.length > 1 ? ` <select data-act="prePick" data-a="${a.id}" aria-label="Másik banki tétel" style="max-width:180px"><option value="">Másik…</option>${c.slice(1, 10).map(x => `<option value="${x.t.id}">${fdate(x.t.date)} ${fmt(hufOf(x.t))} ${h(dsc(x.t).slice(0, 30))}</option>`).join('')}</select>` : ''}` : '<span class="mute">Még nincs hozzá illő banki tétel. Importáld a kivonatot, vagy a Tranzakciók oldalon a 👥 gombbal is megadhatod.</span>'}
-        <a class="lnk" data-act="advPreEdit" data-a="${a.id}" style="margin-left:8px">Szerkesztés</a> <button type="button" class="ib del" data-act="preDel" data-a="${a.id}" title="Előre felvitt számla törlése" aria-label="Törlés" style="vertical-align:middle">${icon('trash')}</button></div>
+      <div class="small" style="margin:6px 0">${best ? `Ez lehet az: <b>${fdate(best.t.date)}</b> ${h(dsc(best.t))}, ${fmt(hufOf(best.t))} <span class="mute">(${h(pname(best.t.payer))})</span> <button class="b small p" data-act="preLink" data-a="${h(a.id)}" data-u="${h(best.t.id)}">Ez az</button>${c.length > 1 ? ` <select data-act="prePick" data-a="${h(a.id)}" aria-label="Másik banki tétel" style="max-width:180px"><option value="">Másik…</option>${c.slice(1, 10).map(x => `<option value="${h(x.t.id)}">${fdate(x.t.date)} ${fmt(hufOf(x.t))} ${h(dsc(x.t).slice(0, 30))}</option>`).join('')}</select>` : ''}` : '<span class="mute">Még nincs hozzá illő banki tétel. Importáld a kivonatot, vagy a Tranzakciók oldalon a 👥 gombbal is megadhatod.</span>'}
+        <a class="lnk" data-act="advPreEdit" data-a="${h(a.id)}" style="margin-left:8px">Szerkesztés</a> <button type="button" class="ib del" data-act="preDel" data-a="${h(a.id)}" title="Előre felvitt számla törlése" aria-label="Törlés" style="vertical-align:middle">${icon('trash')}</button></div>
       <table>${a.items.map(i => person(a, i)).join('')}</table></div>`; }).join('')}</div>` : ''}
   ${pend.length ? `<div class="card attn-card"><h2>Ellenőrizd: szabály szerint megelőlegezés (${pend.length})</h2><p class="small mute" style="margin-top:0">Ezeket egy szabály jelölte meg. Ha rendben van, hagyd jóvá, ha kell, írd át a neveket és összegeket, vagy jelöld, hogy nem az. Amit itt elutasítasz, azt a szabály nem jelöli meg újra.</p>
     <table>${pend.map(x => `<tr><td style="white-space:nowrap">${fdate(x.t.date)}</td><td>${h(dsc(x.t))}<div class="sub">${x.a.items.length ? x.a.items.map(i => `${h(i.name)} ${fmt(i.amount)}`).join(', ') : 'még nincs megadva, kinek'}</div></td><td class="n">${fmt(hufOf(x.t))}</td>
-      <td class="n" style="white-space:nowrap">${x.a.items.length ? `<button class="b small p" data-act="advOk" data-id="${x.t.id}">Rendben</button> ` : ''}<button class="b small ${x.a.items.length ? '' : 'p'}" data-act="advEdit" data-id="${x.t.id}">${x.a.items.length ? 'Módosítás' : 'Megadom'}</button> <button class="b small" data-act="advNotOne" data-id="${x.t.id}">Nem az</button></td></tr>`).join('')}</table></div>` : ''}
+      <td class="n" style="white-space:nowrap">${x.a.items.length ? `<button class="b small p" data-act="advOk" data-id="${h(x.t.id)}">Rendben</button> ` : ''}<button class="b small ${x.a.items.length ? '' : 'p'}" data-act="advEdit" data-id="${h(x.t.id)}">${x.a.items.length ? 'Módosítás' : 'Megadom'}</button> <button class="b small" data-act="advNotOne" data-id="${h(x.t.id)}">Nem az</button></td></tr>`).join('')}</table></div>` : ''}
   ${outside ? `<p class="note sun small">${outside} nyitott számla a választott időszakon kívül esik. <button class="b small" data-act="preset" data-p="all">Teljes időszak</button></p>` : ''}
   ${open.map(event).join('') || (all.length ? `<div class="card">${empty('Minden rendezve ✓', '<div class="small">Senki nem tartozik.</div>')}</div>` : `<div class="card">${empty(allP.length ? 'Ebben az időszakban nincs szétosztott számla.' : 'Még nincs szétosztott számla.', '<div class="small">A Tranzakciók oldalon egy kiadás sorában a 👥 gombbal adhatod meg, ki mennyivel tartozik.</div>', '<button class="b" data-go="tx">Tranzakciók</button>')}</div>`)}
   ${done.length ? `<details><summary class="lnk" style="cursor:pointer;margin:6px 0 12px">Rendezett számlák (${done.length})</summary>${done.map(event).join('')}</details>` : ''}
@@ -1796,7 +1796,7 @@ function owedByFriend() {
 }
 function advSummary(nPend, nPre) {
   const l = owedByFriend(), them = sum(l.filter(f => f.tot > 0), f => f.tot), us = -sum(l.filter(f => f.tot < 0), f => f.tot);
-  const sub = f => [f.billL.length ? `${f.billL.length} számla${f.billL.length <= 3 ? ': ' + f.billL.map(h).join(', ') : ''}` : '', ...f.tripL.map(x => `<a class="lnk" data-act="tripOpen" data-id="${x.tr.id}">${h(x.tr.name)}</a>`)].filter(Boolean).join(' · ');
+  const sub = f => [f.billL.length ? `${f.billL.length} számla${f.billL.length <= 3 ? ': ' + f.billL.map(h).join(', ') : ''}` : '', ...f.tripL.map(x => `<a class="lnk" data-act="tripOpen" data-id="${h(x.tr.id)}">${h(x.tr.name)}</a>`)].filter(Boolean).join(' · ');
   const cell = v => !v ? '<span class="mute">–</span>' : v > 0 ? fmt(v) : `<span class="neg">−${fmt(-v)}</span>`;
   return `${nPend || nPre ? `<p class="note sun small">${nPre ? `${nPre} előre felvitt számlához van illő banki tétel. ` : ''}${nPend ? `${nPend} tételt egy szabály jelölt meg, ellenőrizd. ` : ''}<button class="b small" data-act="advTab" data-v="bills">Szétosztott számlák</button></p>` : ''}
   <div class="stats"><div class="stat ${them ? 'attn' : ''}"><div class="l">Tartoznak nektek</div><div class="v">${fmt(them)}</div></div>${us ? `<div class="stat"><div class="l">Ti tartoztok</div><div class="v neg">${fmt(us)}</div></div>` : ''}<div class="stat"><div class="l">Barátok nyitott tétellel</div><div class="v">${l.filter(f => Math.round(f.tot)).length}</div></div></div>
@@ -1809,7 +1809,7 @@ function friendsCard() {
   const fr = friends(), hid = S.settings.friendsHidden || [], gs = fgroups();
   if (!fr.length && !hid.length && !gs.length) return '';
   return `<details class="card"><summary style="cursor:pointer"><b>Ismerősök és csoportok</b> <span class="small mute">${gs.length} csoport, ${fr.length} név</span></summary>
-    ${gs.length ? `<h3 style="margin:12px 0 4px">Csoportok</h3><table>${gs.map(g => `<tr><td><b>${h(g.name)}</b><div class="sub">${h(g.members.join(', '))}</div></td><td class="n" style="white-space:nowrap"><button class="b small" data-act="groupRename" data-id="${g.id}">Átnevezés</button> <button class="x" data-act="groupDel" data-id="${g.id}" title="Csoport törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>
+    ${gs.length ? `<h3 style="margin:12px 0 4px">Csoportok</h3><table>${gs.map(g => `<tr><td><b>${h(g.name)}</b><div class="sub">${h(g.members.join(', '))}</div></td><td class="n" style="white-space:nowrap"><button class="b small" data-act="groupRename" data-id="${h(g.id)}">Átnevezés</button> <button class="x" data-act="groupDel" data-id="${h(g.id)}" title="Csoport törlése" aria-label="Törlés">✕</button></td></tr>`).join('')}</table>
     <p class="small mute">A tagokat a 👥 ablakban módosíthatod: töltsd be a csoportot, javítsd a neveket, majd mentsd el ugyanazzal a csoportnévvel.</p>` : `<p class="small mute">Csoportot a 👥 ablakban menthetsz: írd be a neveket, adj nevet a csoportnak, és nyomd meg a „Mentés csoportként” gombot.</p>`}
     <h3 style="margin:12px 0 4px">Nevek</h3>
     <table style="margin-top:10px">${fr.map(f => `<tr><td>${h(f.name)}<div class="pills" style="margin-top:4px">${aliasesOf(f.name).map(a => `<span class="chip ro alias" title="Más néven">${h(a)}<button type="button" class="aliasx" data-act="aliasDel" data-name="${h(f.name)}" data-a="${h(a)}" aria-label="Más név törlése">✕</button></span>`).join('')}<button type="button" class="lnk small" data-act="aliasAdd" data-name="${h(f.name)}" style="background:none;border:0;cursor:pointer">+ más név</button></div></td><td class="small mute">${f.n} alkalom</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="friendRename" data-name="${h(f.name)}">Átnevezés</button> <button class="x" data-act="friendHide" data-name="${h(f.name)}" title="Ne ajánlja fel többé" aria-label="Eltávolítás">✕</button></td></tr>`).join('')}</table>
@@ -1934,7 +1934,7 @@ function tripsCard() {
   const l = [...trips()].filter(inP).sort((a, b) => tripStart(b).localeCompare(tripStart(a))), hid = trips().filter(tr => !inP(tr)), hidOpen = hid.filter(tr => tripStatus(tr).open.length).length;
   return `<div class="row" style="margin:0 0 12px"><span class="spacer"></span><button class="b small p" data-act="tripNew">+ Új program</button></div><div class="card">
     <p class="small mute" style="margin-top:0">Utazás, szilveszter, hétvégi kirándulás: ha ti is és a barátok is fizettek (szállás, éttermek, benzin, belépők), és a végén számoltok el. A ti kiadásaitokat a kivonatból rendeled hozzá, a barátokét kézzel írod be, a végén pedig megmutatom, ki kinek mennyit utaljon.</p>
-    ${l.length ? `<table>${l.map(tr => { const s = tripStatus(tr), n = s.c.net.hh; return `<tr class="click" data-act="tripOpen" data-id="${tr.id}"><td><b>${h(tr.name)}</b><div class="sub">${tr.from ? (!tr.to || tr.to === tr.from ? fdate(tr.from) : `${fdate(tr.from)} – ${fdate(tr.to)}`) + ', ' : ''}${tr.friends.length + tr.hh.length} fő, ${tr.items.length} tétel</div></td><td class="n">${fmt(s.c.total)}</td><td class="n">${!s.mine.length ? '<span class="small mute">nincs teendő</span>' : !s.open.length ? '<span class="pos"><b>Elszámolva ✓</b></span>' : n > 0 ? `<span class="warn small"><b>${fmt(n)} jár nektek</b></span>` : `<span class="neg small"><b>${fmt(-n)}-tal tartoztok</b></span>`}</td></tr>`; }).join('')}</table>` : ''}
+    ${l.length ? `<table>${l.map(tr => { const s = tripStatus(tr), n = s.c.net.hh; return `<tr class="click" data-act="tripOpen" data-id="${h(tr.id)}"><td><b>${h(tr.name)}</b><div class="sub">${tr.from ? (!tr.to || tr.to === tr.from ? fdate(tr.from) : `${fdate(tr.from)} – ${fdate(tr.to)}`) + ', ' : ''}${tr.friends.length + tr.hh.length} fő, ${tr.items.length} tétel</div></td><td class="n">${fmt(s.c.total)}</td><td class="n">${!s.mine.length ? '<span class="small mute">nincs teendő</span>' : !s.open.length ? '<span class="pos"><b>Elszámolva ✓</b></span>' : n > 0 ? `<span class="warn small"><b>${fmt(n)} jár nektek</b></span>` : `<span class="neg small"><b>${fmt(-n)}-tal tartoztok</b></span>`}</td></tr>`; }).join('')}</table>` : ''}
     ${hid.length ? `<p class="small mute" style="margin-bottom:0">${hid.length} program a választott időszakon kívül${hidOpen ? `, ebből <b class="warn">${hidOpen} még nincs elszámolva</b>` : ''}. <a class="lnk" data-act="preset" data-p="all">Mind mutatása</a></p>` : ''}</div>`;
 }
 function vTrip() {
@@ -1944,7 +1944,7 @@ function vTrip() {
   const splitTxt = it => { if (it.split && it.split.amt) return 'tételesen'; const who = it.split && it.split.who; return !who || who.length === parts.length ? `egyenlően, ${parts.length} fő` : `egyenlően: ${who.map(keyName).join(', ')}`; };
   const rows = tr.items.map(it => { const t = it.tx && S.tx.find(x => x.id === it.tx); const date = t ? t.date : it.date, desc = t ? dsc(t) : it.desc;
     return { it, date: date || '', html: `<tr><td style="white-space:nowrap">${fdate(date)}</td><td>${h(desc || '')}<div class="sub">${t ? `${pdot(t.payer)}${h(pname(t.payer))} fizette (kivonatból)` : `<b>${h(it.by)}</b> fizette`}</div></td><td class="n">${fmt(tripItemAmt(it))}</td>
-      <td><button class="b small" data-act="tripSplit" data-t="${tr.id}" data-i="${it.id}" title="Kik között oszlik meg">${h(splitTxt(it))}</button></td><td class="n" style="width:30px"><button class="x" data-act="tripItemDel" data-t="${tr.id}" data-i="${it.id}" title="Kivétel az utazásból" aria-label="Kivétel">✕</button></td></tr>` }; }).sort((a, b) => a.date.localeCompare(b.date));
+      <td><button class="b small" data-act="tripSplit" data-t="${h(tr.id)}" data-i="${h(it.id)}" title="Kik között oszlik meg">${h(splitTxt(it))}</button></td><td class="n" style="width:30px"><button class="x" data-act="tripItemDel" data-t="${h(tr.id)}" data-i="${h(it.id)}" title="Kivétel az utazásból" aria-label="Kivétel">✕</button></td></tr>` }; }).sort((a, b) => a.date.localeCompare(b.date));
   const cand = ui.tripAdd ? tripCandidates(tr) : [];
   const n = c.net.hh;
   const xfer = x => {
@@ -1952,31 +1952,31 @@ function vTrip() {
     if (!mine) return `<tr class="mute"><td>${h(tripPName(x.from))} → ${h(tripPName(x.to))}</td><td class="n">${fmt(x.v)}</td><td colspan="2" class="small">egymás között rendezik</td></tr>`;
     const p = (tr.paid || {})[norm(other)], lbl = inc ? `<b>${h(other)}</b> utal nektek` : `<b>Ti</b> utaltok <b>${h(other)}</b> részére`;
     if (p) { const u = p.tx && S.tx.find(y => y.id === p.tx), diff = Math.round(x.v - (p.amount || 0));
-      return `<tr><td>${lbl}</td><td class="n">${fmt(x.v)}</td><td><span class="pos">✓ ${u ? `${inc ? 'megjött' : 'elküldve'} ${fdate(u.date)}` : `készpénzben, ${fdate(p.cash)}`}</span>${Math.abs(diff) > 1 ? `<div class="sub warn">azóta változott: még ${fmt(Math.abs(diff))} ${diff > 0 ? (inc ? 'jár nektek' : 'kell utalni') : 'túlfizetés'}</div>` : ''}</td><td class="n"><button class="x" data-act="tripUnpay" data-t="${tr.id}" data-n="${h(other)}" title="Mégsem rendezett" aria-label="Visszavonás">↺</button></td></tr>`; }
+      return `<tr><td>${lbl}</td><td class="n">${fmt(x.v)}</td><td><span class="pos">✓ ${u ? `${inc ? 'megjött' : 'elküldve'} ${fdate(u.date)}` : `készpénzben, ${fdate(p.cash)}`}</span>${Math.abs(diff) > 1 ? `<div class="sub warn">azóta változott: még ${fmt(Math.abs(diff))} ${diff > 0 ? (inc ? 'jár nektek' : 'kell utalni') : 'túlfizetés'}</div>` : ''}</td><td class="n"><button class="x" data-act="tripUnpay" data-t="${h(tr.id)}" data-n="${h(other)}" title="Mégsem rendezett" aria-label="Visszavonás">↺</button></td></tr>`; }
     const cs = tripCands(tr, other, x.v, inc), best = cs[0];
     return `<tr><td>${lbl}</td><td class="n">${fmt(x.v)}</td><td>${best ? `<span class="small">Ez lehet az: <b>${fdate(best.u.date)}</b> ${h(dsc(best.u))}, ${inc ? '+' : '−'}${fmt(hufOf(best.u))}${best.name && best.amt ? '' : best.name ? ' <span class="mute">(név egyezik)</span>' : ' <span class="mute">(összeg egyezik)</span>'}</span>` : `<span class="small mute">${inc ? 'még nem jött meg' : 'még nem utaltátok el'}</span>`}</td>
-      <td class="n" style="white-space:nowrap">${best ? `<button class="b small p" data-act="tripMatch" data-t="${tr.id}" data-n="${h(other)}" data-v="${x.v}" data-u="${best.u.id}">Ez az</button> ` : ''}${cs.length > 1 ? `<select data-act="tripPick" data-t="${tr.id}" data-n="${h(other)}" data-v="${x.v}" aria-label="Másik tétel" style="max-width:150px"><option value="">Másik…</option>${cs.slice(1, 12).map(y => `<option value="${y.u.id}">${fdate(y.u.date)} ${fmt(hufOf(y.u))} ${h(dsc(y.u).slice(0, 30))}</option>`).join('')}</select> ` : ''}<button class="b small" data-act="tripCash" data-t="${tr.id}" data-n="${h(other)}" data-v="${x.v}">Készpénzben</button></td></tr>`;
+      <td class="n" style="white-space:nowrap">${best ? `<button class="b small p" data-act="tripMatch" data-t="${h(tr.id)}" data-n="${h(other)}" data-v="${h(x.v)}" data-u="${h(best.u.id)}">Ez az</button> ` : ''}${cs.length > 1 ? `<select data-act="tripPick" data-t="${h(tr.id)}" data-n="${h(other)}" data-v="${h(x.v)}" aria-label="Másik tétel" style="max-width:150px"><option value="">Másik…</option>${cs.slice(1, 12).map(y => `<option value="${h(y.u.id)}">${fdate(y.u.date)} ${fmt(hufOf(y.u))} ${h(dsc(y.u).slice(0, 30))}</option>`).join('')}</select> ` : ''}<button class="b small" data-act="tripCash" data-t="${h(tr.id)}" data-n="${h(other)}" data-v="${h(x.v)}">Készpénzben</button></td></tr>`;
   };
   return `<a class="back" data-go="advances">Baráti elszámolások</a>
-  <h1>${h(tr.name)} <button class="b small" data-act="tripRename" data-t="${tr.id}">Átnevezés</button> ${helpQ('trips')}</h1>
-  <div class="row" style="margin-bottom:14px"><label class="small">Kezdete <input type="date" data-trip="${tr.id}" data-w="from" value="${tr.from || ''}"></label><label class="small">Vége <input type="date" data-trip="${tr.id}" data-w="to" value="${tr.to || ''}"></label><span class="small mute">Egynapos programnál elég a kezdete.</span></div>
+  <h1>${h(tr.name)} <button class="b small" data-act="tripRename" data-t="${h(tr.id)}">Átnevezés</button> ${helpQ('trips')}</h1>
+  <div class="row" style="margin-bottom:14px"><label class="small">Kezdete <input type="date" data-trip="${h(tr.id)}" data-w="from" value="${h(tr.from || '')}"></label><label class="small">Vége <input type="date" data-trip="${h(tr.id)}" data-w="to" value="${h(tr.to || '')}"></label><span class="small mute">Egynapos programnál elég a kezdete.</span></div>
   <div class="stats"><div class="stat"><div class="l">Összes költés</div><div class="v">${fmt(c.total)}</div></div><div class="stat"><div class="l">Ti fizettetek</div><div class="v">${fmt(c.paid.hh)}</div></div><div class="stat"><div class="l">A ti részetek</div><div class="v">${fmt(c.share.hh)}</div></div>
     <div class="stat ${Math.abs(n) > 0.5 ? 'attn' : ''}"><div class="l">${n > 0.5 ? 'Jár nektek' : n < -0.5 ? 'Tartoztok' : 'Egyenleg'}</div><div class="v">${fmt(Math.abs(n))}</div></div></div>
   <div class="card"><h2>Résztvevők</h2>
     <div class="small mute" style="margin-bottom:4px">A háztartásból (a ti részeteket egy összegként számolom el a barátokkal):</div>
-    <div>${S.people.map(p => `<button type="button" class="chip ${tr.hh.includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" data-act="tripHh" data-t="${tr.id}" data-p="${p.id}" aria-pressed="${tr.hh.includes(p.id)}">${h(p.name)}</button>`).join('')}</div>
+    <div>${S.people.map(p => `<button type="button" class="chip ${tr.hh.includes(p.id) ? 'on' : ''}" style="--pc:${pcolor(p.id)}" data-act="tripHh" data-t="${h(tr.id)}" data-p="${h(p.id)}" aria-pressed="${h(tr.hh.includes(p.id))}">${h(p.name)}</button>`).join('')}</div>
     <div class="small mute" style="margin:10px 0 4px">Barátok:</div>
-    <div class="pills">${tr.friends.map(f => `<span class="chip ro">${h(f)}<button type="button" class="aliasx" data-act="tripFriendDel" data-t="${tr.id}" data-n="${h(f)}" aria-label="Eltávolítás">✕</button></span>`).join('') || '<span class="small mute">még senki</span>'}</div>
-    <div class="row" style="margin-top:8px"><input type="text" id="tripFriend" list="tripFr" placeholder="Név" style="min-width:160px"><datalist id="tripFr">${fr.map(f => `<option value="${h(f.name)}">`).join('')}</datalist><button class="b small" data-act="tripFriendAdd" data-t="${tr.id}">Hozzáadás</button>
-      ${fgroups().map(g => `<button type="button" class="chip on" data-act="tripGroup" data-t="${tr.id}" data-g="${g.id}" title="${h(g.members.join(', '))}">👥 ${h(g.name)}</button>`).join('')}</div></div>
-  <div class="card"><div class="row"><h2 style="margin:0">Kiadások</h2><span class="spacer"></span><button class="b small ${ui.tripAdd ? 'on' : ''}" data-act="tripAddOpen">+ Saját kiadás a kivonatból</button><button class="b small" data-act="tripAddFriend" data-t="${tr.id}" ${tr.friends.length ? '' : 'disabled title="Előbb add meg a barátokat"'}>+ Barát fizette</button></div>
+    <div class="pills">${tr.friends.map(f => `<span class="chip ro">${h(f)}<button type="button" class="aliasx" data-act="tripFriendDel" data-t="${h(tr.id)}" data-n="${h(f)}" aria-label="Eltávolítás">✕</button></span>`).join('') || '<span class="small mute">még senki</span>'}</div>
+    <div class="row" style="margin-top:8px"><input type="text" id="tripFriend" list="tripFr" placeholder="Név" style="min-width:160px"><datalist id="tripFr">${fr.map(f => `<option value="${h(f.name)}">`).join('')}</datalist><button class="b small" data-act="tripFriendAdd" data-t="${h(tr.id)}">Hozzáadás</button>
+      ${fgroups().map(g => `<button type="button" class="chip on" data-act="tripGroup" data-t="${h(tr.id)}" data-g="${h(g.id)}" title="${h(g.members.join(', '))}">👥 ${h(g.name)}</button>`).join('')}</div></div>
+  <div class="card"><div class="row"><h2 style="margin:0">Kiadások</h2><span class="spacer"></span><button class="b small ${ui.tripAdd ? 'on' : ''}" data-act="tripAddOpen">+ Saját kiadás a kivonatból</button><button class="b small" data-act="tripAddFriend" data-t="${h(tr.id)}" ${tr.friends.length ? '' : 'disabled title="Előbb add meg a barátokat"'}>+ Barát fizette</button></div>
     ${ui.tripAdd ? `<div class="note small" style="margin-top:10px">${cand.length ? `A ti kiadásaitok ${tr.from ? 'a program idején (±3 nap)' : 'az elmúlt 60 napból (add meg a program dátumát a pontosabb listához)'}. Kattints a + jelre, ami az utazáshoz tartozik.
-      <table style="margin-top:6px">${cand.map(t => `<tr><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(dsc(t))}<div class="sub">${pdot(t.payer)}${h(pname(t.payer))}, ${h(catName(t.category))}</div></td><td class="n">${fmt(hufOf(t))}</td><td class="n"><button class="b small p" data-act="tripAddTx" data-t="${tr.id}" data-id="${t.id}">+</button></td></tr>`).join('')}</table>` : 'Nincs több saját kiadás ebben az időszakban.'}</div>` : ''}
+      <table style="margin-top:6px">${cand.map(t => `<tr><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(dsc(t))}<div class="sub">${pdot(t.payer)}${h(pname(t.payer))}, ${h(catName(t.category))}</div></td><td class="n">${fmt(hufOf(t))}</td><td class="n"><button class="b small p" data-act="tripAddTx" data-t="${h(tr.id)}" data-id="${h(t.id)}">+</button></td></tr>`).join('')}</table>` : 'Nincs több saját kiadás ebben az időszakban.'}</div>` : ''}
     ${rows.length ? `<table style="margin-top:10px">${rows.map(r => r.html).join('')}</table>` : `<p class="small mute">Még nincs tétel. Add hozzá a saját kiadásaitokat a kivonatból, és írd be, mit fizettek a barátok.</p>`}
     ${c.unsplit > 1 ? `<p class="note warn small">${fmt(c.unsplit)} még nincs szétosztva (tételes elosztásnál a részek összege kevesebb, mint a tétel).</p>` : ''}</div>
   <div class="card"><h2>Elszámolás</h2>${c.transfers.length ? `<p class="small mute" style="margin-top:0">A lehető legkevesebb utalással. A visszautalásokat ugyanúgy keresem a kivonatban, mint a megelőlegezéseknél (név, más név vagy összeg alapján).</p><table>${c.transfers.map(xfer).join('')}</table>` : `<p class="small mute">${tr.items.length ? 'Mindenki annyit fizetett, amennyi a része. Nincs teendő.' : 'Ha már vannak tételek, itt látod, ki kinek mennyit utaljon.'}</p>`}
     <p class="small mute" style="margin-bottom:0">A kimutatásokban csak a ti részetek számít: ha nektek jár pénz, a saját tételeitek arányosan kisebb összeggel szerepelnek, ha ti tartoztok, a barátoknak küldött utalás számít költésnek.</p></div>
-  <p><button class="b d small" data-act="tripDel" data-t="${tr.id}">Utazás törlése</button></p>`;
+  <p><button class="b d small" data-act="tripDel" data-t="${h(tr.id)}">Utazás törlése</button></p>`;
 }
 async function tripSplit(tr, it) {
   const parts = tripParts(tr), amt = tripItemAmt(it), cur = tripShares(tr, it), item = !!(it.split && it.split.amt);
@@ -1986,7 +1986,7 @@ async function tripSplit(tr, it) {
     el.innerHTML = `<div class="mbox" role="dialog" aria-modal="true"><h3>Elosztás</h3><p class="small">${fmt(amt)} összesen.</p>
       <div class="segs" style="margin-bottom:10px"><button class="seg ${mode === 'eq' ? 'on' : ''}" data-m="eq">Egyenlően</button><button class="seg ${mode === 'item' ? 'on' : ''}" data-m="item">Tételesen</button></div>
       ${mode === 'eq' ? `<div class="small mute" style="margin-bottom:4px">Kik között (kattints, aki nem kért belőle):</div><div>${parts.map(p => `<button type="button" class="chip ${who.has(p.key) ? 'on' : ''}" data-k="${h(p.key)}">${h(p.name)}</button>`).join('')}</div><p class="small">${who.size ? `${fmt(amt / who.size)} / fő` : 'Válassz legalább egy embert.'}</p>`
-      : `<table>${parts.map(p => `<tr><td>${h(p.name)}</td><td style="width:140px"><input type="number" data-a="${h(p.key)}" value="${amts[p.key] ?? ''}" placeholder="Ft" style="width:120px"></td></tr>`).join('')}</table><p class="small" id="tsRem">${Math.abs(amt - tot) <= 1 ? '<span class="pos">Pont kijön ✓</span>' : `Még ${fmt(amt - tot)} nincs szétosztva.`}</p>`}
+      : `<table>${parts.map(p => `<tr><td>${h(p.name)}</td><td style="width:140px"><input type="number" data-a="${h(p.key)}" value="${h(amts[p.key] ?? '')}" placeholder="Ft" style="width:120px"></td></tr>`).join('')}</table><p class="small" id="tsRem">${Math.abs(amt - tot) <= 1 ? '<span class="pos">Pont kijön ✓</span>' : `Még ${fmt(amt - tot)} nincs szétosztva.`}</p>`}
       <div class="row end" style="margin-top:16px"><button class="b" id="mNo">Mégse</button><button class="b p" id="mYes">Mentés</button></div></div>`;
     el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; if (mode === 'item' && !Object.keys(amts).length) Object.entries(cur).forEach(([k, v]) => { amts[k] = Math.round(v); }); draw(); });
     el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { who.has(b.dataset.k) ? who.delete(b.dataset.k) : who.add(b.dataset.k); draw(); });
@@ -2001,7 +2001,7 @@ async function tripSplit(tr, it) {
   await tripUpd(tr.id, x => { x.items = x.items.map(i => i.id === it.id ? { ...i, split } : i); return x; });
 }
 async function tripAddFriend(tr) {
-  const p = modal('Barát fizette', `<div class="fields"><label>Ki fizette<select id="tfBy">${tr.friends.map(f => `<option>${h(f)}</option>`).join('')}</select></label><label>Mire<input type="text" id="tfDesc" placeholder="pl. szállás, vacsora"></label><label>Összeg (Ft)<input type="number" id="tfAmt"></label><label>Dátum<input type="date" id="tfDate" value="${tr.from || today()}"></label></div><p class="small mute">Alapból mindenki között egyenlően oszlik meg, ezt utána a tételnél átállíthatod.</p>`, 'Hozzáadás');
+  const p = modal('Barát fizette', `<div class="fields"><label>Ki fizette<select id="tfBy">${tr.friends.map(f => `<option>${h(f)}</option>`).join('')}</select></label><label>Mire<input type="text" id="tfDesc" placeholder="pl. szállás, vacsora"></label><label>Összeg (Ft)<input type="number" id="tfAmt"></label><label>Dátum<input type="date" id="tfDate" value="${h(tr.from || today())}"></label></div><p class="small mute">Alapból mindenki között egyenlően oszlik meg, ezt utána a tételnél átállíthatod.</p>`, 'Hozzáadás');
   const f = { by: tr.friends[0], desc: '', amount: '', date: tr.from || today() };
   [['tfBy', 'by'], ['tfDesc', 'desc'], ['tfAmt', 'amount'], ['tfDate', 'date']].forEach(([id, k]) => { const e = document.getElementById(id); e.oninput = e.onchange = () => { f[k] = e.value; }; });
   if (!(await p)) return;
@@ -2047,7 +2047,7 @@ function vArchive() {
 function progress(title, steps, at, err) {
   const el = document.getElementById('modal');
   el.hidden = false; el.onclick = null;
-  el.innerHTML = `<div class="mbox" role="dialog" aria-modal="true"><h3>${h(title)}</h3><div class="steps">${steps.map((s, i) => `<span class="n">${i < at ? '✓' : i === at && !err ? '…' : i === at ? '✕' : '·'}</span><span class="${i === at && err ? 'warn' : i > at ? 'mute' : ''}">${h(s)}</span>`).join('')}</div>
+  el.innerHTML = `<div class="mbox" role="dialog" aria-modal="true"><h3>${h(title)}</h3><div class="steps">${steps.map((s, i) => `<span class="n">${i < at ? '✓' : i === at && !err ? '…' : i === at ? '✕' : '·'}</span><span class="${h(i === at && err ? 'warn' : i > at ? 'mute' : '')}">${h(s)}</span>`).join('')}</div>
     ${err ? `<p class="note warn" style="margin-top:14px">${err}</p><div class="row end"><button class="b p" id="pgClose">Bezárás</button></div>` : ''}</div>`;
   if (err) document.getElementById('pgClose').onclick = () => { el.hidden = true; el.innerHTML = ''; };
 }
@@ -2079,7 +2079,7 @@ async function closeYear(y) {
   const total = sum(active.filter(counted)), name = `${S.title} – ${y} archívum`;
   const ok = await modal(`${y} lezárása`, `<p>A(z) ${y}. év <b>${active.length} tétele</b> (${fmt(total)} kiadás) átkerül egy új táblázatba a Drive-odban: <b>${h(name)}</b>. Ugyanazok férnek hozzá, akik ehhez a háztartáshoz.</p>
     <p>Ebben a táblázatban havi összesítés marad helyettük, így a kimutatások és az egyenlegek nem változnak. A tételeket csak azután veszem ki innen, hogy ellenőriztem: mind megvan az archívumban. Később újranyithatod az évet.</p>
-    <p class="small mute">A megerősítéshez írd be az évet:</p><input type="text" value="" placeholder="${y}">`, 'Év lezárása');
+    <p class="small mute">A megerősítéshez írd be az évet:</p><input type="text" value="" placeholder="${h(y)}">`, 'Év lezárása');
   if (ok === null) return;
   if (String(ok).trim() !== y) { toast('Nem az évet írtad be, nem zártam le semmit.', true); return; }
   const steps = ['Archív táblázat létrehozása', 'Ellenőrzés: minden tétel megvan az archívumban', 'Megosztás a háztartás tagjaival', 'Havi összesítés mentése, tételek kivétele innen', 'Ellenőrzés: a fő táblázat rendben van'];
@@ -2203,7 +2203,7 @@ M.addEventListener('click', async e => {
     }
     case 'reapply': await runRules(); break;
     case 'setHuf': {
-      const v = await modal('Forintérték', `<p>${h(dsc(t))}: ${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}, ${fdate(t.date)}.</p><p class="small mute">Hány forint volt? ${t.huf == null ? 'Ehhez a naphoz még nincs árfolyam.' : 'Most a tétel napjának hivatalos árfolyamán számolt érték szerepel. Ha a bank más összeget terhelt, írd be azt.'}</p><input type="text" inputmode="decimal" value="${t.huf != null ? t.huf : Math.round(hufOf(t))}">`, 'Mentés');
+      const v = await modal('Forintérték', `<p>${h(dsc(t))}: ${Math.abs(t.amount).toLocaleString('hu-HU')} ${h(t.currency)}, ${fdate(t.date)}.</p><p class="small mute">Hány forint volt? ${t.huf == null ? 'Ehhez a naphoz még nincs árfolyam.' : 'Most a tétel napjának hivatalos árfolyamán számolt érték szerepel. Ha a bank más összeget terhelt, írd be azt.'}</p><input type="text" inputmode="decimal" value="${h(t.huf != null ? t.huf : Math.round(hufOf(t)))}">`, 'Mentés');
       if (v === null) return;
       const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.'));
       if (!(n > 0)) { toast('Adj meg egy pozitív számot.', true); return; }
@@ -2228,7 +2228,7 @@ M.addEventListener('click', async e => {
     case 'preBack': ui.preEd = null; ui.advTab = 'bills'; go('advances'); return;
     case 'peSave': await preSave(); return;
     case 'peRemove': { const pid = ui.preEd && ui.preEd.id; ui.preEd = null; ui.advTab = 'bills'; go('advances'); if (pid) await preRemove(pid); break; }
-    case 'peAdd': ui.preEd.items.push({ id: uid(), name: '', amount: '', paid: null }); render(); { const x = document.querySelector(`[data-pe="${ui.preEd.items.length - 1}"][data-pef=name]`); if (x) x.focus(); } return;
+    case 'peAdd': ui.preEd.items.push({ id: uid(), name: '', amount: '', paid: null }); render(); { const x = document.querySelector(`[data-pe="${h(ui.preEd.items.length - 1)}"][data-pef=name]`); if (x) x.focus(); } return;
     case 'peDel': ui.preEd.items.splice(+el.dataset.k, 1); if (!ui.preEd.items.length) ui.preEd.items.push({ id: uid(), name: '', amount: '', paid: null }); render(); return;
     case 'peEven': { const E = ui.preEd, n = E.items.length + 1; E.items.forEach(i => { if (!i.paid) i.amount = String(Math.round(preTotal() / n)); }); render(); return; }
     case 'peFriend': case 'peGroup': {
@@ -2626,7 +2626,7 @@ document.addEventListener('keydown', e => {
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if ((e.key === 'n' || e.key === 'N') && S && S.canEdit !== false && document.getElementById('modal').hidden) { e.preventDefault(); quickMenu(); return; }
   if (e.key === '/') { const q = document.getElementById('txQ') || document.getElementById('ruleQ'); if (q) { e.preventDefault(); q.focus(); } return; }
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const b = document.querySelector(`.period [data-act=mstep][data-d="${e.key === 'ArrowLeft' ? -1 : 1}"]`); if (b) { e.preventDefault(); b.click(); } }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const b = document.querySelector(`.period [data-act=mstep][data-d="${h(e.key === 'ArrowLeft' ? -1 : 1)}"]`); if (b) { e.preventDefault(); b.click(); } }
 });
 // ---- drag & drop a bank statement anywhere on the import page ----
 M.addEventListener('dragover', e => { const z = document.getElementById('dropZone'); if (!z) return; e.preventDefault(); z.classList.add('over'); });
