@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Háztartási kiadások: ki mennyit költött, és kinek a kártyája jön</title>
+<meta name="description" content="Ingyenes webes app családoknak, ahol mindenki a saját kártyájával fizet. Behúzod a bankkivonatokat, és látod, mire ment el a pénz, és ki fizesse a következő közös vásárlást. Az adatok a saját Google Drive-otokban maradnak.">
+<meta name="theme-color" content="#173a30">
+<meta property="og:title" content="Háztartási kiadások">
+<meta property="og:description" content="Ki mennyit költött, és kinek a kártyája jön. Ingyenes, az adatok a saját Google Drive-otokban maradnak.">
+<meta property="og:image" content="https://iffar.github.io/household_expense/bemutato/img/og.jpg">
+<meta property="og:type" content="website">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preload" href="../fonts/familjen-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css?v=1">
+</head>
+<body>
+<a class="skip" href="#tartalom">Ugrás a tartalomra</a>
+<header class="top">
+  <div class="wrap">
+    <a class="mark" href="./"><img src="../icon-192.png" alt=""><span>Háztartási kiadások</span></a>
+    <nav aria-label="Oldalak">
+      <a class="hide-s" href="#hogyan">Hogyan működik</a>
+      <a class="hide-s" href="#adatok">Adatvédelem</a>
+      <a href="../utmutato/">Útmutató</a>
+    </nav>
+    <a class="btn brass sm" href="../">Megnyitom</a>
+  </div>
+</header>
+
+<main id="tartalom">
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Ki mennyit költött, és kinek a kártyája jön.</h1>
+      <p class="lead">Ingyenes webes app családoknak, akik együtt élnek, de mindenki a saját kártyájával fizet. Behúzod a bankkivonatokat, és látod, mire ment el a pénz, ki mennyit tett a közösbe, és ki fizesse a következő bevásárlást.</p>
+      <div class="ctas">
+        <button class="btn brass" type="button" data-sample>Kipróbálom mintaadatokkal</button>
+        <a class="btn ghost" href="../utmutato/">Elolvasom az útmutatót</a>
+      </div>
+      <p class="fine"><b>Nincs regisztráció és nincs előfizetés.</b> A kipróbálás csak ebben a böngészőben fut, kitalált családdal. Élesben az adatok a saját Google Drive-otokban vannak.</p>
+    </div>
+
+    <div class="ledger" id="ledger">
+      <div class="q">Ki fizesse a következő közös vásárlást?</div>
+      <b class="who" id="who" aria-live="polite">Bence</b>
+      <p class="why" id="why"></p>
+      <div class="bars" id="bars"></div>
+      <div class="try">
+        <div class="item"><b id="itemName">Heti bevásárlás</b><span id="itemAmt">18 600 Ft</span></div>
+        <p class="ask">Próbáld ki: ki fizette ezt a közös vásárlást?</p>
+        <div class="pick" id="pick"></div>
+        <ul class="log" id="log"></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="miert">
+  <div class="wrap">
+    <h2>Nincs közös kassza? Nem is kell.</h2>
+    <p class="intro">A közös dolgokat hol az egyik, hol a másik fizeti, a saját költéseitek pedig ugyanazokon a kártyákon mennek. Az app szétválogatja, mi közös és mi saját, összeadja, ki mennyit fizetett a közösből, és megmondja, kinek a kártyája jön.</p>
+    <div class="facts">
+      <div>
+        <h3>Közös, saját, vagy csak kettőtöké</h3>
+        <p>Minden kiadásnál megadható, kik használják. A rezsi mindenkié, a Netflix csak a tiétek ketten, a nagymama gyógyszere csak az övé. A közöst egyenlően osztja szét azok között, akiké.</p>
+      </div>
+      <div>
+        <h3>Párok együtt számolnak</h3>
+        <p>Ha ketten egy kasszán vagytok, mindegy, melyikőtök kártyájáról ment a vásárlás. Az elszámolás kasszák között megy, a kimutatások mégis személyenként mutatják, ki mire költött.</p>
+      </div>
+      <div>
+        <h3>Barátokkal is rendben</h3>
+        <p>Kifizetted a pizzát a társaságnak, vagy közösen nyaraltatok? Felírod, ki mennyivel tartozik, a visszautalásokat az app felismeri, és a kimutatásokba csak a ti részetek kerül.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="hogyan" style="padding-top:0">
+  <div class="wrap">
+    <h2>Így működik</h2>
+    <p class="intro">Nem kell minden vásárlást beírni. Elég időnként letölteni a kivonatot a bankból, a többit az app csinálja.</p>
+    <ol class="steps">
+      <li>
+        <h3>Letöltöd a kivonatot</h3>
+        <p>A netbankból vagy a bank appjából, CSV vagy Excel fájlként. Akár havonta, akár pár havonta.</p>
+        <div class="banks"><span>OTP</span><span>Erste</span><span>Wise</span><span>Revolut</span><span>és bármely más bank</span></div>
+      </li>
+      <li>
+        <h3>Behúzod az appba</h3>
+        <p>Az első alkalommal megmutatod, melyik oszlop a dátum és az összeg, utána kártyánként megjegyzi. Ami már bent van, azt nem veszi fel újra.</p>
+        <div class="rule">Ha a leírásban <code>LIDL</code> szerepel, akkor Élelmiszer, mindenkié</div>
+      </li>
+      <li>
+        <h3>Kész a kimutatás</h3>
+        <p>Témák szerint (közművek, otthon, étel, extrák), személyenként vagy egy választott csoportra, bármilyen időszakra. És persze: ki fizessen legközelebb.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" id="mit-mutat" style="padding-top:24px;background:linear-gradient(180deg,var(--paper),#e6ece7)">
+  <div class="wrap">
+    <div class="feat">
+      <div class="txt">
+        <h3>Az egész hónap egy oldalon</h3>
+        <p>Az áttekintés megmutatja, mennyit költöttetek összesen, ebből mennyi volt közös és mennyi saját, és ki következik a fizetésben.</p>
+        <ul>
+          <li>Szól, ha a villanyszámla a szokásosnál jóval magasabb.</li>
+          <li>Jelzi, ha egy kártyáról még nincs betöltve az egész időszak.</li>
+          <li>A besorolatlan tételeket egy kattintással átnézheted.</li>
+        </ul>
+      </div>
+      <figure class="shot" style="margin:0"><img src="img/attekintes.webp" width="1600" height="1025" alt="Az Áttekintés oldal: a következő fizető neve nagy betűkkel, alatta az egyenlegek, az összes, a közös és a saját kiadás." loading="lazy"></figure>
+    </div>
+    <div class="feat flip">
+      <div class="txt">
+        <h3>Ki mire költött, akár évekre visszamenőleg is</h3>
+        <p>Válassz ki egy vagy több embert, például magadat és a párodat, és megnézheted, mennyit költöttetek, kategóriánként. A közös vásárlásból mindenkinek csak a saját része számít.</p>
+        <ul>
+          <li>Rezsi és előfizetések havi és éves összesítéssel.</li>
+          <li>Éves összefoglaló a tavalyi év azonos részéhez mérve.</li>
+          <li>A devizás tételek a saját napjuk árfolyamán, rögzítve.</li>
+        </ul>
+      </div>
+      <figure class="shot" style="margin:0"><img src="img/szemelyek.webp" width="1600" height="1025" alt="A Személyek kimutatás: négy családtag költése kategóriánként, egy évre." loading="lazy"></figure>
+    </div>
+    <div class="feat">
+      <div class="txt">
+        <h3>Baráti elszámolások</h3>
+        <p>Ha te fizetted a vacsorát vagy a szállást, felírod, ki mennyivel tartozik. Amikor visszautalnak, az app név vagy összeg alapján felajánlja a párosítást, készpénznél egy kattintás.</p>
+        <ul>
+          <li>Elmentett társaságok: betöltöd, és törlöd, aki nem volt ott.</li>
+          <li>Közös programok a legkevesebb utalással elszámolva.</li>
+        </ul>
+      </div>
+      <figure class="shot" style="margin:0"><img src="img/barati.webp" width="1600" height="1025" alt="A Baráti elszámolások oldal: kik tartoznak még, és mennyivel." loading="lazy"></figure>
+    </div>
+    <div class="feat flip">
+      <div class="txt">
+        <h3>Telefonon is kényelmes</h3>
+        <p>A készpénzes költést pár másodperc alatt rögzíted: összeg, kategória, kik használják. Az app a kezdőképernyőre is kitehető, és úgy nyílik, mint bármelyik másik.</p>
+        <ul>
+          <li>Ugyanaz a háztartás gépen és telefonon.</li>
+          <li>A családtagok a saját Google-fiókjukkal lépnek be.</li>
+        </ul>
+      </div>
+      <div class="phones">
+        <div class="phone"><img src="img/mobil.webp" width="780" height="1688" alt="Az app telefonon: a következő fizető és a hónap összesítése." loading="lazy"></div>
+        <div class="phone"><img src="img/mobil-uj.webp" width="780" height="1688" alt="Új tétel rögzítése telefonon: készpénzes költés, szétosztott számla vagy kivonat importálása." loading="lazy"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band private" id="adatok">
+  <div class="wrap">
+    <h2>A pénzügyeitek nálatok maradnak.</h2>
+    <p class="intro">Az appnak nincs saját szervere és nincs adatbázisa. Minden egy Google-táblázatban van, a ti Google Drive-otokban, és csak az látja, akivel megosztjátok.</p>
+    <div class="flow" role="list">
+      <div class="node" role="listitem">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 15.5h6M9 19h3"/></svg>
+        <b>Bankkivonat</b><span>A te gépeden vagy telefonodon, ahová letöltötted.</span>
+      </div>
+      <div class="arr" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M14 7l5 5-5 5"/></svg></div>
+      <div class="node" role="listitem">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3 9h18M6.5 6.8h.01M9 6.8h.01"/></svg>
+        <b>A böngésződ</b><span>Itt olvassa be a fájlt. A kivonat nem megy fel sehova.</span>
+      </div>
+      <div class="arr" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M14 7l5 5-5 5"/></svg></div>
+      <div class="node you" role="listitem">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M4 9h16M4 15h16M10 9v12"/></svg>
+        <b>A ti táblázatotok</b><span>A saját Google Drive-otokban. Ti döntitek el, ki látja.</span>
+      </div>
+    </div>
+    <ul class="promises">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><b>Csak a saját táblázatát látja</b>A Google-tól csak annyi engedélyt kér, hogy az általa létrehozott vagy általad kiválasztott fájlt olvassa és írja. A Drive többi része érintetlen.</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><b>Az app készítője sem lát semmit</b>Nincs fiók nálunk, nincs statisztika a költéseitekről, nincs reklám. A kódot bárki megnézheti a GitHubon.</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><b>Megosztás szerepkörökkel</b>A családtag lehet megtekintő (csak a kimutatásokat látja), tag (a saját kártyáit importálja) vagy admin.</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><b>Bármikor kiszállhattok</b>A táblázat a tiétek marad, Google Táblázatokban is megnyitható. Ha törlitek, az adatok is eltűnnek.</li>
+    </ul>
+    <p style="margin:40px 0 0;font-size:15px"><a href="../adatvedelem.html">Adatvédelmi tájékoztató</a> &nbsp; <a href="https://github.com/iffar/household_expense">Forráskód a GitHubon</a></p>
+  </div>
+</section>
+
+<section class="band" id="kerdesek">
+  <div class="wrap">
+    <h2>Kérdések</h2>
+    <div class="faq">
+      <details>
+        <summary>Mennyibe kerül?</summary>
+        <p>Semennyibe. Egy család készítette magának, és odaadja másoknak is.</p>
+      </details>
+      <details>
+        <summary>Kell hozzá Google-fiók?</summary>
+        <p>Az éles használathoz igen, mert az adatok a Google Drive-otokban lévő táblázatba kerülnek. Kipróbálni anélkül is lehet: a mintaadatos próba csak a böngésződben fut.</p>
+      </details>
+      <details>
+        <summary>Melyik bankokkal működik?</summary>
+        <p>Bármelyikkel, amelyik CSV vagy Excel fájlba le tudja tölteni a számlatörténetet. Az OTP, az Erste, a Wise és a Revolut kivonatait kipróbáltuk. Az első importnál megadod, melyik oszlop mi, és ezt az app kártyánként megjegyzi.</p>
+      </details>
+      <details>
+        <summary>Mennyi munka vele?</summary>
+        <p>Az első beállítás nagyjából fél óra: személyek, kártyák, az első kivonat. Utána egy import pár perc, mert a szabályok a legtöbb tételt maguktól besorolják. Minél többet használjátok, annál kevesebbet kell kézzel átnézni.</p>
+      </details>
+      <details>
+        <summary>Látják egymás költéseit a családtagok?</summary>
+        <p>Akivel megosztjátok a háztartást, az látja a kimutatásokat. Ha valakinek csak az összesítés kell, kapjon megtekintő szerepet. Akivel nem osztjátok meg, az semmit nem lát.</p>
+      </details>
+      <details>
+        <summary>Telefonon is működik?</summary>
+        <p>Igen, böngészőből, és ki is teheted a kezdőképernyőre. Androidon Chrome-ban, iPhone-on Safariban; a lépéseket az útmutatóban találod.</p>
+      </details>
+      <details>
+        <summary>Mi van, ha valamit elrontok?</summary>
+        <p>A legtöbb műveletet azonnal visszavonhatod, egy rosszul sikerült importot egyben törölhetsz, a Google pedig a táblázat korábbi verzióit is megőrzi.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="closing">
+  <div class="wrap">
+    <div class="box">
+      <div>
+        <h2>Nézd meg egy kitalált családdal.</h2>
+        <p>Két perc, és látod, hogyan nézne ki nálatok. Utána ugyanott létrehozhatod a sajátotokat.</p>
+      </div>
+      <div class="ctas">
+        <button class="btn brass" type="button" data-sample>Kipróbálom mintaadatokkal</button>
+        <a class="btn line" href="../">Saját háztartást kezdek</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Háztartási kiadások. Ingyenes, nyílt forráskódú.</span>
+    <nav aria-label="Lábléc">
+      <a href="../">Az app</a>
+      <a href="../utmutato/">Útmutató</a>
+      <a href="../adatvedelem.html">Adatvédelem</a>
+      <a href="https://github.com/iffar/household_expense">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="../defaults.js"></script>
+<script src="minta.js?v=1"></script>
+<script>
+"use strict";
+document.querySelectorAll('[data-sample]').forEach(b => b.addEventListener('click', () => openSample('../')));
+
+// The hero card: a small ledger of shared purchases. Each purchase is split equally;
+// whoever has paid the least compared with their share is next.
+(() => {
+  const P = [{ id: 'a', name: 'Anna', c: '#2f8fa6' }, { id: 'b', name: 'Bence', c: '#e08a2e' }, { id: 'm', name: 'Mama', c: '#8a5cc2' }];
+  const paid = { a: 46200, b: 21800, m: 33000 }, share = { a: 33666.67, b: 33666.67, m: 33666.66 };
+  const items = [['Heti bevásárlás', 18600], ['Áramszámla', 21300], ['Pékség', 3200], ['Gázszámla', 24800], ['Drogéria', 6900], ['Vízdíj', 8100], ['Piac', 11400], ['Internet', 7990]];
+  let k = 0, last = '';
+  const fmt = v => Math.round(v).toLocaleString('hu-HU').replace(/ /g, ' ') + ' Ft';
+  const $ = id => document.getElementById(id);
+  const pick = $('pick');
+  pick.innerHTML = P.map(p => `<button type="button" data-p="${p.id}"><i class="dot" style="background:${p.c};width:9px;height:9px;border-radius:50%;display:inline-block"></i>${p.name}</button>`).join('');
+  $('bars').innerHTML = P.map(p => `<span class="nm"><i class="dot" style="background:${p.c}"></i>${p.name}</span><span class="track"><span class="seg" data-s="${p.id}"></span></span><span class="amt" data-a="${p.id}"></span>`).join('') + '<span class="legend"><span>még fizetnie kell</span><span>neki jár</span></span>';
+  function draw() {
+    const net = {}; P.forEach(p => net[p.id] = paid[p.id] - share[p.id]);
+    const max = Math.max(1, ...P.map(p => Math.abs(net[p.id])));
+    P.forEach(p => {
+      const v = net[p.id], w = Math.abs(v) < 1 ? 0 : Math.max(2, Math.abs(v) / max * 50);
+      const s = document.querySelector(`[data-s="${p.id}"]`);
+      s.className = 'seg ' + (v < 0 ? 'owe' : 'get'); s.style.width = w + '%'; s.style.left = (v < 0 ? 50 - w : 50) + '%';
+      document.querySelector(`[data-a="${p.id}"]`).textContent = (v > 0.5 ? '+' : '') + fmt(Math.abs(v) < 0.5 ? 0 : v);
+    });
+    const order = [...P].sort((x, y) => net[x.id] - net[y.id]), first = order[0];
+    const even = net[order[order.length - 1].id] - net[first.id] < 1;
+    const name = even ? 'Bárki' : first.name, who = $('who');
+    if (name !== last) { who.textContent = name; if (last) { who.classList.remove('swap'); void who.offsetWidth; who.classList.add('swap'); } last = name; }
+    $('why').textContent = even ? 'Most mindenki pontosan a részét fizette.' : `${first.name} fizetett eddig a legkevesebbet a közös dolgokból a saját részéhez képest.`;
+    $('itemName').textContent = items[k % items.length][0]; $('itemAmt').textContent = fmt(items[k % items.length][1]);
+  }
+  pick.addEventListener('click', e => {
+    const b = e.target.closest('[data-p]'); if (!b) return;
+    const [n, amt] = items[k % items.length], p = P.find(x => x.id === b.dataset.p);
+    paid[p.id] += amt; P.forEach(x => share[x.id] += amt / P.length);
+    const li = document.createElement('li'); li.innerHTML = `<span>${p.name} fizette: ${n}</span><span>${fmt(amt)}</span>`;
+    $('log').prepend(li); k++; draw();
+  });
+  draw();
+})();
+</script>
+</body>
+</html>
