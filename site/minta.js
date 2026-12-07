@@ -1,7 +1,7 @@
 "use strict";
 // Sample household for "Kipróbálom mintaadatokkal": invented people, cards and purchases,
 // dated relative to today. Stored only in this browser (the app's demo mode, localStorage 'hz-demo').
-// Needs makeDefaults() from ../defaults.js.
+// Needs makeDefaults() from app/defaults.js.
 function makeSample() {
   const d = makeDefaults();
   d.sample = true;

@@ -10,18 +10,18 @@
 <link rel="icon" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preload" href="../fonts/familjen-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="../bemutato/site.css?v=1">
+<link rel="stylesheet" href="../site/site.css?v=2">
 </head>
 <body>
 <a class="skip" href="#tartalom">Ugrás a tartalomra</a>
 <header class="top">
   <div class="wrap">
-    <a class="mark" href="../bemutato/"><img src="../icon-192.png" alt=""><span>Háztartási kiadások</span></a>
+    <a class="mark" href="../"><img src="../icon-192.png" alt=""><span>Háztartási kiadások</span></a>
     <nav aria-label="Oldalak">
-      <a class="hide-s" href="../bemutato/">Bemutató</a>
+      <a class="hide-s" href="../">Bemutató</a>
       <a href="./" aria-current="page">Útmutató</a>
     </nav>
-    <a class="btn brass sm" href="../">Megnyitom</a>
+    <a class="btn brass sm" href="../app/">Megnyitom</a>
   </div>
 </header>
 
@@ -60,7 +60,7 @@
         <li><b>Egy kivonat kártyánként</b>, CSV vagy Excel fájlban. Hogy honnan töltheted le, azt <a href="#kivonat">lent bankonként</a> leírtuk.</li>
         <li><b>Gép a kezdéshez.</b> Az első beállítás és az import nagy képernyőn kényelmesebb. Utána telefonon is minden megy.</li>
       </ul>
-      <div class="note"><p>Csak körülnéznél? A <a href="../bemutato/">bemutató oldalon</a> a „Kipróbálom mintaadatokkal” gomb egy kitalált családdal nyitja meg az appot, Google-fiók nélkül. Ez csak a böngésződben fut, és a <span class="ui">Általános</span> oldalon léphetsz ki belőle.</p></div>
+      <div class="note"><p>Csak körülnéznél? A <a href="../">bemutató oldalon</a> a „Kipróbálom mintaadatokkal” gomb egy kitalált családdal nyitja meg az appot, Google-fiók nélkül. Ez csak a böngésződben fut, és a <span class="ui">Általános</span> oldalon léphetsz ki belőle.</p></div>
     </section>
 
     <section id="beallitas">
@@ -74,7 +74,7 @@
         <li><b>Töltsd be az első kivonatot</b>Az <span class="ui">Importálás</span> oldalon válaszd ki a kártyát, és húzd be a fájlt. Az első alkalommal megmutatod, melyik oszlop a dátum, az összeg és a leírás; az app ezt kártyánként megjegyzi.</li>
         <li><b>Nézd át a besorolást</b>A <span class="ui">Tranzakciók</span> oldal <span class="ui">Besorolandó</span> szűrője mutatja, mire nem talált szabályt. Ezeket egyszer kell besorolni, és ha szabályt is készítesz, legközelebb maguktól mennek.</li>
       </ol>
-      <figure class="shot"><img src="../bemutato/img/import.webp" width="1600" height="1025" alt="Az Importálás oldal: kártya kiválasztása, a fájl behúzása, és hogy melyik számla meddig van betöltve." loading="lazy"></figure>
+      <figure class="shot"><img src="../site/img/import.webp" width="1600" height="1025" alt="Az Importálás oldal: kártya kiválasztása, a fájl behúzása, és hogy melyik számla meddig van betöltve." loading="lazy"></figure>
     </section>
 
     <section id="kivonat">
@@ -111,7 +111,7 @@
       <h2>Besorolás és szabályok</h2>
       <p>Minden kiadásnak két tulajdonsága van: a <b>kategóriája</b> (például Élelmiszer, Közművek) és hogy <b>kik használják</b>. Ha egy ember, az ő saját költése; ha többen, közös, és egyenlően oszlik meg köztük.</p>
       <p>A <span class="ui">Tranzakciók</span> oldalon a sor végén lévő kezdőbetűkkel jelölöd, kik használják. A sor eleji négyzettel egyszerre több tételt is módosíthatsz. A leírásra kattintva saját leírást adhatsz (például „Születésnapi ajándék Marcinak”); a banki szöveg alatta megmarad.</p>
-      <figure class="shot"><img src="../bemutato/img/tranzakciok.webp" width="1600" height="1025" alt="A Tranzakciók oldal: dátum, ki fizette, leírás, összeg, kategória, és a kezdőbetűk, hogy kik használják." loading="lazy"></figure>
+      <figure class="shot"><img src="../site/img/tranzakciok.webp" width="1600" height="1025" alt="A Tranzakciók oldal: dátum, ki fizette, leírás, összeg, kategória, és a kezdőbetűk, hogy kik használják." loading="lazy"></figure>
       <h3>Szabályok</h3>
       <p>Egy szabály egy mondat: <i>ha a leírásban szerepel ez a szöveg, akkor ez a kategória</i>, és ha kell, kik használják. Az app magyar boltokra és szolgáltatókra kész szabályokkal indul (Lidl, Spar, MVM, Telekom és társaik), a többit ti adjátok hozzá. A Tranzakciók oldalon egy tételnél a szabály gombbal egy kattintással készíthetsz ilyet.</p>
       <p>Hogy egy tétel kié, azt ez a sorrend dönti el:</p>
@@ -127,7 +127,7 @@
     <section id="ki-kovetkezik">
       <h2>Ki következik?</h2>
       <p>A közös költéseknél nincs közös kassza: mindig valaki a saját kártyájával fizet. Az app összeadja, ki mennyit fizetett a közös dolgokból, és mennyi lett volna a része. Akinek a legkevesebbet fizetett a részéhez képest, az következik. Ez az Áttekintés tetején, nagy betűkkel látszik.</p>
-      <figure class="shot"><img src="../bemutato/img/ki-kovetkezik.webp" width="1600" height="1025" alt="A Ki következik oldal: az egyenlegek kasszánként, és ki fizesse a következő közös vásárlást." loading="lazy"></figure>
+      <figure class="shot"><img src="../site/img/ki-kovetkezik.webp" width="1600" height="1025" alt="A Ki következik oldal: az egyenlegek kasszánként, és ki fizesse a következő közös vásárlást." loading="lazy"></figure>
       <h3>Kasszák</h3>
       <p>Ha valakik együtt gazdálkodnak, tedd őket egy kasszába a <span class="ui">Személyek és meghívás</span> oldalon. Például egy házaspár, vagy a nagymama és aki helyette fizet. Az elszámolás ilyenkor kasszák között megy: mindegy, kinek a kártyájáról ment a vásárlás a kasszán belül. A kimutatások ettől még személyenként mutatják, ki mire költött.</p>
       <p>Ha valaki átutal a másiknak, hogy kiegyenlítsenek, azt a Ki következik? oldalon rögzítheted, és beszámít az egyenlegbe.</p>
@@ -143,7 +143,7 @@
         <li><b>Rendszeres:</b> a rezsi havonta (pirossal, ha egy hónap szokatlanul magas) és az előfizetések havi és éves összege. Ami rendszeresen ismétlődik, azt az app előfizetésnek javasolja.</li>
         <li><b>Éves:</b> egy év a tavalyi év azonos részéhez mérve, témánként és személyenként.</li>
       </ul>
-      <figure class="shot"><img src="../bemutato/img/rendszeres.webp" width="1600" height="1025" alt="A Rendszeres kiadások fül: közművek havonta, a szokatlanul magas hónapok pirossal, alatta az előfizetések." loading="lazy"></figure>
+      <figure class="shot"><img src="../site/img/rendszeres.webp" width="1600" height="1025" alt="A Rendszeres kiadások fül: közművek havonta, a szokatlanul magas hónapok pirossal, alatta az előfizetések." loading="lazy"></figure>
       <p>Ha egy kártyáról még nincs betöltve a választott időszak vége, az időszakválasztó mellett <b>Nem teljes</b> jelzés látszik, hogy ne higgy a túl kicsi számoknak. Ha egy kártyát ritkán használtok, a Számlák oldalon kikapcsolhatod ezt a figyelmeztetést.</p>
     </section>
 
@@ -155,7 +155,7 @@
         <li><b>Szétosztott számla:</b> ha barátoknak is fizettél, és a kivonat még nincs bent. Import után az app összeköti a banki tétellel.</li>
         <li><b>Kivonat importálása.</b></li>
       </ul>
-      <div class="phones"><div class="phone"><img src="../bemutato/img/mobil-uj.webp" width="780" height="1688" alt="Az Új tétel ablak telefonon." loading="lazy"></div></div>
+      <div class="phones"><div class="phone"><img src="../site/img/mobil-uj.webp" width="780" height="1688" alt="Az Új tétel ablak telefonon." loading="lazy"></div></div>
     </section>
 
     <section id="baratok">
@@ -233,8 +233,8 @@
   <div class="wrap">
     <span>Háztartási kiadások. Ingyenes, nyílt forráskódú.</span>
     <nav aria-label="Lábléc">
-      <a href="../">Az app</a>
-      <a href="../bemutato/">Bemutató</a>
+      <a href="../app/">Az app</a>
+      <a href="../">Bemutató</a>
       <a href="../adatvedelem.html">Adatvédelem</a>
       <a href="https://github.com/iffar/household_expense">GitHub</a>
     </nav>

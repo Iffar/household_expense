@@ -4,21 +4,24 @@ Static web app (no server). Data is stored in a Google Sheet in each household's
 (Sheets API with the `drive.file` scope: the app only sees sheets it created or that the user picked).
 Works on phone and desktop, installable as a PWA. Demo mode stores data in the browser only.
 
-Files: `index.html`, `style.css`, `app.js` (UI), `store.js` (Google sign-in, Sheets storage, demo store),
+Site layout: the landing page is `index.html` at the root (styles, images and the sample household in `site/`), the guide is `utmutato/`, and the app lives in `app/`.
+Shared at the root: `fonts/`, the icons and `adatvedelem.html` (the privacy policy URL given to Google). `bemutato/` only redirects to the root, `sw.js` at the root only removes the service worker the app had there before the move, and invite links to the root (`?h=`) are forwarded to `app/`.
+
+App files (in `app/`): `index.html`, `style.css`, `app.js` (UI), `store.js` (Google sign-in, Sheets storage, demo store),
 `parse.js` (bank CSV/Excel import), `defaults.js` (Hungarian categories and rules), `config.js` (Google IDs), `sw.js`.
 
 Design (v59): "családi pénzkönyv" look (spruce, sage paper, brass accent; Familjen Grotesk for headings and money figures, system font for text). Kimutatások is one menu item with tabs; phones get a bottom bar and an "Új tétel" button that opens cash entry, split bill or import (keyboard shortcut: N on desktop).
 
 ## Bemutató és útmutató
 
-`bemutato/` is the landing page (what the app is, privacy, questions) and `utmutato/` the user guide; both share `bemutato/site.css` and the app's fonts. The app itself stays at the site root, so installed apps and invite links keep working. "Kipróbálom mintaadatokkal" stores an invented household (`bemutato/minta.js`, `makeSample()`) as the app's demo data and opens the app in demo mode; someone's own demo data is never overwritten. Screenshots in `bemutato/img/` come from that sample household: `python3 test/site_screens.py` (see the comment at its top).
+The root `index.html` is the landing page (what the app is, privacy, questions) and `utmutato/` the user guide; both use `site/site.css` and the shared fonts. "Kipróbálom mintaadatokkal" stores an invented household (`site/minta.js`, `makeSample()`) as the app's demo data and opens the app in demo mode; someone's own demo data is never overwritten. Screenshots in `site/img/` come from that sample household: `python3 test/site_screens.py` (see the comment at its top).
 
 ## One-time setup
 1. Host these files on HTTPS (e.g. GitHub Pages).
 2. Google Cloud project: enable Google Sheets API and Google Picker API; OAuth consent screen (External,
    scope `.../auth/drive.file`, publish to production); OAuth client ID (Web) with the site's origin as an
    authorized JavaScript origin; an API key restricted to the Picker API and the site's URL.
-3. Put the client ID, API key and project number into `config.js`.
+3. Put the client ID, API key and project number into `app/config.js`. The API key's website restriction must allow the app's path too (for example `https://<user>.github.io/<repo>/*`).
 
 Tests: `bash test/run_all.sh` runs every browser test against a fake Google backend with Playwright, using only the fake bank files in `test/fixtures/`. Each test prints `ok`/`FAIL` lines and exits non-zero on failure. Set `CHROME=/path/to/chrome` to use an installed Chrome, `TEST_OUT` for the screenshot folder.
 

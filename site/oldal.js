@@ -1,5 +1,5 @@
 "use strict";
-document.querySelectorAll('[data-sample]').forEach(b => b.addEventListener('click', () => openSample('../')));
+document.querySelectorAll('[data-sample]').forEach(b => b.addEventListener('click', () => openSample('app/')));
 
 // The hero card: a small ledger of shared purchases. Each purchase is split equally;
 // whoever has paid the least compared with their share is next.

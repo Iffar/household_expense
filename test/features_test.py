@@ -18,7 +18,7 @@ with sync_playwright() as p:
     ctx.add_init_script(GOOGLE_STUB)
     pg=ctx.new_page(); errs=[]
     pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console',lambda m:m.type=='error' and errs.append(m.text))
-    pg.goto('http://127.0.0.1:8899/'); pg.wait_for_timeout(400)
+    pg.goto('http://127.0.0.1:8899/app/'); pg.wait_for_timeout(400)
     pg.click('[data-st=signin]'); pg.wait_for_timeout(300); pg.click('[data-st=create]'); pg.wait_for_timeout(800)
     T_=SHEETS['SS1']['tabs']
     T_['Számlák'].extend([['otp','Én OTP','OTP','p1','',''],['rev','Én Revolut','Revolut','p1','','']])
