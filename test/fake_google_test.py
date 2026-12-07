@@ -143,7 +143,12 @@ with sync_playwright() as p:
     print('created sheets:', {k:{t:len([r for r in v if r]) for t,v in s['tabs'].items()} for k,s in SHEETS.items()})
     def nav(page):
         if page=='balance': pg.evaluate("go('balance')"); return
-        if mobile: pg.click('#menuBtn'); pg.wait_for_timeout(250)
+        # report pages are tabs under Kimutatások; on phones the rest is in the bottom bar or under Több
+        if page in ('categories','people','regular','year'):
+            (pg.click('#tabbar [data-nav=overview]') if mobile else pg.click('#side [data-page=overview]')); pg.wait_for_timeout(250); pg.click(f'main .reptabs [data-go={page}]'); return
+        if mobile:
+            if pg.locator(f'#tabbar [data-nav={page}]').count(): pg.click(f'#tabbar [data-nav={page}]'); return
+            pg.click('#tabbar [data-nav=more]'); pg.wait_for_timeout(250); pg.click(f'main .moreit[data-go={page}]'); return
         pg.click(f'[data-page={page}]')
     nav('accts')
     def acct(n,bk,o):

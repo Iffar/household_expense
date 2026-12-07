@@ -156,10 +156,11 @@ let toastT;
 function toast(msg, o) {
   if (typeof o !== 'object' || !o) o = { err: !!o };
   const el = document.getElementById('toast');
-  el.innerHTML = `<span>${h(msg)}</span>${o.action ? `<button type="button">${h(o.action.label)}</button>` : ''}`;
-  el.className = o.err ? 'err' : ''; el.hidden = false;
+  const ms = o.action ? 8000 : o.err ? 7000 : 3500;
+  el.innerHTML = `${o.err ? '' : `<svg class="tcheck" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.3 3 3 6-6.3"/></svg>`}<span>${h(msg)}</span>${o.action ? `<button type="button">${h(o.action.label)}</button>` : ''}<i class="tbar" style="animation-duration:${ms}ms"></i>`;
+  el.className = o.err ? 'err' : ''; el.hidden = false; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
   if (o.action) el.querySelector('button').onclick = () => { el.hidden = true; o.action.fn(); };
-  clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, o.action ? 8000 : o.err ? 7000 : 3500);
+  clearTimeout(toastT); toastT = setTimeout(() => el.hidden = true, ms);
 }
 function modal(title, body, okLabel = 'Rendben', danger = false) {
   return new Promise(res => {
@@ -315,9 +316,41 @@ function setPeriod(key, f, to) {
 }
 
 // ---------- shell ----------
-document.getElementById('side').addEventListener('click', e => {
-  const a = e.target.closest('[data-page]'); if (a) go(a.dataset.page);
-});
+document.getElementById('side').addEventListener('click', e => { const a = e.target.closest('[data-page]'); if (a) go(a.dataset.page); });
+document.getElementById('tabbar').addEventListener('click', e => { const a = e.target.closest('[data-nav]'); if (a) go(a.dataset.nav); });
+// Kimutatások: one menu item, the report pages are tabs inside it.
+const REPORT_TABS = [['overview', 'Áttekintés'], ['categories', 'Témák'], ['people', 'Személyek'], ['regular', 'Rendszeres'], ['year', 'Éves']];
+const REPORT_PAGES = [...REPORT_TABS.map(x => x[0]), 'balance'];
+const navOf = pg => REPORT_PAGES.includes(pg) ? 'overview' : ({ advPre: 'advances', trip: 'advances', setPeople: 'more', accts: 'more', setCats: 'more', setData: 'more', help: 'more', welcome: 'more', import: 'more' }[pg] || pg);
+const reportTabs = () => `<div class="reptabs" role="tablist">${REPORT_TABS.map(([k, l]) => `<button role="tab" aria-selected="${ui.page === k || (k === 'overview' && ui.page === 'balance')}" class="rtab ${ui.page === k || (k === 'overview' && ui.page === 'balance') ? 'on' : ''}" data-go="${k}">${l}</button>`).join('')}</div>`;
+// "Több" on phones: everything that is not in the bottom bar.
+function vMore() {
+  const it = (pg, ic, l, sub, cls = '') => `<a class="moreit ${cls}" data-go="${pg}">${icon(ic)}<span><b>${l}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</span></a>`;
+  return `<h1>Több</h1>
+  <div class="morelist">${it('import', 'import', 'Importálás', 'Bankkivonat betöltése', 'edit-only')}</div>
+  <h2 class="secth">Beállítások</h2>
+  <div class="morelist">${S.role === 'admin' && !obDone() ? it('welcome', 'welcome', 'Első lépések', 'A háztartás beállítása lépésenként') : ''}${it('setPeople', 'setPeople', 'Személyek és meghívás', 'Ki tartozik a háztartásba, ki látja', 'edit-only admin-only')}${it('accts', 'accts', 'Számlák', 'Kártyák és bankszámlák', 'edit-only')}${it('setCats', 'setCats', 'Kategóriák és szabályok', 'Mi minek számít, automatikus besorolás', 'edit-only admin-only')}${it('setData', 'setData', 'Általános', 'Háztartás neve, adatok, archívum')}${it('help', 'help', 'Súgó', 'Hogyan működik')}</div>
+  <div class="morelist">${S.demo ? '' : `<a class="moreit" data-act="hhSwitch">${icon('switch')}<span><b>Másik háztartás</b><span class="sub">${h(S.title || '')}</span></span></a><a class="moreit" data-act="refresh">${icon('refresh')}<span><b>Frissítés</b><span class="sub">Friss adatok betöltése a táblázatból</span></span></a>`}</div>`;
+}
+// The "Új" button: the three ways to add money, one tap away.
+async function quickMenu() {
+  const opt = (k, ic, t, d) => `<button type="button" class="qopt" data-q="${k}"><span class="qic">${icon(ic)}</span><span><b>${t}</b><span class="sub">${d}</span></span></button>`;
+  const el = document.getElementById('modal'), back = document.activeElement;
+  el.innerHTML = `<div class="mbox qmenu" role="dialog" aria-modal="true" aria-labelledby="qmT"><h3 id="qmT">Mit rögzítesz?</h3>
+    ${opt('cash', 'cash', 'Készpénzes költés', 'Összeg, kategória, ki használja')}
+    ${opt('split', 'split', 'Szétosztott számla', 'Barátoknak is fizettél, és visszaadják')}
+    ${opt('import', 'import', 'Kivonat importálása', 'Fájl a bankból')}
+    <div class="row end" style="margin-top:6px"><button class="b" id="mNo">Mégse</button></div></div>`;
+  el.hidden = false; el.querySelector('.qopt').focus();
+  const r = await new Promise(res => {
+    const key = e => { if (e.key === 'Escape') res(null); const k = { '1': 'cash', '2': 'split', '3': 'import' }[e.key]; if (k) res(k); };
+    document.addEventListener('keydown', key);
+    el.onclick = e => { const b = e.target.closest('[data-q]'); if (b) res(b.dataset.q); else if (e.target.id === 'mNo' || e.target === el) res(null); };
+    el._off = () => document.removeEventListener('keydown', key);
+  });
+  el._off(); el.hidden = true; el.innerHTML = ''; el.onclick = null;
+  if (r === 'cash') quickCash(); else if (r === 'split') advPreEdit(null); else if (r === 'import') go('import'); else if (back && back.focus) back.focus();
+}
 function go(page, opts = {}) {
   if (S && ((S.role === 'viewer' && EDIT_PAGES.includes(page)) || (S.role === 'member' && ADMIN_PAGES.includes(page)))) page = 'overview';
   ui.page = page; Object.assign(ui, opts);
@@ -325,19 +358,44 @@ function go(page, opts = {}) {
   render();
   document.getElementById('main').scrollTop = 0;
 }
+let lastPage = null, lastNums = [];
 function render() {
-  document.querySelectorAll('#side [data-page]').forEach(a => a.classList.toggle('on', a.dataset.page === ({ advPre: 'advances', trip: 'advances', balance: 'overview' }[ui.page] || ui.page)));
+  const nav = navOf(ui.page), side = REPORT_PAGES.includes(ui.page) ? 'overview' : ({ advPre: 'advances', trip: 'advances' }[ui.page] || ui.page);
+  document.querySelectorAll('#side [data-page]').forEach(a => a.classList.toggle('on', a.dataset.page === side));
+  document.querySelectorAll('#tabbar [data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
   const n = S.tx.filter(t => t.amount < 0 && !t.category).length;
-  const b = document.getElementById('untagBadge'); b.hidden = !n; b.textContent = n;
-  const na = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length || (a.pre && !a.tx && preCands(a).length)).length + trips().filter(tr => tripStatus(tr).open.length).length, ab = document.getElementById('advBadge'); ab.hidden = !na; ab.textContent = na;
-  const views = { advPre: vAdvPre, year: vYear, trip: vTrip, advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
+  const na = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length || (a.pre && !a.tx && preCands(a).length)).length + trips().filter(tr => tripStatus(tr).open.length).length;
+  document.querySelectorAll('[data-badge]').forEach(b => { const v = b.dataset.badge === 'untag' ? n : na; b.hidden = !v; b.textContent = v; });
+  const views = { more: vMore, advPre: vAdvPre, year: vYear, trip: vTrip, advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
   const needsData = ['overview', 'balance', 'categories', 'people', 'regular'].includes(ui.page) && !S.tx.length;
   const wn = document.getElementById('wizNav'); if (wn) wn.hidden = !(S.role === 'admin' && !obDone());
   const fab = document.getElementById('fab'); if (fab) fab.hidden = S.canEdit === false || ui.page === 'welcome' || ui.page === 'advPre';
-  document.getElementById('main').innerHTML = `<div class="wrap">${needsData ? (S.role === 'admin' && !obDone() ? vWizard() : vWelcome()) : (usesPeriod() ? periodBar() : '') + views[ui.page]()}</div>`;
+  document.body.classList.toggle('noedit', S.canEdit === false);
+  const M = document.getElementById('main'), isRep = REPORT_PAGES.includes(ui.page) && !needsData, samePage = lastPage === ui.page;
+  M.innerHTML = `<div class="wrap ${isRep ? 'rep' : ''} pg-${ui.page}">${needsData ? (S.role === 'admin' && !obDone() ? vWizard() : vWelcome()) : (isRep ? reportTabs() + (usesPeriod() ? periodBar() : '') + views[ui.page]() : withPeriod(views[ui.page]()))}</div>`;
   const on = document.querySelector('#side [data-page].on');
-  document.getElementById('topTitle').textContent = ui.page === 'balance' ? 'Ki következik?' : on ? on.querySelector('.lb').textContent.trim() : 'Háztartás';
+  document.getElementById('topTitle').textContent = isRep ? 'Kimutatások' : ui.page === 'more' ? 'Több' : on ? on.querySelector('.lb').textContent.trim() : 'Háztartás';
+  juice(M, samePage);
+  lastPage = ui.page;
   saveUi();
+}
+// Pages with their own title get the period picker right below it.
+const withPeriod = html => !usesPeriod() ? html : /<\/h1>/.test(html) ? html.replace(/<\/h1>/, '</h1>' + periodBar()) : periodBar() + html;
+// Feedback after a render: a new page grows its bars once; on the same page, changed totals count to their new value.
+const calm = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const numOf = s => { const m = /^(−|-)?\s?([\d\s\u00a0\u202f]+)\s?Ft$/.exec((s || '').trim()); return m ? (m[1] ? -1 : 1) * +m[2].replace(/\D/g, '') : null; };
+function juice(M, samePage) {
+  const els = [...M.querySelectorAll('.stat .v, .hero .amt, td.n.tot, .bigsum')], nums = els.map(e => numOf(e.textContent));
+  if (calm()) { lastNums = nums; return; }
+  if (!samePage) { M.classList.remove('enter'); void M.offsetWidth; M.classList.add('enter'); clearTimeout(M._t); M._t = setTimeout(() => M.classList.remove('enter'), 900); }
+  else if (lastNums.length === nums.length) els.forEach((e, i) => {
+    const a = lastNums[i], b = nums[i]; if (a == null || b == null || a === b) return;
+    const t0 = performance.now(), D = 520, ease = x => 1 - Math.pow(1 - x, 3);
+    e.classList.add('tick');
+    const step = t => { const k = Math.min(1, (t - t0) / D); e.textContent = fmt(Math.round(a + (b - a) * ease(k))); if (k < 1) requestAnimationFrame(step); else { e.textContent = fmt(b); e.classList.remove('tick'); } };
+    requestAnimationFrame(step);
+  });
+  lastNums = nums;
 }
 const personOpts = (sel, blank) => (blank ? `<option value="">${blank}</option>` : '') + S.people.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${h(p.name)}</option>`).join('');
 // "Kihagyva" is a system category: never counted. It goes last, after a divider, so it is not mistaken for a normal one.
@@ -548,8 +606,8 @@ function vOverview() {
   const short = v => v >= 1e6 ? (v / 1e6).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' M' : v >= 1000 ? Math.round(v / 1000) + ' e' : Math.round(v) + '';
   const selMonth = monthOf(ui.from, ui.to);
   return `<h1>Áttekintés</h1><p class="lead">A közös kassza állása és a kiválasztott időszak legfontosabb számai.</p>
-  ${coverageNote()}
   ${B.P.length > 1 ? nextPayerHero(B, true) : ''}
+  ${coverageNote()}
   ${(() => { const sp = utilMonths().slice(-2).filter(m => m.spike).pop(); return sp ? `<p class="note warn">A közművek ${sp.y}. ${MONTHS[sp.m]} hónapban szokatlanul magasak: ${fmt(sp.v)}, ${Math.round((sp.v / sp.avg - 1) * 100)}%-kal több a szokásosnál. <a class="lnk" data-go="regular">Részletek</a></p>` : ''; })()}
   <div class="stats">
     <div class="stat"><div class="l">Összes kiadás</div><div class="v">${fmt(total)}</div></div>
@@ -740,14 +798,13 @@ function vTx() {
   const emptyMsg = F.q ? empty(`Nincs „${h(F.q)}” szöveget tartalmazó tétel.`, '', '<button class="b small" data-act="clearQ">Keresés törlése</button>')
     : F.status === 'untagged' ? empty('Minden tétel be van sorolva.', '<div class="small">Ebben az időszakban nincs teendő. Szép munka!</div>', '<button class="b small" data-go="overview">Áttekintés</button>')
     : empty('Nincs ilyen tétel ebben az időszakban.', '', `<button class="b small" data-act="preset" data-k="tx" data-p="all">Teljes időszak</button><button class="b small" data-go="import">Importálás</button>`);
-  return `<h1>Tranzakciók ${helpQ('split')}</h1><p class="lead">Jelöld be, kik használják az adott dolgot: ha több embert jelölsz, közös lesz, és egyenlően oszlik meg köztük. A sor végi ikonok: szabály készítése (a hasonló tételek legközelebb maguktól besorolódnak), szétosztott számla, belső átutalás, törlés. Több tételt egyszerre is módosíthatsz: jelöld ki őket a sor eleji négyzettel.</p>
-  <div class="segs" style="margin-bottom:12px">${sts.map(([k, l]) => `<button class="seg ${F.status === k ? 'on' : ''}" data-act="txStatus" data-v="${k}">${l}</button>`).join('')}</div>
+  return `<h1>Tranzakciók ${helpQ('split')}</h1><p class="lead">A kezdőbetűkkel jelölöd, kik használják: ha többen, közös lesz, és egyenlően oszlik meg. A leírásra kattintva átírhatod, a sor eleji négyzettel egyszerre többet is módosíthatsz.</p>
+  <div class="segs scroll" style="margin-bottom:12px">${sts.map(([k, l]) => `<button class="seg ${F.status === k ? 'on' : ''}" data-act="txStatus" data-v="${k}">${l}</button>`).join('')}</div>
   <div class="row" style="margin-bottom:14px">
     <select data-f="payer" aria-label="Ki fizette">${personOpts(F.payer, 'Bárki fizette')}</select>
     <input type="search" id="txQ" placeholder="Keresés a leírásban  ( / )" value="${h(F.q)}" style="min-width:220px">
     <span class="mute small">${list.length} tétel</span><span class="spacer"></span>
-    <button class="b" data-act="toggleManual">${ui.showManual ? 'Kézi tétel bezárása' : '+ Készpénzes tétel'}</button>
-    <button class="b" data-act="reapply" title="A szabályok és a banki kategóriák alapján újra besorolja a tételeket. Amit kézzel állítottál be, azt nem írja felül.">Szabályok alkalmazása</button>
+ <button class="b small" data-act="reapply" title="A szabályok és a banki kategóriák alapján újra besorolja a tételeket. Amit kézzel állítottál be, azt nem írja felül.">Szabályok alkalmazása</button>
   </div>
   ${ui.showManual ? `<div class="card"><h2>Készpénzes vagy kézi tétel</h2><div class="row"><input type="date" id="mDate" value="${today()}" aria-label="Dátum"><select id="mPayer" aria-label="Ki fizette">${personOpts((myPerson() || S.people[0] || {}).id)}</select><input type="text" id="mDesc" placeholder="Leírás"><input type="number" id="mAmt" placeholder="Ft" style="width:120px" aria-label="Összeg"><select id="mCat" aria-label="Kategória">${catOpts('')}</select><button class="b p" data-act="addManual">Hozzáadás</button></div></div>` : ''}
   ${nTr && F.status !== 'internal' ? `<p class="note sun small">${nTr} tétel saját számlák közötti átutalásnak tűnik. Ezek nem valódi költések. <button class="b small" data-act="txStatus" data-v="internal">Átnézem</button></p>` : ''}
@@ -2165,6 +2222,8 @@ M.addEventListener('click', async e => {
     case 'trReset': S.settings.transfer = { ...TRANSFER_DEFAULTS }; await call('setSetting', 'transfer', S.settings.transfer); toast('Alapbeállítás visszaállítva.'); break;
     case 'advEdit': await advEdit(t); return;
     case 'advPreNew': advPreEdit(null); return;
+    case 'hhSwitch': document.getElementById('hhSwitch').click(); return;
+    case 'refresh': refresh(); return;
     case 'preDel': await preRemove(el.dataset.a); break;
     case 'preBack': ui.preEd = null; ui.advTab = 'bills'; go('advances'); return;
     case 'peSave': await preSave(); return;
@@ -2565,6 +2624,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') { document.body.classList.remove('menu'); if (typing) e.target.blur(); return; }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.key === 'n' || e.key === 'N') && S && S.canEdit !== false && document.getElementById('modal').hidden) { e.preventDefault(); quickMenu(); return; }
   if (e.key === '/') { const q = document.getElementById('txQ') || document.getElementById('ruleQ'); if (q) { e.preventDefault(); q.focus(); } return; }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const b = document.querySelector(`.period [data-act=mstep][data-d="${e.key === 'ArrowLeft' ? -1 : 1}"]`); if (b) { e.preventDefault(); b.click(); } }
 });
@@ -2665,8 +2725,7 @@ async function enter() {
   render();
 }
 document.getElementById('hhSwitch').onclick = () => { if (!DB || S.demo) return; document.body.classList.remove('menu'); DB = null; accessCache = null; showStart('household'); };
-document.getElementById('fab').onclick = () => { if (S && S.canEdit !== false) quickCash(); };
-document.getElementById('menuBtn').onclick = () => document.body.classList.toggle('menu');
+document.getElementById('fab').onclick = () => { if (S && S.canEdit !== false) quickMenu(); };
 document.getElementById('side').addEventListener('click', e => { if (e.target.closest('[data-page]')) document.body.classList.remove('menu'); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 (async () => {

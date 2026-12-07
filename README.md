@@ -7,6 +7,8 @@ Works on phone and desktop, installable as a PWA. Demo mode stores data in the b
 Files: `index.html`, `style.css`, `app.js` (UI), `store.js` (Google sign-in, Sheets storage, demo store),
 `parse.js` (bank CSV/Excel import), `defaults.js` (Hungarian categories and rules), `config.js` (Google IDs), `sw.js`.
 
+Design (v59): "családi pénzkönyv" look (spruce, sage paper, brass accent; Familjen Grotesk for headings and money figures, system font for text). Kimutatások is one menu item with tabs; phones get a bottom bar and an "Új tétel" button that opens cash entry, split bill or import.
+
 ## One-time setup
 1. Host these files on HTTPS (e.g. GitHub Pages).
 2. Google Cloud project: enable Google Sheets API and Google Picker API; OAuth consent screen (External,

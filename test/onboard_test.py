@@ -42,7 +42,7 @@ with sync_playwright() as p:
             check(pg.evaluate('obDone()') and pg.locator('#wizNav').is_hidden(), 'guide: finishing hides it from the menu')
             # quick cash: everyone
             n0=pg.evaluate('S.tx.length')
-            pg.click('#fab'); pg.wait_for_timeout(200)
+            pg.click('#fab'); pg.wait_for_timeout(200); pg.click('#modal [data-q=cash]'); pg.wait_for_timeout(200)
             pg.fill('#qcAmt','2 500'); pg.select_option('#qcCat','groc'); pg.click('#qcUse [data-u=all]'); pg.fill('#qcDesc','piac')
             pg.screenshot(path=T+'qcash.png'); pg.click('#mYes'); pg.wait_for_timeout(500)
             t=pg.evaluate('JSON.stringify(S.tx[S.tx.length-1])')
@@ -62,7 +62,7 @@ with sync_playwright() as p:
             pg.click('main [data-act=wizSkip]'); pg.wait_for_timeout(400)
             check(pg.evaluate('obDone()'), 'mobile: guide can be skipped')
             check(pg.locator('#fab').is_visible(), 'mobile: + button is visible')
-            pg.click('#fab'); pg.wait_for_timeout(200); pg.fill('#qcAmt','1200'); pg.click('#qcUse [data-u=p2]')
+            pg.click('#fab'); pg.wait_for_timeout(200); pg.click('#modal [data-q=cash]'); pg.wait_for_timeout(200); pg.fill('#qcAmt','1200'); pg.click('#qcUse [data-u=p2]')
             pg.screenshot(path=T+'m-qcash.png'); pg.click('#mYes'); pg.wait_for_timeout(500)
             t=pg.evaluate('S.tx[S.tx.length-1]')
             check(t['amount']==-1200 and t['sharedBy']==['p2'], 'mobile: quick cash for one other person')
