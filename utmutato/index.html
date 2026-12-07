@@ -2,6 +2,7 @@
 <html lang="hu">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Útmutató – Háztartási kiadások</title>
 <meta name="description" content="Az első beállítástól a családtagok meghívásáig: hogyan használd a Háztartási kiadások appot, és hogyan töltsd le a kivonatot az OTP, az Erste, a Wise és a Revolut oldalán.">
@@ -239,17 +240,6 @@
     </nav>
   </div>
 </footer>
-<script>
-// Highlights the section being read in the table of contents.
-(() => {
-  const links = [...document.querySelectorAll('.toc a')], map = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
-  if (!('IntersectionObserver' in window)) return;
-  const io = new IntersectionObserver(es => es.forEach(e => {
-    if (!e.isIntersecting) return;
-    links.forEach(a => a.classList.remove('on')); const a = map.get(e.target.id); if (a) a.classList.add('on');
-  }), { rootMargin: '-90px 0px -70% 0px' });
-  document.querySelectorAll('.doc section').forEach(s => io.observe(s));
-})();
-</script>
+<script src="tartalom.js?v=1"></script>
 </body>
 </html>
