@@ -369,6 +369,8 @@ function render() {
   const na = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length || (a.pre && !a.tx && preCands(a).length)).length + trips().filter(tr => tripStatus(tr).open.length).length;
   document.querySelectorAll('[data-badge]').forEach(b => { const v = b.dataset.badge === 'untag' ? n : na; b.hidden = !v; b.textContent = v; });
   const views = { more: vMore, advPre: vAdvPre, year: vYear, trip: vTrip, advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard };
+  // A page that no longer exists (e.g. the old Súgó, remembered from an earlier visit) falls back to Áttekintés.
+  if (typeof views[ui.page] !== 'function') ui.page = 'overview';
   const needsData = ['overview', 'balance', 'categories', 'people', 'regular'].includes(ui.page) && !S.tx.length;
   const wn = document.getElementById('wizNav'); if (wn) wn.hidden = !(S.role === 'admin' && !obDone());
   const fab = document.getElementById('fab'); if (fab) fab.hidden = S.canEdit === false || ui.page === 'welcome' || ui.page === 'advPre';

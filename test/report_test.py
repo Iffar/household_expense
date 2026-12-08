@@ -160,6 +160,9 @@ with sync_playwright() as p:
     check('párja nincs megadva' in pg.inner_text('main') and pg.locator('main a[data-act=internalEdit][data-id=g]').count()==1, 'unpaired row offers choosing its pair')
     pg.click('main [data-act=txSolo][data-v=""]'); pg.wait_for_timeout(200)
 
+    pg.evaluate("ui.page='help'; render()"); pg.wait_for_timeout(300)
+    check(pg.evaluate("ui.page")=='overview', 'a remembered page that no longer exists (Súgó) opens Áttekintés')
+
     # Tranzakciók: category, topic and account filters
     pg.set_viewport_size({'width':1300,'height':900}); pg.evaluate("ui.txF={payer:'',cat:'',acct:'',status:'all',q:'',page:0}; go('tx')"); pg.wait_for_timeout(500)
     cnt = lambda: pg.evaluate("txList().map(t=>t.id).sort().join(',')")
