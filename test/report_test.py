@@ -152,6 +152,14 @@ with sync_playwright() as p:
     check(pg.evaluate("S.tx.find(t=>t.id==='w3').amount")==-3000, 'bulk flip can be undone')
     pg.evaluate("ui.txSel=new Set(); ui.txF.acct=''; S.tx=S.tx.filter(t=>t.accountId!=='wz')")
 
+    # Belső átutalások: only the ones without a pair
+    pg.evaluate("ui.txF={payer:'',cat:'',acct:'',status:'transfers',q:'',page:0}; go('tx')"); pg.wait_for_timeout(400)
+    allT = pg.evaluate("txList().map(t=>t.id).sort().join(',')")
+    pg.click('main [data-act=txSolo][data-v="1"]'); pg.wait_for_timeout(300)
+    check(pg.evaluate("txList().map(t=>t.id).join(',')")=='g' and 'x1' in allT, 'Belső átutalások: Pár nélküliek lists only unpaired ones (%s of %s)' % (pg.evaluate("txList().map(t=>t.id).join(',')"), allT))
+    check('párja nincs megadva' in pg.inner_text('main') and pg.locator('main a[data-act=internalEdit][data-id=g]').count()==1, 'unpaired row offers choosing its pair')
+    pg.click('main [data-act=txSolo][data-v=""]'); pg.wait_for_timeout(200)
+
     # Tranzakciók: category, topic and account filters
     pg.set_viewport_size({'width':1300,'height':900}); pg.evaluate("ui.txF={payer:'',cat:'',acct:'',status:'all',q:'',page:0}; go('tx')"); pg.wait_for_timeout(500)
     cnt = lambda: pg.evaluate("txList().map(t=>t.id).sort().join(',')")

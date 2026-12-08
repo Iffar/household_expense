@@ -798,7 +798,7 @@ function txList() {
   if (F.status === 'shared') list = list.filter(t => (counted(t) && isShared(t)) || keep(t));
   if (F.status === 'personal') list = list.filter(t => (counted(t) && !isShared(t)) || keep(t));
   if (F.status === 'ignored') list = list.filter(t => !counted(t) || keep(t));
-  if (F.status === 'transfers') list = list.filter(t => isInternal(t) || keep(t));
+  if (F.status === 'transfers') list = list.filter(t => (isInternal(t) && (!F.solo || t.pair === '-')) || keep(t));
   if (F.status === 'norate') list = list.filter(t => noRate(t) || keep(t));
   if (F.q) { const q = F.q.toLowerCase(); list = list.filter(t => (t.desc || '').toLowerCase().includes(q) || (t.note || '').toLowerCase().includes(q)); }
   return list.sort((a, b) => b.date.localeCompare(a.date) || (a.desc || '').localeCompare(b.desc || ''));
@@ -824,6 +824,7 @@ function vTx() {
     : empty('Nincs ilyen tétel ebben az időszakban.', '', `<button class="b small" data-act="preset" data-k="tx" data-p="all">Teljes időszak</button><button class="b small" data-go="import">Importálás</button>`);
   return `<h1>Tranzakciók ${helpQ('split')}</h1><p class="lead">A kezdőbetűkkel jelölöd, kik használják: ha többen, közös lesz, és egyenlően oszlik meg. A leírásra kattintva átírhatod, a sor eleji négyzettel egyszerre többet is módosíthatsz.</p>
   <div class="segs scroll" style="margin-bottom:12px">${sts.map(([k, l]) => `<button class="seg ${F.status === k ? 'on' : ''}" data-act="txStatus" data-v="${h(k)}">${l}</button>`).join('')}</div>
+  ${F.status === 'transfers' ? `<div class="row" style="margin:-4px 0 12px"><button class="seg ${F.solo ? '' : 'on'}" data-act="txSolo" data-v="">Mind</button><button class="seg ${F.solo ? 'on' : ''}" data-act="txSolo" data-v="1">Pár nélküliek (${S.tx.filter(t => t.pair === '-' && !isSummary(t) && !incOff(t) && inRange(t.date, ui.from, ui.to)).length})</button><span class="small mute">Pár nélküli: a másik oldala (a másik számlán) nincs a tételek között, vagy nincs hozzákötve.</span></div>` : ''}
   <div class="row txfil" style="margin-bottom:14px">
     <select data-f="payer" aria-label="Ki fizette" class="${F.payer ? 'on' : ''}">${personOpts(F.payer, 'Bárki fizette')}</select>
     <select data-f="cat" aria-label="Kategória" class="${F.cat ? 'on' : ''}">${txCatOpts(F.cat || '')}</select>
@@ -2228,6 +2229,7 @@ M.addEventListener('click', async e => {
       if (k === 'tx') { ui.txF.page = Math.max(0, ui.txF.page + d); ui.keep.clear(); } else if (k === 'cat') ui.catPage = Math.max(0, ui.catPage + d); else ui.pplPage = Math.max(0, ui.pplPage + d);
       render(); M.scrollTop = 0; return;
     }
+    case 'txSolo': ui.txF.solo = !!el.dataset.v; ui.txF.page = 0; ui.keep.clear(); break;
     case 'txClearF': ui.txF = { ...ui.txF, payer: '', cat: '', acct: '', q: '', page: 0 }; ui.keep.clear(); break;
     case 'findTx': if (S.canEdit === false) return; ui.from = ''; ui.to = ''; ui.txF = { payer: '', status: 'all', q: el.dataset.q, page: 0 }; go('tx'); return;
     case 'catTab': ui.catTab = el.dataset.v; break;
