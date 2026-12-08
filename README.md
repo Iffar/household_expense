@@ -14,6 +14,8 @@ Design (v59): "családi pénzkönyv" look (spruce, sage paper, brass accent; Fam
 
 Name and logo (v61): "Otthoni pénzügyek" (short name "Otthoni pénz" under the phone icon). The mark is a brass coin with a spruce roof and door; it is inline SVG in the app and on the landing page, `favicon.svg` at the root, and the PNG icons are full-bleed maskable versions.
 
+Szabályok filters (v73): duplicates (same text), rules with no matching item, rules that always lose to one higher in the list, and who created them.
+
 ## Bemutató és útmutató
 
 The root `index.html` is the landing page (what the app is, privacy, questions) and `utmutato/` the user guide; both use `site/site.css` and the shared fonts. "Kipróbálom mintaadatokkal" stores an invented household (`site/minta.js`, `makeSample()`) as the app's demo data and opens the app in demo mode; someone's own demo data is never overwritten. Screenshots in `site/img/` come from that sample household: `python3 test/site_screens.py` (see the comment at its top).
