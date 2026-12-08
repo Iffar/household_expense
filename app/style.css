@@ -578,3 +578,7 @@ tr.picked td{background:#edf6f1}
   #txQ{flex:1;min-width:0!important}
 }
 @media (min-width:821px){table.txt td:nth-child(4){min-width:190px}}
+
+/* Tranzakciók filters: an active filter is tinted; on phones they share the width */
+.txfil select.on{border-color:var(--leaf);background-color:var(--leaf-t);color:var(--leaf-d);font-weight:600}
+@media (max-width:820px){.txfil select{flex:1 1 40%;min-width:0}.txfil #txQ{flex:1 1 100%;min-width:0!important}}

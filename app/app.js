@@ -7,7 +7,7 @@ const PAGE = 50;           // rows per page in long lists
 const ui = Object.assign({
   page: 'overview', from: '', to: '', balAll: true, scope: 'all', catPath: [], catPage: 0,
   ppl: null, pplCat: null, pplPage: 0,
-  txF: { payer: '', status: 'all', q: '', page: 0 },
+  txF: { payer: '', cat: '', acct: '', status: 'all', q: '', page: 0 },
 }, JSON.parse(localStorage.getItem('hz-ui') || '{}'));
 ui.keep = new Set(); ui.txSel = new Set(); ui.imp = null; ui.showManual = false;
 const saveUi = () => localStorage.setItem('hz-ui', JSON.stringify({ trip: ui.trip, advTab: ui.advTab, page: ui.page, from: ui.from, to: ui.to, balAll: ui.balAll, scope: ui.scope, ppl: ui.ppl, _init: 1 }));
@@ -782,7 +782,7 @@ function vPeople() {
 // ---------- TRANSACTIONS ----------
 function txList() {
   const F = ui.txF;
-  let list = S.tx.filter(t => !isSummary(t) && !incOff(t) && inRange(t.date, ui.from, ui.to) && (!F.payer || t.payer === F.payer));
+  let list = S.tx.filter(t => !isSummary(t) && !incOff(t) && inRange(t.date, ui.from, ui.to) && (!F.payer || t.payer === F.payer) && (!F.acct || t.accountId === F.acct) && catMatch(t, F.cat));
   const keep = t => ui.keep.has(t.id);
   if (F.status === 'untagged') list = list.filter(t => (t.amount < 0 && !t.category) || keep(t));
   if (F.status === 'shared') list = list.filter(t => (counted(t) && isShared(t)) || keep(t));
@@ -793,6 +793,15 @@ function txList() {
   if (F.q) { const q = F.q.toLowerCase(); list = list.filter(t => (t.desc || '').toLowerCase().includes(q) || (t.note || '').toLowerCase().includes(q)); }
   return list.sort((a, b) => b.date.localeCompare(a.date) || (a.desc || '').localeCompare(b.desc || ''));
 }
+// Category filter on Tranzakciók: '' all, '-' no category, 'g:<group>' a whole topic, else one category id (IGNORE = Kihagyva).
+const catMatch = (t, f) => !f || (f === '-' ? t.amount < 0 && !t.category : f.startsWith('g:') ? t.amount < 0 && t.category && t.category !== IGNORE && grpOf(t) === f.slice(2) : t.category === f);
+function txCatOpts(sel) {
+  const o = (v, l) => `<option value="${h(v)}" ${v === sel ? 'selected' : ''}>${h(l)}</option>`;
+  return o('', 'Minden kategória') + o('-', 'Kategória nélkül') + o(IGNORE, 'Kihagyva')
+    + groups().map(g => `<optgroup label="${h(g)}">${o('g:' + g, g + ' (mind)')}${S.categories.filter(c => c.grp === g && c.id !== IGNORE).map(c => o(c.id, c.name)).join('')}</optgroup>`).join('');
+}
+const txAcctOpts = sel => `<option value="">Minden számla</option>` + [...S.accounts, ...(S.tx.some(t => t.accountId === 'manual') ? [{ id: 'manual', name: 'Készpénz, kézi tételek' }] : [])]
+  .map(a => `<option value="${h(a.id)}" ${a.id === sel ? 'selected' : ''}>${h(a.name)}</option>`).join('');
 function vTx() {
   const F = ui.txF, list = txList();
   const pages = Math.max(1, Math.ceil(list.length / PAGE)); if (F.page >= pages) F.page = pages - 1;
@@ -805,10 +814,12 @@ function vTx() {
     : empty('Nincs ilyen tétel ebben az időszakban.', '', `<button class="b small" data-act="preset" data-k="tx" data-p="all">Teljes időszak</button><button class="b small" data-go="import">Importálás</button>`);
   return `<h1>Tranzakciók ${helpQ('split')}</h1><p class="lead">A kezdőbetűkkel jelölöd, kik használják: ha többen, közös lesz, és egyenlően oszlik meg. A leírásra kattintva átírhatod, a sor eleji négyzettel egyszerre többet is módosíthatsz.</p>
   <div class="segs scroll" style="margin-bottom:12px">${sts.map(([k, l]) => `<button class="seg ${F.status === k ? 'on' : ''}" data-act="txStatus" data-v="${h(k)}">${l}</button>`).join('')}</div>
-  <div class="row" style="margin-bottom:14px">
-    <select data-f="payer" aria-label="Ki fizette">${personOpts(F.payer, 'Bárki fizette')}</select>
+  <div class="row txfil" style="margin-bottom:14px">
+    <select data-f="payer" aria-label="Ki fizette" class="${F.payer ? 'on' : ''}">${personOpts(F.payer, 'Bárki fizette')}</select>
+    <select data-f="cat" aria-label="Kategória" class="${F.cat ? 'on' : ''}">${txCatOpts(F.cat || '')}</select>
+    <select data-f="acct" aria-label="Számla" class="${F.acct ? 'on' : ''}">${txAcctOpts(F.acct || '')}</select>
     <input type="search" id="txQ" placeholder="Keresés a leírásban  ( / )" value="${h(F.q)}" style="min-width:220px">
-    <span class="mute small">${list.length} tétel</span><span class="spacer"></span>
+    <span class="mute small">${list.length} tétel</span>${F.payer || F.cat || F.acct || F.q ? '<a class="lnk small" data-act="txClearF">Szűrők törlése</a>' : ''}<span class="spacer"></span>
  <button class="b small" data-act="reapply" title="A szabályok és a banki kategóriák alapján újra besorolja a tételeket. Amit kézzel állítottál be, azt nem írja felül.">Szabályok alkalmazása</button>
   </div>
   ${ui.showManual ? `<div class="card"><h2>Készpénzes vagy kézi tétel</h2><div class="row"><input type="date" id="mDate" value="${h(today())}" aria-label="Dátum"><select id="mPayer" aria-label="Ki fizette">${personOpts((myPerson() || S.people[0] || {}).id)}</select><input type="text" id="mDesc" placeholder="Leírás"><input type="number" id="mAmt" placeholder="Ft" style="width:120px" aria-label="Összeg"><select id="mCat" aria-label="Kategória">${catOpts('')}</select><button class="b p" data-act="addManual">Hozzáadás</button></div></div>` : ''}
@@ -2167,6 +2178,7 @@ M.addEventListener('click', async e => {
       if (k === 'tx') { ui.txF.page = Math.max(0, ui.txF.page + d); ui.keep.clear(); } else if (k === 'cat') ui.catPage = Math.max(0, ui.catPage + d); else ui.pplPage = Math.max(0, ui.pplPage + d);
       render(); M.scrollTop = 0; return;
     }
+    case 'txClearF': ui.txF = { ...ui.txF, payer: '', cat: '', acct: '', q: '', page: 0 }; ui.keep.clear(); break;
     case 'findTx': if (S.canEdit === false) return; ui.from = ''; ui.to = ''; ui.txF = { payer: '', status: 'all', q: el.dataset.q, page: 0 }; go('tx'); return;
     case 'catTab': ui.catTab = el.dataset.v; break;
     case 'accSel': ui.accSel = id; ui.accNew = false; break;
