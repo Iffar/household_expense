@@ -69,7 +69,7 @@ const Parse = (() => {
     const f = re => hdr.findIndex(x => re.test(String(x).toLowerCase()));
     // The day of the purchase (tranzakció időpontja) comes first; the booking date is only the fallback when it is empty.
     const first = (...res) => { for (const re of res) { const i = f(re); if (i >= 0) return i; } return -1; };
-    const date = first(/tranzakció időpont|tranzakció dátum/, /könyvelés dátum|completed date|^date|dátum|date|értéknap|started/);
+    const date = first(/tranzakció időpont|tranzakció dátum/, /könyvelés dátum|completed date|^date|dátum|date|értéknap|started|created on|létrehoz/);
     let date2 = first(/könyvelés dátum/, /értéknap|tranzakció dátum|időpont|started date|completed date/);
     if (date2 === date) date2 = hdr.findIndex((x, i) => i !== date && /dátum|date|időpont|értéknap/i.test(String(x)));
     const amount = f(/^összeg|^amount|összeg|amount|terhelés/);
@@ -79,7 +79,9 @@ const Parse = (() => {
     const cur = f(/deviza|currency|pénznem/);
     const debit = f(/terhelés|debit|money out|kiadás/), credit = f(/jóváírás|credit|money in|bevétel/);
     const bankCat = f(/kategória|category/);
-    const base = { date, date2, amount: -1, debit: -1, credit: -1, flip: false, desc1: d1, desc2: d2, curCol: cur, cur: 'HUF', bankCat };
+    // Wise and some other exports give unsigned amounts with a separate direction column (IN / OUT / NEUTRAL).
+    const dirCol = f(/^(direction|irány|irany)$/);
+    const base = { date, date2, amount: -1, debit: -1, credit: -1, flip: false, desc1: d1, desc2: d2, curCol: cur, cur: 'HUF', bankCat, dirCol };
     if (debit >= 0 && credit >= 0 && debit !== credit) return { ...base, mode: 'split', debit, credit };
     return { ...base, mode: 'single', amount };
   }

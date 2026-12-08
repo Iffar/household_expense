@@ -924,6 +924,7 @@ function vImport() {
       <tr><td>Összeg</td><td><button class="seg ${M.mode === 'single' ? 'on' : ''}" data-act="mMode" data-v="single">egy oszlopban</button><button class="seg ${M.mode === 'split' ? 'on' : ''}" data-act="mMode" data-v="split">külön terhelés / jóváírás</button></td></tr>
       ${M.mode === 'single' ? `<tr><td></td><td><select data-m="amount">${colOpts(M.amount)}</select> <label class="small"><input type="checkbox" id="mFlip" ${M.flip ? 'checked' : ''}> a kiadás pozitív számként szerepel</label></td></tr>`
         : `<tr><td>Terhelés (kiadás)</td><td><select data-m="debit">${colOpts(M.debit)}</select></td></tr><tr><td>Jóváírás (bevétel)</td><td><select data-m="credit">${colOpts(M.credit)}</select></td></tr>`}
+      <tr><td>Irány</td><td><select data-m="dirCol">${colOpts(M.dirCol ?? -1)}</select> <span class="small mute">(ha külön oszlop mondja meg, hogy bejövő vagy kimenő, pl. Wise: IN / OUT)</span></td></tr>
       <tr><td>Leírás</td><td><select data-m="desc1">${colOpts(M.desc1)}</select> + <select data-m="desc2">${colOpts(M.desc2)}</select></td></tr>
       <tr><td>Bank kategóriája</td><td><select data-m="bankCat">${colOpts(M.bankCat ?? -1)}</select> <span class="small mute">(ha a kivonatban van ilyen oszlop)</span></td></tr>
       <tr><td>Pénznem</td><td><select data-m="curCol">${colOpts(M.curCol)}</select> vagy mindig <select id="mCur">${['HUF', ...Object.keys(rates())].map(c => `<option ${c === M.cur ? 'selected' : ''}>${c}</option>`).join('')}</select></td></tr>
@@ -936,7 +937,7 @@ function vImport() {
     <p class="small mute">Kihagyva: ${prev.bad} sor, amelyben nincs érvényes dátum vagy összeg, vagy visszavont fizetés.</p>
     ${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').length ? `<p class="note warn small">Nem forintos tételek is vannak (${h([...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').join(', '))}), ezeket átváltom. Ha a számla valójában forintos, állítsd a pénznemet HUF-ra.</p>` : ''}`}
     <table class="small">${prev.add.slice(0, 8).map(t => `<tr><td>${fdate(t.date)}</td><td>${h(dsc(t))}</td><td class="n">${t.amount.toLocaleString('hu-HU')} ${h(t.currency)}</td></tr>`).join('')}</table>
-    <div class="row" style="margin-top:12px"><button class="b p" data-act="doImport" ${prev.err || !prev.add.length ? 'disabled' : ''}>${prev.add.length ? prev.add.length + ' tétel importálása' : 'Nincs új tétel'}</button><button class="b" data-act="cancelImport">Mégse</button></div></div>`;
+    <div class="row" style="margin-top:12px">${prev.fix && prev.fix.length ? `<p class="note small">${prev.fix.length} korábban importált tétel fordított előjellel van meg (pl. bejövő pénz költésként). Importáláskor kijavítom őket, nem veszem fel újra.</p>` : ''}${prev.conv ? `<p class="small mute">${prev.conv} pénzváltás (NEUTRAL) a számlán belül: ezek nem költések, kihagyom.</p>` : ''}<button class="b p" data-act="doImport" ${prev.err || (!prev.add.length && !(prev.fix || []).length) ? 'disabled' : ''}>${prev.add.length ? prev.add.length + ' tétel importálása' : (prev.fix || []).length ? prev.fix.length + ' tétel javítása' : 'Nincs új tétel'}</button><button class="b" data-act="cancelImport">Mégse</button></div></div>`;
   }
   return out;
 }
@@ -955,7 +956,7 @@ function importHistory() {
 function dupWarn(prev) {
   const I = ui.imp, out = [];
   const before = (S.settings.imports || []).find(x => x.acct === I.acct && x.file === I.fileName && S.tx.some(t => t.imp === x.id));
-  if (!prev.add.length && prev.dup) out.push(`<p class="note warn"><b>Ezt a kivonatot már importáltad.</b> Mind a ${prev.dup} tétele megvan ezen a számlán, ezért nincs mit felvenni.</p>`);
+  if (!prev.add.length && prev.dup && !(prev.fix || []).length) out.push(`<p class="note warn"><b>Ezt a kivonatot már importáltad.</b> Mind a ${prev.dup} tétele megvan ezen a számlán, ezért nincs mit felvenni.</p>`);
   else if (before) out.push(`<p class="note sun small">Ilyen nevű fájlt már importáltál ide (${fdate(Parse.ymd(new Date(before.at)))}). A már meglévő ${prev.dup} tételt kihagyom, csak az újakat veszem fel.</p>`);
   const [oa, n] = Object.entries(prev.elsewhere || {}).sort((a, b) => b[1] - a[1])[0] || [];
   if (n && n >= Math.max(2, prev.add.length / 2)) out.push(`<p class="note warn"><b>Rossz számlát választottál?</b> ${n} tétel már megvan a(z) „${h((acct(oa) || {}).name || '')}” számlán. Ha ez annak a kivonata, kattints a Mégse gombra, válaszd ki azt a számlát, és töltsd be újra a fájlt.</p>`);
@@ -970,13 +971,16 @@ function buildImport() {
   const have = {}; S.tx.filter(t => t.accountId === I.acct).forEach(t => { const k = key(t); have[k] = (have[k] || 0) + 1; });
   const other = {}; S.tx.filter(t => t.accountId !== I.acct && !isSummary(t)).forEach(t => { other[key(t)] = t.accountId; });
   const elsewhere = {};
-  const seen = {}, add = []; let dup = 0, bad = 0, closed = 0;
+  const seen = {}, add = [], fix = []; let dup = 0, bad = 0, closed = 0, conv = 0;
+  const mine = S.tx.filter(t => t.accountId === I.acct && !isSummary(t));
   const stCol = (I.rows[I.hr] || []).findIndex(x => /^(state|állapot|status|státusz)$/i.test(String(x).trim()));
   for (const r of I.rows.slice(I.hr + 1)) {
-    if (stCol >= 0 && /revert|declin|fail|pending|cancel|elutas|visszavon|függő/i.test(String(r[stCol]))) { bad++; continue; }
+    if (stCol >= 0 && /revert|declin|fail|pending|cancel|elutas|visszavon|függő|törölv|megszakítv/i.test(String(r[stCol]))) { bad++; continue; }
     const date = Parse.date(r[M.date]) || ((M.date2 ?? -1) >= 0 ? Parse.date(r[M.date2]) : null);
     let amt;
-    if (M.mode === 'single') { amt = Parse.amount(r[M.amount]); if (amt != null && M.flip) amt = -amt; }
+    const dir = (M.dirCol ?? -1) >= 0 ? dirOf(r[M.dirCol]) : '';
+    if (dir === 'neutral') { conv++; continue; }
+    if (M.mode === 'single') { amt = Parse.amount(r[M.amount]); if (amt != null && dir) amt = dir === 'in' ? Math.abs(amt) : -Math.abs(amt); else if (amt != null && M.flip) amt = -amt; }
     else { const d = M.debit >= 0 ? Parse.amount(r[M.debit]) : null, c = M.credit >= 0 ? Parse.amount(r[M.credit]) : null; amt = d ? -Math.abs(d) : c ? Math.abs(c) : null; }
     if (!date || amt == null || amt === 0) { bad++; continue; }
     if (archiveOf(date.slice(0, 4))) { closed++; continue; }
@@ -985,13 +989,17 @@ function buildImport() {
     const t = { id: uid(), imp: I.batch, accountId: I.acct, payer: a.owner, date, amount: Math.round(amt * 100) / 100, currency: cur, desc, category: null, sharedBy: null, bankCat: (M.bankCat ?? -1) >= 0 ? String(r[M.bankCat] ?? '').trim() : '' };
     const k = key(t); seen[k] = (seen[k] || 0) + 1;
     if (seen[k] <= (have[k] || 0)) { dup++; continue; }
+    // With a direction column the sign is certain: the same item imported earlier with the wrong sign (e.g. a Wise top-up read
+    // as spending) gets its sign fixed instead of being added again. Without one, a refund could look the same, so nothing is touched.
+    const kf = key({ ...t, amount: -t.amount }), wrong = dir && mine.find(x => key(x) === kf && !fix.some(f => f.id === x.id));
+    if (wrong) { fix.push({ id: wrong.id, amount: t.amount }); continue; }
     // Items imported earlier with the other date column (booking date instead of transaction date) are duplicates too.
     const alt = (M.date2 ?? -1) >= 0 ? Parse.date(r[M.date2]) : null;
     if (alt && alt !== date) { const k2 = key({ ...t, date: alt }); seen['~' + k2] = (seen['~' + k2] || 0) + 1; if (seen['~' + k2] <= (have[k2] || 0)) { dup++; continue; } }
     if (other[k]) elsewhere[other[k]] = (elsewhere[other[k]] || 0) + 1;
     add.push(t);
   }
-  return { add, dup, bad, closed, elsewhere };
+  return { add, dup, bad, closed, elsewhere, fix, conv };
 }
 async function onFile(file) {
   const sel = document.getElementById('impAcct'); if (!sel) return;
@@ -1007,6 +1015,7 @@ async function onFile(file) {
     if (known) { const hd = (rows[hr] || []).map(x => lc(x)), ti = hd.findIndex(x => /tranzakció időpont|tranzakció dátum/.test(x)); if (ti >= 0 && /könyvelés/.test(hd[map.date] || '')) { map.date2 = map.date; map.date = ti; } }
     if (!map) map = Parse.guessMap(rows[hr] || []);
     else if (map.bankCat === undefined) map.bankCat = Parse.guessMap(rows[hr] || []).bankCat;
+    if (map.dirCol === undefined) map.dirCol = Parse.guessMap(rows[hr] || []).dirCol;
     if (!known && ['Wise', 'Revolut'].includes(a.bank) && map.curCol < 0) map.cur = 'EUR';
     if (map.date2 === undefined) map.date2 = Parse.guessMap(rows[hr] || []).date2;
     // OTP / Erste: the amount is always in the account's currency (HUF); "Devizanem" is only the card's original currency
@@ -1015,8 +1024,17 @@ async function onFile(file) {
   } catch (e) { toast('Nem sikerült beolvasni a fájlt: ' + e.message, true); }
   render();
 }
+const dirOf = v => { const x = lc(String(v ?? '').trim()); return /^(in|be|bejövő|bejovo|credit|jóváírás)\b/.test(x) ? 'in' : /^(out|ki|kimenő|kimeno|debit|terhelés)\b/.test(x) ? 'out' : /^(neutral|semleges)/.test(x) ? 'neutral' : ''; };
+// A sign fix turns spending into incoming money (or back): category and split go too, they meant something else.
+async function fixSigns(list) {
+  const ch = list.map(f => { const t = S.tx.find(x => x.id === f.id); if (!t) return null; t.amount = f.amount; const c = { id: t.id, amount: t.amount };
+    if (t.amount > 0 && t.category && t.catSrc !== 'manual') { t.category = null; t.sharedBy = null; t.splitSrc = ''; t.catSrc = ''; Object.assign(c, { category: null, sharedBy: null, splitSrc: '', catSrc: '' }); } return c; }).filter(Boolean);
+  if (ch.length) await call('updateTxMany', ch);
+}
 async function doImport() {
-  const I = ui.imp; I.batch = 'imp' + uid(); const p = buildImport(); if (p.err || !p.add.length) return;
+  const I = ui.imp; I.batch = 'imp' + uid(); const p = buildImport(); if (p.err || (!p.add.length && !p.fix.length)) return;
+  if (p.fix.length) await fixSigns(p.fix);
+  if (!p.add.length) { const a = acct(I.acct); a.mapping = { sig: (I.rows[I.hr] || []).join('|'), map: { ...I.map } }; await call('saveColl', 'accounts', S.accounts); ui.imp = { acct: I.acct, msg: `<b>${p.fix.length} korábban importált tétel irányát javítottam</b> (bejövő vagy kimenő). Új tétel nem volt a fájlban.` }; render(); return; }
   const n = applyRules(p.add).length; applyNoteRules(p.add);
   await call('addTx', p.add);
   S.tx.push(...p.add);
@@ -1028,7 +1046,7 @@ async function doImport() {
   const left = p.add.filter(t => !t.category).length;
   const nPre = advPres().filter(a => preCands(a).length).length;
   const advMsg = (nPre ? ` ${nPre} előre felvitt szétosztott számlához találtam illő banki tételt: <a class="lnk" data-go="advances" data-tab="bills">összekötöm</a>.` : '') + (nAdv ? ` ${nAdv} tételt egy szabály megelőlegezésnek jelölt, ezeket a <a class="lnk" data-go="advances" data-tab="bills">Baráti elszámolások</a> oldalon ellenőrizheted.` : '');
-  ui.imp = { acct: I.acct, msg: `<b>${p.add.length} tétel importálva</b> ide: „${h(a.name)}”. Ebből ${n} magától kategóriát kapott.${left ? ` ${left} vár besorolásra. <a class="lnk" data-act="reviewUntagged">Átnézem</a>` : ''}${advMsg} Jöhet a következő fájl.` };
+  ui.imp = { acct: I.acct, msg: `<b>${p.add.length} tétel importálva</b> ide: „${h(a.name)}”.${p.fix.length ? ` ${p.fix.length} korábban importált tétel irányát javítottam.` : ''} Ebből ${n} magától kategóriát kapott.${left ? ` ${left} vár besorolásra. <a class="lnk" data-act="reviewUntagged">Átnézem</a>` : ''}${advMsg} Jöhet a következő fájl.` };
   const sure = transferCandidates().filter(x => x.sure).map(x => x.t);
   if (sure.length) { await markInternal(sure); ui.imp.msg += ` ${sure.length} saját számlák közötti átutalást felismertem, ezek nem számítanak költésnek.`; }
   const maybe = transferCandidates().length;
@@ -2617,6 +2635,16 @@ M.addEventListener('input', e => {
 
 const HUF_BANKS = ['OTP', 'Erste'];
 // One-time repair: earlier imports took OTP/Erste "Devizanem" as the amount's currency, although the amount is already in HUF.
+// One-time repair: Wise exports give unsigned amounts, so with "a kiadás pozitív" a top-up ("Pénz hozzáadva" / "Money added") became spending.
+async function repairTopups() {
+  if (!S || S.role === 'viewer') return;
+  const wise = new Set(S.accounts.filter(a => a.bank === 'Wise').map(a => a.id));
+  const bad = S.tx.filter(t => wise.has(t.accountId) && t.amount < 0 && /^(pénz hozzáadva|money added|added money)$/i.test((t.bankCat || '').trim()));
+  if (!bad.length) return;
+  await fixSigns(bad.map(t => ({ id: t.id, amount: -t.amount })));
+  toast(`${bad.length} Wise feltöltést („Pénz hozzáadva”) bejövő pénzre javítottam, eddig költésként szerepeltek.`);
+  render();
+}
 async function repairCurrencies() {
   if (!S || S.role === 'viewer') return;
   const ids = new Set(S.accounts.filter(a => HUF_BANKS.includes(a.bank)).map(a => a.id));
@@ -2761,7 +2789,7 @@ async function enter() {
   try { await reload(); } finally { opening = false; }
   if (S.me && S.me.emailAddress) localStorage.setItem('hz-email', S.me.emailAddress);
   if (DB && DB.tag && !S.demo) DB.tag();
-  repairCurrencies().catch(() => {});
+  repairCurrencies().catch(() => {}); repairTopups().catch(() => {});
   updateFx().catch(() => {});
   if (!ui._init) { [ui.from, ui.to] = presetRange('thisM'); ui._init = 1; }
   if (!S.tx.length && !S.accounts.length) ui.page = 'overview';

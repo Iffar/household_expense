@@ -117,6 +117,26 @@ with sync_playwright() as p:
     check('Dávid fizette' in pg.inner_text('main'), 'friend-paid trip item listed in the report with who paid it')
     pg.evaluate("S.settings.trips=[]; S.tx=S.tx.filter(t=>!['t1a','t2a','t2s','t3a'].includes(t.id))")
 
+    # Wise: unsigned amounts with a Direction column (IN / OUT / NEUTRAL)
+    pg.evaluate('''(async()=>{S.accounts.push({id:'wz',name:'Teszt Wise',bank:'Wise',owner:'p1'});
+      S.tx.push({id:'w0',date:'2026-11-30',payer:'p1',accountId:'wz',desc:'Teszt Elek',amount:-19857,currency:'HUF',category:null,sharedBy:null,splitSrc:'',catSrc:'',bankCat:'Pénz hozzáadva',deleted:false,huf:null,pair:'',note:''},
+        {id:'w1',date:'2026-11-29',payer:'p1',accountId:'wz',desc:'Barát Béla',amount:-5000,currency:'HUF',category:null,sharedBy:null,splitSrc:'',catSrc:'',bankCat:'Pénz érkezett',deleted:false,huf:null,pair:'',note:''});
+      await repairTopups();})()'''); pg.wait_for_timeout(300)
+    check(pg.evaluate("S.tx.find(t=>t.id==='w0').amount")==19857, 'one-time repair: a Wise top-up stored as spending becomes incoming money')
+    hdr = ['ID','Status','Direction','Created on','Finished on','Source name','Source amount (after fees)','Source currency','Target name','Target amount (after fees)','Target currency','Category']
+    rows = [hdr,
+      ['1','COMPLETED','OUT','2026-12-02 10:00:00','2026-12-02 10:00:01','Teszt Elek','1900','HUF','Amazon Prime Video','1900','HUF','Vásárlás'],
+      ['2','COMPLETED','IN','2026-11-29 09:00:00','2026-11-29 09:00:01','Barát Béla','5000','HUF','Teszt Elek','5000','HUF','Pénz érkezett'],
+      ['3','COMPLETED','NEUTRAL','2026-11-28 09:00:00','2026-11-28 09:00:01','Teszt Elek','100','EUR','Teszt Elek','39000','HUF','Átváltás'],
+      ['4','CANCELLED','OUT','2026-11-27 09:00:00','','Teszt Elek','777','HUF','Bolt','777','HUF','Vásárlás']]
+    r = pg.evaluate("(rows)=>{const m=Parse.guessMap(rows[0]);m.flip=true;ui.imp={acct:'wz',rows,hr:0,map:m,fileName:'wise.csv'};const p=buildImport();return {dir:m.dirCol,add:p.add.map(t=>[t.desc,t.amount]),fix:p.fix,conv:p.conv,bad:p.bad}}", rows)
+    check(r['dir']==2, 'Wise Direction column found (%s)' % r['dir'])
+    check([a for a in r['add'] if a[1]==-1900] and r['conv']==1 and r['bad']==1, 'OUT is spending, NEUTRAL conversion and cancelled rows skipped: %s' % r)
+    check(r['fix']==[{'id':'w1','amount':5000}] and not [a for a in r['add'] if abs(a[1])==5000], 'IN imported earlier as spending gets its sign fixed, not added again: %s' % r)
+    pg.evaluate("doImport()"); pg.wait_for_timeout(500)
+    check(pg.evaluate("S.tx.find(t=>t.id==='w1').amount")==5000, 'after import the wrong sign is fixed')
+    pg.evaluate("ui.imp=null; S.tx=S.tx.filter(t=>t.accountId!=='wz')")
+
     # Tranzakciók: category, topic and account filters
     pg.set_viewport_size({'width':1300,'height':900}); pg.evaluate("ui.txF={payer:'',cat:'',acct:'',status:'all',q:'',page:0}; go('tx')"); pg.wait_for_timeout(500)
     cnt = lambda: pg.evaluate("txList().map(t=>t.id).sort().join(',')")
