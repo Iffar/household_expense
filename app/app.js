@@ -323,7 +323,7 @@ document.getElementById('tabbar').addEventListener('click', e => { const a = e.t
 // Kimutatások: one menu item, the report pages are tabs inside it.
 const REPORT_TABS = [['overview', 'Áttekintés'], ['categories', 'Témák'], ['people', 'Személyek'], ['regular', 'Rendszeres'], ['year', 'Éves']];
 const REPORT_PAGES = [...REPORT_TABS.map(x => x[0]), 'balance'];
-const navOf = pg => REPORT_PAGES.includes(pg) ? 'overview' : ({ advPre: 'advances', trip: 'advances', setPeople: 'more', accts: 'more', setCats: 'more', setData: 'more', help: 'more', welcome: 'more', import: 'more' }[pg] || pg);
+const navOf = pg => REPORT_PAGES.includes(pg) ? 'overview' : ({ advPre: 'advances', trip: 'advances', setPeople: 'more', accts: 'more', setCats: 'more', setData: 'more', welcome: 'more', import: 'more' }[pg] || pg);
 const reportTabs = () => `<div class="reptabs" role="tablist">${REPORT_TABS.map(([k, l]) => `<button role="tab" aria-selected="${h(ui.page === k || (k === 'overview' && ui.page === 'balance'))}" class="rtab ${ui.page === k || (k === 'overview' && ui.page === 'balance') ? 'on' : ''}" data-go="${h(k)}">${l}</button>`).join('')}</div>`;
 // "Több" on phones: everything that is not in the bottom bar.
 function vMore() {
@@ -331,7 +331,7 @@ function vMore() {
   return `<h1>Több</h1>
   <div class="morelist">${it('import', 'import', 'Importálás', 'Bankkivonat betöltése', 'edit-only')}</div>
   <h2 class="secth">Beállítások</h2>
-  <div class="morelist">${S.role === 'admin' && !obDone() ? it('welcome', 'welcome', 'Első lépések', 'A háztartás beállítása lépésenként') : ''}${it('setPeople', 'setPeople', 'Személyek és meghívás', 'Ki tartozik a háztartásba, ki látja', 'edit-only admin-only')}${it('accts', 'accts', 'Számlák', 'Kártyák és bankszámlák', 'edit-only')}${it('setCats', 'setCats', 'Kategóriák és szabályok', 'Mi minek számít, automatikus besorolás', 'edit-only admin-only')}${it('setData', 'setData', 'Általános', 'Háztartás neve, adatok, archívum')}${it('help', 'help', 'Súgó', 'Hogyan működik')}</div>
+  <div class="morelist">${S.role === 'admin' && !obDone() ? it('welcome', 'welcome', 'Első lépések', 'A háztartás beállítása lépésenként') : ''}${it('setPeople', 'setPeople', 'Személyek és meghívás', 'Ki tartozik a háztartásba, ki látja', 'edit-only admin-only')}${it('accts', 'accts', 'Számlák', 'Kártyák és bankszámlák', 'edit-only')}${it('setCats', 'setCats', 'Kategóriák és szabályok', 'Mi minek számít, automatikus besorolás', 'edit-only admin-only')}${it('setData', 'setData', 'Általános', 'Háztartás neve, adatok, archívum')}<a class="moreit" href="${GUIDE}" target="_blank" rel="noopener">${icon('help')}<span><b>Útmutató</b><span class="sub">Hogyan működik, lépésről lépésre</span></span></a></div>
   <div class="morelist">${S.demo ? '' : `<a class="moreit" data-act="hhSwitch">${icon('switch')}<span><b>Másik háztartás</b><span class="sub">${h(S.title || '')}</span></span></a><a class="moreit" data-act="refresh">${icon('refresh')}<span><b>Frissítés</b><span class="sub">Friss adatok betöltése a táblázatból</span></span></a>`}</div>`;
 }
 // The "Új" button: the three ways to add money, one tap away.
@@ -368,7 +368,7 @@ function render() {
   const n = S.tx.filter(t => t.amount < 0 && !t.category).length;
   const na = (S.settings.advances || []).filter(a => a.auto || advOpen(a).length || (a.pre && !a.tx && preCands(a).length)).length + trips().filter(tr => tripStatus(tr).open.length).length;
   document.querySelectorAll('[data-badge]').forEach(b => { const v = b.dataset.badge === 'untag' ? n : na; b.hidden = !v; b.textContent = v; });
-  const views = { more: vMore, advPre: vAdvPre, year: vYear, trip: vTrip, advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard, help: vHelp };
+  const views = { more: vMore, advPre: vAdvPre, year: vYear, trip: vTrip, advances: vAdvances, regular: vRegular, overview: vOverview, balance: vBalance, categories: vCategories, people: vPeople, tx: vTx, import: vImport, setPeople: vSetPeople, setCats: vSetCats, accts: vAccts, setData: vSetData, welcome: vWizard };
   const needsData = ['overview', 'balance', 'categories', 'people', 'regular'].includes(ui.page) && !S.tx.length;
   const wn = document.getElementById('wizNav'); if (wn) wn.hidden = !(S.role === 'admin' && !obDone());
   const fab = document.getElementById('fab'); if (fab) fab.hidden = S.canEdit === false || ui.page === 'welcome' || ui.page === 'advPre';
@@ -464,7 +464,7 @@ function vWizard() {
     <div class="steps"><span class="n">1</span><span>A <a class="lnk" data-go="tx">Tranzakciók</a> oldalon add meg a besorolatlan tételek kategóriáját, és hogy kik használják. A <b>Megjegyez</b> gombbal szabály lesz belőle, így legközelebb magától megy.</span>
     <span class="n">2</span><span>A <a class="lnk" data-go="setCats">Kategóriák és szabályok</a> oldalon beállíthatod, melyik kategória alapból kié (például a közművek mindenkié).</span>
     <span class="n">3</span><span>A <a class="lnk" data-go="setPeople">Személyek és meghívás</a> oldalon meghívhatod a családot, hogy ők is lássák vagy töltsék a kiadásokat.</span>
-    <span class="n">4</span><span>Ha elakadsz, a <a class="lnk" data-go="help">Súgó</a> mindent elmagyaráz, és az oldalak címe melletti <b>?</b> is oda visz.</span></div>`;
+    <span class="n">4</span><span>Ha elakadsz, az oldalak címe melletti <b>?</b> röviden elmagyarázza, mi mire való, a teljes <a class="lnk" href="${GUIDE}" target="_blank" rel="noopener">Útmutató</a> pedig lépésről lépésre végigvezet.</span></div>`;
   const last = step === WIZ.length - 1;
   return `<h1>Első lépések</h1><p class="lead">Négy rövid lépés, és kész a háztartásod. Bármikor abbahagyhatod: legközelebb innen folytatod.</p>${bar}
   <div class="card">${body}
@@ -510,7 +510,7 @@ async function quickCash() {
 }
 
 // ---------- HELP ----------
-const helpQ = sec => `<a class="helpq" data-act="help" data-s="${h(sec)}" title="Súgó ehhez" aria-label="Súgó ehhez" role="button" tabindex="0">?</a>`;
+const helpQ = sec => `<a class="helpq" data-act="help" data-s="${h(sec)}" title="Mit jelent ez?" aria-label="Mit jelent ez?" role="button" tabindex="0">?</a>`;
 const HELP = [
   ['start', 'Hogyan működik?', `<p>Az app a bankkivonatokból összegyűjti, ki mire költött, és kiszámolja, ki mennyit fizetett a közös dolgokból. Az adatok egy Google-táblázatban vannak, a te Google Drive-odon: az app csak azt a táblázatot látja, amit ő maga hozott létre, vagy amit megnyitottál vele.</p>
     <p>A menete: felveszed a személyeket és a kártyákat, betöltöd a kivonatokat, besorolod a tételeket (kategória, és hogy kik használják), és a kimutatások maguktól elkészülnek. Az <b>Első lépések</b> bevezető végigvezet ezen, az <b>Általános</b> oldalról újra megnyithatod.</p>`],
@@ -546,10 +546,15 @@ const HELP = [
   ['archive', 'Év lezárása', `<p>Ha egy év már lezárult, az <b>Általános</b> oldalon átteheted a tételeit egy külön archív táblázatba, így a fő táblázat gyors marad. A kimutatásokban az év havi összesítőként megmarad, és bármikor újranyithatod.</p>`],
   ['fx', 'Devizás tételek', `<p>Az euróban vagy más devizában fizetett tételek forintértékét az app egyszer, a tétel saját napjának hivatalos (EKB) árfolyamán rögzíti, és később sem számolja át. Ehhez csak a devizanemet és a dátumot kérdezi le, más adatot nem küld el. Ha egy napra nincs árfolyam, a tételre kattintva te is megadhatod.</p>`],
 ];
-function vHelp() {
-  return `<h1>Súgó</h1><p class="lead">Rövid magyarázat az app minden részéhez. Az oldalak címe mellett lévő <b>?</b> ide hoz, a megfelelő részhez.</p>
-  <div class="card helptoc">${HELP.map(([k, t]) => `<a class="lnk" data-act="help" data-s="${h(k)}">${t}</a>`).join('')}</div>
-  ${HELP.map(([k, t, b]) => `<section class="card helps" id="h-${k}"><h2>${t}</h2>${b}</section>`).join('')}`;
+// The "?" next to a page title opens that part of the help in a small window; the full guide is a separate page (Útmutató).
+const GUIDE = '../utmutato/';
+const GUIDE_AT = { start: 'tartalom', import: 'kivonat', cats: 'besorolas', split: 'besorolas', rules: 'besorolas', bankcat: 'besorolas', incoming: 'besorolas', transfer: 'besorolas',
+  balance: 'ki-kovetkezik', units: 'ki-kovetkezik', advances: 'baratok', trips: 'baratok', cash: 'keszpenz', roles: 'meghivas', regular: 'kimutatasok', fx: 'kimutatasok', archive: 'adatok' };
+async function helpPop(sec) {
+  const x = HELP.find(([k]) => k === sec) || HELP[0];
+  const p = modal(x[1], `<div class="helppop">${x[2]}</div><p class="small" style="margin-bottom:0"><a class="lnk" href="${GUIDE}#${h(GUIDE_AT[x[0]] || 'tartalom')}" target="_blank" rel="noopener">Bővebben az útmutatóban</a></p>`, 'Értem');
+  const no = document.getElementById('mNo'); if (no) no.remove();
+  await p;
 }
 
 // ---------- OVERVIEW ----------
@@ -2445,7 +2450,7 @@ M.addEventListener('click', async e => {
     case 'unitDel': { const old = S.settings.units || []; await saveUnits(old.filter(u => u.id !== id)); toast('Kassza törölve, a tagjai külön kasszára kerültek.', { action: { label: 'Visszavonás', fn: async () => { await saveUnits(old); render(); } } }); break; }
     case 'unitToggle': { const p = el.dataset.p, on = ((S.settings.units || []).find(u => u.id === id) || { members: [] }).members.includes(p);
       await saveUnits((S.settings.units || []).map(u => u.id === id ? { ...u, members: on ? u.members.filter(x => x !== p) : [...u.members, p] } : { ...u, members: (u.members || []).filter(x => x !== p) })); break; }
-    case 'help': { ui.page = 'help'; render(); const sec = document.getElementById('h-' + el.dataset.s); if (sec) { sec.scrollIntoView({ block: 'start' }); sec.classList.add('flash'); } else document.getElementById('main').scrollTop = 0; return; }
+    case 'help': await helpPop(el.dataset.s); return;
     case 'wizGo': await setOb({ step: +el.dataset.v }); break;
     case 'wizStep': await setOb({ step: Math.max(0, (ob().step || 0) + +el.dataset.d) }); document.getElementById('main').scrollTop = 0; break;
     case 'wizSkip': await setOb({ done: true }); toast('A bevezetőt az Általános oldalon bármikor újra megnyithatod.'); go('overview'); return;

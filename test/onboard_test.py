@@ -53,9 +53,10 @@ with sync_playwright() as p:
             # help links
             pg.click('[data-page=setCats]'); pg.wait_for_timeout(300); pg.click('[data-act=catTab][data-v=rules]'); pg.wait_for_timeout(200)
             pg.click('main h1 .helpq'); pg.wait_for_timeout(400)
-            check(pg.evaluate("document.querySelector('[data-page=help]').classList.contains('on')") and pg.locator('#h-rules').is_visible(), 'the ? next to a title opens the matching help section')
-            check(pg.locator('main section.helps').count()>=12, 'help page has all sections')
-            pg.screenshot(path=T+'help.png')
+            check(pg.locator('#modal .helppop').is_visible() and 'Szabályok' in pg.inner_text('#modal'), 'the ? opens that part of the help in a popup')
+            check(pg.locator('#modal a[href^="../utmutato/#besorolas"]').count()==1 and pg.locator('#mNo').count()==0, 'popup links to the matching part of the guide, one button')
+            check(pg.locator('#side a[href="../utmutato/"]').count()==1 and pg.locator('[data-page=help]').count()==0, 'menu: Útmutató instead of Súgó')
+            pg.screenshot(path=T+'help.png'); pg.click('#mYes'); pg.wait_for_timeout(300)
             pg.click('[data-page=setData]'); pg.wait_for_timeout(300); pg.click('main [data-act=wizReopen]'); pg.wait_for_timeout(300)
             check(pg.locator('main ol.wiz').count()==1, 'guide can be reopened from Általános')
         else:

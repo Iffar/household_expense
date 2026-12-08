@@ -51,9 +51,9 @@ body{margin:0;font:15px/1.55 var(--text);background:var(--paper);color:var(--ink
 #side .brand .hh.off:hover span{text-decoration:none}
 #side .navmain{margin-top:68px}
 #side .sec{font:600 12.5px var(--text);color:#7f9a8e;padding:20px 12px 6px}
-#side a[data-page]{position:relative;display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:var(--r-ctl);cursor:pointer;color:var(--sp-ink);text-decoration:none;margin:1px 0;font-size:14.5px;transition:background .15s,color .15s}
+#side a[data-page],#side a.ext{position:relative;display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:var(--r-ctl);cursor:pointer;color:var(--sp-ink);text-decoration:none;margin:1px 0;font-size:14.5px;transition:background .15s,color .15s}
 #side .navmain a[data-page]{font-size:15.5px;padding:11px 12px;font-weight:600}
-#side a[data-page]:hover{background:var(--spruce2);color:#fff}
+#side a[data-page]:hover,#side a.ext:hover{background:var(--spruce2);color:#fff}
 #side a[data-page].on{background:var(--spruce3);color:#fff;font-weight:700}
 #side a[data-page].on::before{content:"";position:absolute;left:-12px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:var(--brass)}
 #side a[data-page][hidden]{display:none}
@@ -436,9 +436,9 @@ ol.wiz li.ok .n{background:var(--leaf-t);color:var(--leaf)}
 /* ---- help ---- */
 .helpq{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--line);font:700 14px var(--text);color:var(--mute);vertical-align:middle;cursor:pointer;text-decoration:none;margin-left:6px}
 .helpq:hover{border-color:var(--leaf);color:var(--leaf)}
-.helptoc{display:flex;flex-wrap:wrap;gap:6px 18px}
-.helps{scroll-margin-top:70px;max-width:760px}
-.helps p,.helps li{line-height:1.6}
+.helppop{max-height:60vh;overflow:auto}
+.helppop p,.helppop li{line-height:1.6}
+.helppop p:first-child{margin-top:0}
 .helps.flash{animation:hflash 1.6s ease}
 @keyframes hflash{0%{box-shadow:0 0 0 3px var(--brass)}100%{box-shadow:0 0 0 0 transparent}}
 
