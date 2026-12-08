@@ -525,7 +525,7 @@ with sync_playwright() as p:
     pg.click(f'main [data-act=tripSplit][data-i="{iid}"]'); pg.wait_for_timeout(200); pg.click('#modal [data-m=eq]'); pg.wait_for_timeout(100)
     for k in pg.evaluate("[...document.querySelectorAll('#modal [data-k]:not(.on)')].map(b=>b.dataset.k)"): pg.click(f'#modal [data-k="{k}"]')
     pg.click('#mYes'); pg.wait_for_timeout(500)
-    check(pg.evaluate("Math.round(val(S.tx.find(t=>t.id==='tr1'))+val(S.tx.find(t=>t.id==='tr2')))")==50500, 'reports count only the household share')
+    check(pg.evaluate("Math.round(val(S.tx.find(t=>t.id==='tr1'))+val(S.tx.find(t=>t.id==='tr2'))+tripVirtual().filter(t=>t.trip.id===ui.trip).reduce((a,t)=>a+val(t),0))")==50500, 'reports count only the household share (own items + your part of what friends paid)')
     check(pg.evaluate("Math.round(tripCalc(tripById(ui.trip)).net.hh)")==1500, 'back to equal split')
     pg.evaluate('''(async()=>{const L=[{id:'tr3',date:today(),payer:'p1',accountId:'otp',desc:'FARAGO E. · utalás',amount:1500,currency:'HUF',category:null,sharedBy:null,splitSrc:'',catSrc:'',bankCat:'',deleted:false}];await call('addTx',L);S.tx.push(...L);render();})()'''); pg.wait_for_timeout(300)
     pg.click('main [data-act=tripAddOpen]'); pg.wait_for_timeout(200); pg.screenshot(path=T+'trip.png', full_page=True)

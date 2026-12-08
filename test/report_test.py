@@ -97,13 +97,25 @@ with sync_playwright() as p:
       S.settings.trips=[{id:'tr1',name:'Koppenhága teszt',from:'2026-04-01',to:'2026-04-05',hh:['p1','p2'],friends:['Bea'],items:[{id:'i1',tx:'t1a'},{id:'i2',by:'Bea',amount:10000,date:'2026-04-03',desc:'Múzeum'}],paid:{}},
         {id:'tr2',name:'Tátra teszt',from:'2026-05-01',to:'2026-05-04',hh:['p1'],friends:['Cili'],items:[{id:'i3',tx:'t2a'},{id:'i4',by:'Cili',amount:60000,date:'2026-05-02',desc:'Kaja'}],paid:{[norm('Cili')]:{tx:'t2s',amount:20000}}}];})()''')
     v = pg.evaluate("Object.fromEntries(['t1a','t2a','t2s'].map(i=>[i,Math.round(val(S.tx.find(t=>t.id===i)))]))")
-    check(v['t1a']==33333, 'trip where friends owe you: the 40 000 Ft bistro counts as your share, 33 333 Ft (%s)' % v)
-    check(v['t2a']==40000 and v['t2s']==0, 'trip where you owe friends: your items carry your whole share (40 000 Ft) and the transfer to them counts 0 (%s)' % v)
+    check(v['t1a']==26667, 'trip item you paid counts as your part only: 40 000 split by 3, two of them yours (%s)' % v)
+    check(v['t2a']==10000 and v['t2s']==0, 'trip where you owe friends: your item is your half, the linked transfer to them counts 0 (%s)' % v)
+    virt = pg.evaluate("tripVirtual().map(t=>[t.id,Math.round(val(t)),t.category,t.virtBy])")
+    check(['trip:tr1:i2',6667,'travel','Bea'] in virt and ['trip:tr2:i4',30000,'travel','Cili'] in virt, 'what friends paid shows up as your part of it, under Utazás: %s' % virt)
+    tot = pg.evaluate("Math.round(['tr1','tr2'].reduce((a,id)=>a+tripCalc(tripById(id)).share.hh,0))")
+    rep = pg.evaluate("Math.round(rtx().filter(t=>counted(t)&&(['t1a','t2a','t2s'].includes(t.id)||t.virtBy)).reduce((a,t)=>a+val(t),0))")
+    check(tot==rep, 'the reports count exactly the household share of both trips (%s == %s)' % (rep, tot))
     pp = pg.evaluate("Math.round(portion(S.tx.find(t=>t.id==='t1a'),'p1'))")
-    check(pp==16667, 'trip item split in the family as usual: Ádám gets half of the household share (%s)' % pp)
+    check(pp==13333, 'trip item split in the family as usual: Ádám gets half of your part (%s)' % pp)
     pg.evaluate("ui.ppl=['p1']; ui.pplCat='eatout'; go('people')"); pg.wait_for_timeout(700)
     check('Közös program: Koppenhága teszt' in pg.inner_text('main'), 'report list explains the trip share')
-    pg.evaluate("S.settings.trips=[]; S.tx=S.tx.filter(t=>!['t1a','t2a','t2s'].includes(t.id))")
+    # the reported case: 40 004 Ft paid by Ádám, split equally by 4 (2 family, 2 friends) -> 20 002 Ft
+    pg.evaluate('''(()=>{S.tx.push({id:'t3a',date:'2026-08-20',payer:'p1',accountId:'otp',desc:'BISTRO TESZT',amount:-40004,currency:'HUF',category:'eatout',sharedBy:['p1','p2'],splitSrc:'manual',catSrc:'manual',bankCat:'',deleted:false,huf:null,pair:'',note:''});
+      S.settings.trips=[...S.settings.trips,{id:'tr3',name:'Tengerpart teszt',hh:['p1','p2'],friends:['Dávid','Eszter'],items:[{id:'i7',tx:'t3a',split:null},{id:'i8',by:'Dávid',amount:40000,desc:'Szállás',date:'2026-08-19',split:null}],paid:{}}];})()''')
+    v3 = pg.evaluate("[Math.round(val(S.tx.find(t=>t.id==='t3a'))), Math.round(val(tripVirtual().find(t=>t.id==='trip:tr3:i8')))]")
+    check(v3==[20002,20000], 'bistro 40 004 Ft by 4 people counts 20 002 Ft; the friend-paid stay 20 000 Ft (%s)' % v3)
+    pg.evaluate("ui.ppl=['p1','p2']; ui.pplCat='travel'; render()"); pg.wait_for_timeout(700)
+    check('Dávid fizette' in pg.inner_text('main'), 'friend-paid trip item listed in the report with who paid it')
+    pg.evaluate("S.settings.trips=[]; S.tx=S.tx.filter(t=>!['t1a','t2a','t2s','t3a'].includes(t.id))")
 
     # Tranzakciók: category, topic and account filters
     pg.set_viewport_size({'width':1300,'height':900}); pg.evaluate("ui.txF={payer:'',cat:'',acct:'',status:'all',q:'',page:0}; go('tx')"); pg.wait_for_timeout(500)
