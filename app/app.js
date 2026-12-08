@@ -63,7 +63,7 @@ const advOpen = a => a.items.filter(i => !i.paid);
 // Only the household's own part of an advanced expense counts in the reports.
 // The user's own description (t.note) wins over the bank text for display; rules, search keys and duplicate checks use t.desc.
 const dsc = t => (t && (t.note || t.desc)) || '';
-const val = t => t.amount < 0 ? (tripOf(t) ? tripVal(t) : Math.max(0, hufOf(t) - advTotal(advOf(t)))) : 0;
+const val = t => t.amount < 0 ? (tripOf(t) ? tripVal(t) : tripSettleOut(t) ? 0 : Math.max(0, hufOf(t) - advTotal(advOf(t)))) : 0;
 const incOff = t => t.amount > 0 && (S.settings.noIncoming || []).includes(t.accountId);
 const counted = t => t.amount < 0 && t.category !== IGNORE;
 const shareOf = t => (t.sharedBy && t.sharedBy.length) ? t.sharedBy : [t.payer];
@@ -411,12 +411,15 @@ function pager(total, page, key) {
     <span class="mute">${page + 1}. / ${pages} oldal</span>
     <button class="b small" data-act="page" data-k="${h(key)}" data-d="1" ${page >= pages - 1 ? 'disabled' : ''}>Következő</button></div>`;
 }
+// Why a report shows less (or more) than the bank amount: a trip or a bill split with friends.
+const shareNote = t => { const tr = tripOf(t), a = advOf(t); if (t.amount >= 0 || (!tr && !a)) return '';
+  return `<div class="sub">${tr ? `Közös program: ${h(tr.name)}` : 'Szétosztott számla'}, a bankban ${fmt(hufOf(t))}, ebből a tiétek ${fmt(val(t))}</div>`; };
 function itemTable(items, valFn, page, key, keepOrder) {
   const note = keepOrder ? '' : archiveNote(items);
   items = keepOrder ? items : expand(items).sort((a, b) => b.date.localeCompare(a.date));
   const shown = items.slice(page * PAGE, (page + 1) * PAGE);
   return `<table class="itl"><tr><th>Dátum</th><th>Leírás</th><th>Fizette</th><th>Kié</th><th class="n">Összeg</th></tr>
-    ${shown.map(t => `<tr><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(dsc(t))}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td class="small mute">${isShared(t) ? 'közös: ' + shareOf(t).map(pname).map(h).join(', ') : 'saját'}</td><td class="n">${fmt(valFn(t))}</td></tr>`).join('')}
+    ${shown.map(t => `<tr><td style="white-space:nowrap">${fdate(t.date)}</td><td>${h(dsc(t))}${shareNote(t)}</td><td style="white-space:nowrap">${pdot(t.payer)}${h(pname(t.payer))}</td><td class="small mute">${isShared(t) ? 'közös: ' + shareOf(t).map(pname).map(h).join(', ') : 'saját'}</td><td class="n">${fmt(valFn(t))}</td></tr>`).join('')}
   </table>${pager(items.length, page, key)}${note}`;
 }
 const barRow = (label, v, max, extra = '', attrs = '') => `<tr class="${h(attrs ? 'click' : '')}" ${attrs}><td>${label}</td><td style="width:40%"><div class="barw"><div class="bar" style="width:${max ? v / max * 100 : 0}%"></div></div></td>${extra}<td class="n">${fmt(v)}</td></tr>`;
@@ -1920,11 +1923,16 @@ function tripCalc(tr) {
   const r = { paid, share, net, total, unsplit, transfers: tr2.filter(x => x.v > 0) };
   C.set(tr.id, r); return r;
 }
-// In the reports a trip expense counts as the household's share: when friends owe you, your own items are reduced in proportion;
-// when you owe them, your items count in full and the transfer you send them is a normal expense.
+// In the reports a trip costs the household exactly its own share (c.share.hh), spread over the items it paid, in proportion.
+// When friends owe you, your items count less than you paid; when you owe them, a bit more, and the transfer you send them
+// (linked on the trip page) counts 0, so nothing is counted twice. If you paid nothing yourselves, that transfer is your cost.
 function tripVal(t) {
   const tr = tripOf(t), c = tripCalc(tr), P = c.paid.hh;
-  return P > 0 && c.net.hh > 0 ? hufOf(t) * c.share.hh / P : hufOf(t);
+  return P > 0 ? hufOf(t) * c.share.hh / P : hufOf(t);
+}
+function tripSettleOut(t) {
+  const u = tripMap().used.get(t.id);
+  return !!u && u.tr && tripCalc(u.tr).paid.hh > 0;
 }
 const tripEnd = tr => tr.to || tr.from || tr.items.map(it => it.tx ? (S.tx.find(x => x.id === it.tx) || {}).date : it.date).filter(Boolean).sort().pop() || today();
 const tripStart = tr => tr.from || tr.items.map(it => it.tx ? (S.tx.find(x => x.id === it.tx) || {}).date : it.date).filter(Boolean).sort()[0] || today();

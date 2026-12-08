@@ -91,6 +91,20 @@ with sync_playwright() as p:
     ov = pg.evaluate("[...document.querySelectorAll('main .card')].some(c=>c.scrollWidth>c.clientWidth+1)")
     check(not ov, 'phone: report item list fits the screen')
     pg.screenshot(path=T+'report_people_m.png', full_page=True)
+    # Közös programok (trips): only the household's share counts, whoever owes whom, and nothing twice
+    pg.evaluate('''(()=>{const mk=(id,date,payer,amount,desc,cat,sb)=>({id,date,payer,accountId:'otp',desc,amount,currency:'HUF',category:cat,sharedBy:sb,splitSrc:sb?'manual':'',catSrc:'manual',bankCat:'',deleted:false,huf:null,pair:'',note:''});
+      S.tx.push(mk('t1a','2026-04-02','p1',-40000,'SJAELO TESZT BISTRO','eatout',['p1','p2']), mk('t2a','2026-05-02','p1',-20000,'SZÁLLÁS TESZT','eatout',null), mk('t2s','2026-05-09','p1',-20000,'Utalás Cilinek','eatout',null));
+      S.settings.trips=[{id:'tr1',name:'Koppenhága teszt',from:'2026-04-01',to:'2026-04-05',hh:['p1','p2'],friends:['Bea'],items:[{id:'i1',tx:'t1a'},{id:'i2',by:'Bea',amount:10000,date:'2026-04-03',desc:'Múzeum'}],paid:{}},
+        {id:'tr2',name:'Tátra teszt',from:'2026-05-01',to:'2026-05-04',hh:['p1'],friends:['Cili'],items:[{id:'i3',tx:'t2a'},{id:'i4',by:'Cili',amount:60000,date:'2026-05-02',desc:'Kaja'}],paid:{[norm('Cili')]:{tx:'t2s',amount:20000}}}];})()''')
+    v = pg.evaluate("Object.fromEntries(['t1a','t2a','t2s'].map(i=>[i,Math.round(val(S.tx.find(t=>t.id===i)))]))")
+    check(v['t1a']==33333, 'trip where friends owe you: the 40 000 Ft bistro counts as your share, 33 333 Ft (%s)' % v)
+    check(v['t2a']==40000 and v['t2s']==0, 'trip where you owe friends: your items carry your whole share (40 000 Ft) and the transfer to them counts 0 (%s)' % v)
+    pp = pg.evaluate("Math.round(portion(S.tx.find(t=>t.id==='t1a'),'p1'))")
+    check(pp==16667, 'trip item split in the family as usual: Ádám gets half of the household share (%s)' % pp)
+    pg.evaluate("ui.ppl=['p1']; ui.pplCat='eatout'; go('people')"); pg.wait_for_timeout(700)
+    check('Közös program: Koppenhága teszt' in pg.inner_text('main'), 'report list explains the trip share')
+    pg.evaluate("S.settings.trips=[]; S.tx=S.tx.filter(t=>!['t1a','t2a','t2s'].includes(t.id))")
+
     # Tranzakciók: category, topic and account filters
     pg.set_viewport_size({'width':1300,'height':900}); pg.evaluate("ui.txF={payer:'',cat:'',acct:'',status:'all',q:'',page:0}; go('tx')"); pg.wait_for_timeout(500)
     cnt = lambda: pg.evaluate("txList().map(t=>t.id).sort().join(',')")
