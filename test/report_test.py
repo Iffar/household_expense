@@ -145,7 +145,12 @@ with sync_playwright() as p:
     check(r2['dir']==2 and r2['add']==0 and r2['dup']==1 and r2['fix']==[{'id':'w2','amount':12000}], 'Hungarian Wise file with the old saved mapping: BEJÖVŐ item imported as spending is offered for fixing (%s)' % r2)
     pg.evaluate("go('import')"); pg.wait_for_timeout(400)
     check('1 tétel javítása' in pg.inner_text('main') and 'már importáltad' not in pg.inner_text('main'), 'import button offers the fix instead of "already imported"')
-    pg.evaluate("ui.imp=null; S.tx=S.tx.filter(t=>t.accountId!=='wz')")
+    pg.evaluate("ui.imp=null; ui.txF={payer:'',cat:'',acct:'wz',status:'all',q:'',page:0}; ui.txSel=new Set(['w3']); go('tx')"); pg.wait_for_timeout(400)
+    pg.click('main .bulk [data-act=bulkFlip]'); pg.wait_for_timeout(400)
+    check(pg.evaluate("S.tx.find(t=>t.id==='w3').amount")==3000, 'bulk: Bejövő ↔ kiadás flips the direction')
+    pg.click('#toast button'); pg.wait_for_timeout(400)
+    check(pg.evaluate("S.tx.find(t=>t.id==='w3').amount")==-3000, 'bulk flip can be undone')
+    pg.evaluate("ui.txSel=new Set(); ui.txF.acct=''; S.tx=S.tx.filter(t=>t.accountId!=='wz')")
 
     # Tranzakciók: category, topic and account filters
     pg.set_viewport_size({'width':1300,'height':900}); pg.evaluate("ui.txF={payer:'',cat:'',acct:'',status:'all',q:'',page:0}; go('tx')"); pg.wait_for_timeout(500)
