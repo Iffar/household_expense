@@ -163,6 +163,19 @@ with sync_playwright() as p:
     pg.evaluate("ui.page='help'; render()"); pg.wait_for_timeout(300)
     check(pg.evaluate("ui.page")=='overview', 'a remembered page that no longer exists (Súgó) opens Áttekintés')
 
+    # Szabályok: filters for duplicates, rules with no matching item, rules that always lose to an earlier one
+    pg.evaluate('''S.rules=[{id:'r1',match:'pizza',category:'eatout',shared_by:null,created_by:'p1'},{id:'r2',match:'PIZZA',category:'groc',shared_by:null,created_by:'p2'},{id:'r3',match:'nincs ilyen szöveg',category:'fun',shared_by:null,created_by:'p1'},{id:'r4',match:'pizza teszt',category:'fun',shared_by:null,created_by:'p2'}]''')
+    st = pg.evaluate("(()=>{const s=ruleStats();return {dup:[...s.dup].sort(),none:S.rules.filter(r=>!s.hits.get(r.id)).map(r=>r.id),lost:S.rules.filter(r=>s.hits.get(r.id)>0&&!s.wins.get(r.id)).map(r=>r.id)}})()")
+    check(st=={'dup':['r1','r2'],'none':['r3'],'lost':['r2','r4']}, 'rule stats: duplicates, no match, always outranked (%s)' % st)
+    pg.evaluate("ui.catTab='rules'; go('setCats')"); pg.wait_for_timeout(400)
+    pg.select_option('main #ruleKind','dup'); pg.wait_for_timeout(300)
+    check(pg.locator('main table.rules tr').count()==2, 'Duplikátumok filter lists 2 rules')
+    pg.select_option('main #ruleKind','none'); pg.wait_for_timeout(300)
+    check(pg.locator('main table.rules tr').count()==1, 'Nincs illő tétel filter lists 1 rule')
+    pg.select_option('main #ruleKind',''); pg.select_option('main #ruleBy','p2'); pg.wait_for_timeout(300)
+    check(pg.locator('main table.rules tr').count()==2, 'creator filter shows even with few creators')
+    pg.evaluate("ui.ruleBy=''; ui.ruleKind=''")
+
     # Tranzakciók: category, topic and account filters
     pg.set_viewport_size({'width':1300,'height':900}); pg.evaluate("ui.txF={payer:'',cat:'',acct:'',status:'all',q:'',page:0}; go('tx')"); pg.wait_for_timeout(500)
     cnt = lambda: pg.evaluate("txList().map(t=>t.id).sort().join(',')")

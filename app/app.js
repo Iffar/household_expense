@@ -1184,6 +1184,16 @@ function ruleMeta(r) {
   const u = r.updated_by && (r.updated_by !== r.created_by || r.updated_at !== r.created_at) ? `; módosította: ${h(whoName(r.updated_by))}${r.updated_at ? ', ' + fdate(r.updated_at) : ''}` : '';
   return `<div class="sub">${c}${u}</div>`;
 }
+// For the filters on Szabályok: same text twice (duplicates), how many items a rule fits, and how many it actually decides
+// (when several rules fit, the one higher in the list wins).
+function ruleStats() {
+  const seen = new Map(), dup = new Set(), hits = new Map(), wins = new Map();
+  S.rules.forEach(r => { const k = lc((r.match || '').trim()); if (!k) return; if (seen.has(k)) { dup.add(r.id); dup.add(seen.get(k)); } else seen.set(k, r.id); hits.set(r.id, 0); wins.set(r.id, 0); });
+  const live = S.rules.filter(r => r.match && r.category).map(r => [r, lc(r.match)]);
+  for (const t of S.tx) { if (!(t.amount < 0) || isSummary(t)) continue; const d = lc(t.desc); let first = true;
+    for (const [r, m] of live) if (d.includes(m)) { hits.set(r.id, hits.get(r.id) + 1); if (first) { wins.set(r.id, wins.get(r.id) + 1); first = false; } } }
+  return { dup, hits, wins };
+}
 const ruleHits = m => m ? S.tx.filter(t => t.amount < 0 && !isSummary(t) && lc(t.desc).includes(lc(m))) : [];
 const ruleOf = t => S.rules.find(r => r.match && r.category && lc(t.desc).includes(lc(r.match)));
 const isAll = sb => !!sb && sb.length === S.people.length && S.people.every(p => sb.includes(p.id));
@@ -1233,7 +1243,9 @@ function rulePreview() {
 function vRules() {
   const E = ui.ruleEd, q = lc(ui.ruleQ || '');
   const by = ui.ruleBy || '', creators = [...new Set(S.rules.map(r => r.created_by || ''))];
-  const rules = S.rules.filter(r => (!q || lc(r.match).includes(q) || lc(catName(r.category)).includes(q)) && (!by || (by === '-' ? !r.created_by : r.created_by === by)));
+  const st = ruleStats(), kind = ui.ruleKind || '';
+  const kindOk = r => !kind || (kind === 'dup' ? st.dup.has(r.id) : kind === 'none' ? !st.hits.get(r.id) : kind === 'lost' ? st.hits.get(r.id) > 0 && !st.wins.get(r.id) : true);
+  const rules = S.rules.filter(r => (!q || lc(r.match).includes(q) || lc(catName(r.category)).includes(q)) && (!by || (by === '-' ? !r.created_by : r.created_by === by)) && kindOk(r));
   const editor = E ? `<div class="card ruleed"><h2>${E.id && S.rules.some(r => r.id === E.id) ? 'Szabály szerkesztése' : 'Új szabály'}</h2>${S.rules.some(r => r.id === E.id) ? ruleMeta(E).replace('class="sub"', 'class="small mute" style="margin:-6px 0 10px"') : ''}
     <div class="rsent"><label>Ha a leírásban szerepel<input type="text" id="reMatch" value="${h(E.match)}" placeholder="pl. SPAR" autocomplete="off"></label>
       <label>akkor a kategória<select id="reCat">${catOpts(E.category)}</select></label></div>
@@ -1250,8 +1262,8 @@ function vRules() {
     <p class="small mute" style="margin:8px 0 0">Ha több szabály is illik, a listában előrébb álló nyer. Ha egy sem illik, a bank saját kategóriája dönt (Számlák oldal). A szabályok felülírják a bank kategóriáját és a korábbi automatikus besorolást, de amit kézzel beállítottál, azt soha. A Tranzakciók oldalon a <b>Megjegyez</b> gomb is szabályt készít.</p>
     <p class="small" style="margin:8px 0 0">A listában egy szabály bármelyik részére (szöveg, kategória, ki használja) kattintva ott helyben módosíthatod. A <b>Részletek</b> gomb megmutatja, mely tételekre illik, és ott állíthatod be azt is, hogy a szabály megelőlegezésnek jelölje a tételt.</p></div>
   ${editor}
-  <div class="card"><div class="row" style="margin-bottom:8px"><input type="search" id="ruleQ" placeholder="Keresés (szöveg vagy kategória)…" value="${h(ui.ruleQ || '')}" style="flex:1">${creators.length > 1 ? `<select id="ruleBy" aria-label="Ki hozta létre"><option value="">Bárki hozta létre</option>${creators.map(c => `<option value="${h(c || '-')}" ${by === (c || '-') ? 'selected' : ''}>${h(whoName(c))} (${S.rules.filter(r => (r.created_by || '') === c).length})</option>`).join('')}</select>` : ''}${E ? '' : '<button class="b p" data-act="addRule">+ Új szabály</button>'}</div>
-    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${h(E && E.id === r.id ? 'sel' : '')}"><td>${ruleSentenceInl(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${h(r.id)}" title="Megnyitja a szerkesztőt: látod, mely tételekre illik, és itt állíthatod be a megelőlegezést is">Részletek</button> <button class="x" data-act="delRule" data-id="${h(r.id)}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
+  <div class="card"><div class="row" style="margin-bottom:8px"><input type="search" id="ruleQ" placeholder="Keresés (szöveg vagy kategória)…" value="${h(ui.ruleQ || '')}" style="flex:1"><select id="ruleKind" aria-label="Szűrés" class="${kind ? 'on' : ''}"><option value="">Minden szabály (${S.rules.length})</option><option value="dup" ${kind === 'dup' ? 'selected' : ''}>Duplikátumok (${st.dup.size})</option><option value="none" ${kind === 'none' ? 'selected' : ''}>Nincs illő tétel (${S.rules.filter(r => !st.hits.get(r.id)).length})</option><option value="lost" ${kind === 'lost' ? 'selected' : ''}>Mindig egy előrébb álló nyer (${S.rules.filter(r => st.hits.get(r.id) > 0 && !st.wins.get(r.id)).length})</option></select>${creators.length > 0 ? `<select id="ruleBy" aria-label="Ki hozta létre"><option value="">Bárki hozta létre</option>${creators.map(c => `<option value="${h(c || '-')}" ${by === (c || '-') ? 'selected' : ''}>${h(whoName(c))} (${S.rules.filter(r => (r.created_by || '') === c).length})</option>`).join('')}</select>` : ''}${E ? '' : '<button class="b p" data-act="addRule">+ Új szabály</button>'}</div>
+    ${rules.length ? `<table class="rules">${rules.map(r => { const n = ruleHits(r.match).length; return `<tr class="${h(E && E.id === r.id ? 'sel' : '')}"><td>${ruleSentenceInl(r)}${ruleMeta(r)}</td><td class="n small mute" style="white-space:nowrap">${n ? n + ' tételre illik' : 'még semmire'}${st.dup.has(r.id) ? '<div class="warn">duplikátum</div>' : ''}${n && st.hits.get(r.id) > 0 && !st.wins.get(r.id) ? '<div class="warn" title="Minden tételénél egy előrébb álló szabály is illik, és az nyer">mindig más nyer</div>' : ''}</td><td class="n" style="white-space:nowrap"><button class="b small" data-act="ruleEdit" data-id="${h(r.id)}" title="Megnyitja a szerkesztőt: látod, mely tételekre illik, és itt állíthatod be a megelőlegezést is">Részletek</button> <button class="x" data-act="delRule" data-id="${h(r.id)}" title="Törlés" aria-label="Törlés">✕</button></td></tr>`; }).join('')}</table>`
       : `<p class="small mute">${S.rules.length ? 'Nincs találat.' : 'Még nincs szabály.'}</p>`}
     ${S.rules.length ? '<div class="row" style="margin-top:12px"><button class="b small" data-act="reapply">Szabályok alkalmazása most</button></div>' : ''}</div>`;
 }
@@ -2556,6 +2568,7 @@ M.addEventListener('change', async e => {
   if (el.id === 'rInlNote') { const v = el.value.trim(), r = S.rules.find(x => x.id === el.dataset.id); ui.rInl = null; if (r && v !== (r.note || '') && (v || r.category)) await ruleUpdate(r.id, { note: v }); if (r && v !== (r.note || '')) await runRules(); render(); return; }
   if (el.id === 'rInlMatch') { const v = el.value.trim(), r = S.rules.find(x => x.id === el.dataset.id); ui.rInl = null; if (v && r && v !== r.match) await ruleUpdate(r.id, { match: v }); render(); return; }
   if (el.id === 'ruleBy') { ui.ruleBy = el.value; render(); return; }
+  if (el.id === 'ruleKind') { ui.ruleKind = el.value; render(); return; }
   if (el.id === 'impFile' && el.files[0]) { onFile(el.files[0]); return; }
   if (el.dataset.trip) { const w = el.dataset.w; await tripUpd(el.dataset.trip, x => { x[w] = el.value; if (w === 'from' && x.to && x.to < el.value) x.to = el.value; return x; }); render(); return; }
   if (act === 'tripPick') { if (!el.value) return; const n = el.dataset.n, u = el.value; await tripUpd(el.dataset.t, x => { x.paid = { ...(x.paid || {}), [norm(n)]: { tx: u, amount: +el.dataset.v } }; return x; }); offerAliasName(n, S.tx.find(x => x.id === u)); render(); return; }
