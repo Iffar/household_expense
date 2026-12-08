@@ -942,7 +942,7 @@ function vImport() {
     <p class="small mute">Kihagyva: ${prev.bad} sor, amelyben nincs érvényes dátum vagy összeg, vagy visszavont fizetés.</p>
     ${[...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').length ? `<p class="note warn small">Nem forintos tételek is vannak (${h([...new Set(prev.add.map(t => t.currency))].filter(c => c !== 'HUF').join(', '))}), ezeket átváltom. Ha a számla valójában forintos, állítsd a pénznemet HUF-ra.</p>` : ''}`}
     <table class="small">${prev.add.slice(0, 8).map(t => `<tr><td>${fdate(t.date)}</td><td>${h(dsc(t))}</td><td class="n">${t.amount.toLocaleString('hu-HU')} ${h(t.currency)}</td></tr>`).join('')}</table>
-    <div class="row" style="margin-top:12px">${prev.fix && prev.fix.length ? `<p class="note small">${prev.fix.length} korábban importált tétel fordított előjellel van meg (pl. bejövő pénz költésként). Importáláskor kijavítom őket, nem veszem fel újra.</p>` : ''}${prev.conv ? `<p class="small mute">${prev.conv} pénzváltás (NEUTRAL) a számlán belül: ezek nem költések, kihagyom.</p>` : ''}<button class="b p" data-act="doImport" ${prev.err || (!prev.add.length && !(prev.fix || []).length) ? 'disabled' : ''}>${prev.add.length ? prev.add.length + ' tétel importálása' : (prev.fix || []).length ? prev.fix.length + ' tétel javítása' : 'Nincs új tétel'}</button><button class="b" data-act="cancelImport">Mégse</button></div></div>`;
+    <div class="row" style="margin-top:12px">${prev.fix && prev.fix.length ? `<p class="note small">${prev.fix.length} korábban importált tétel fordított előjellel van meg (pl. bejövő pénz költésként). Importáláskor kijavítom őket, nem veszem fel újra.</p>` : ''}${prev.unk && prev.unk.length ? `<p class="note warn small">Az Irány oszlopban ismeretlen érték: ${prev.unk.slice(0, 5).map(x => '„' + h(x) + '”').join(', ')}. Ezeknél a sorokat a pipa alapján olvasom. Írd meg, mit jelentenek, és felveszem őket.</p>` : ''}${prev.conv ? `<p class="small mute">${prev.conv} pénzváltás (NEUTRAL) a számlán belül: ezek nem költések, kihagyom.</p>` : ''}<button class="b p" data-act="doImport" ${prev.err || (!prev.add.length && !(prev.fix || []).length) ? 'disabled' : ''}>${prev.add.length ? prev.add.length + ' tétel importálása' : (prev.fix || []).length ? prev.fix.length + ' tétel javítása' : 'Nincs új tétel'}</button><button class="b" data-act="cancelImport">Mégse</button></div></div>`;
   }
   return out;
 }
@@ -976,7 +976,7 @@ function buildImport() {
   const have = {}; S.tx.filter(t => t.accountId === I.acct).forEach(t => { const k = key(t); have[k] = (have[k] || 0) + 1; });
   const other = {}; S.tx.filter(t => t.accountId !== I.acct && !isSummary(t)).forEach(t => { other[key(t)] = t.accountId; });
   const elsewhere = {};
-  const seen = {}, add = [], fix = []; let dup = 0, bad = 0, closed = 0, conv = 0;
+  const seen = {}, add = [], fix = [], unk = new Set(); let dup = 0, bad = 0, closed = 0, conv = 0;
   const mine = S.tx.filter(t => t.accountId === I.acct && !isSummary(t));
   const stCol = (I.rows[I.hr] || []).findIndex(x => /^(state|állapot|status|státusz)$/i.test(String(x).trim()));
   for (const r of I.rows.slice(I.hr + 1)) {
@@ -984,6 +984,7 @@ function buildImport() {
     const date = Parse.date(r[M.date]) || ((M.date2 ?? -1) >= 0 ? Parse.date(r[M.date2]) : null);
     let amt;
     const dir = (M.dirCol ?? -1) >= 0 ? dirOf(r[M.dirCol]) : '';
+    if ((M.dirCol ?? -1) >= 0 && !dir && String(r[M.dirCol] ?? '').trim()) unk.add(String(r[M.dirCol]).trim());
     if (dir === 'neutral') { conv++; continue; }
     if (M.mode === 'single') { amt = Parse.amount(r[M.amount]); if (amt != null && dir) amt = dir === 'in' ? Math.abs(amt) : -Math.abs(amt); else if (amt != null && M.flip) amt = -amt; }
     else { const d = M.debit >= 0 ? Parse.amount(r[M.debit]) : null, c = M.credit >= 0 ? Parse.amount(r[M.credit]) : null; amt = d ? -Math.abs(d) : c ? Math.abs(c) : null; }
@@ -1004,7 +1005,7 @@ function buildImport() {
     if (other[k]) elsewhere[other[k]] = (elsewhere[other[k]] || 0) + 1;
     add.push(t);
   }
-  return { add, dup, bad, closed, elsewhere, fix, conv };
+  return { add, dup, bad, closed, elsewhere, fix, conv, unk: [...unk] };
 }
 async function onFile(file) {
   const sel = document.getElementById('impAcct'); if (!sel) return;
@@ -1029,7 +1030,9 @@ async function onFile(file) {
   } catch (e) { toast('Nem sikerült beolvasni a fájlt: ' + e.message, true); }
   render();
 }
-const dirOf = v => { const x = lc(String(v ?? '').trim()); return /^(in|be|bejövő|bejovo|credit|jóváírás)\b/.test(x) ? 'in' : /^(out|ki|kimenő|kimeno|debit|terhelés)\b/.test(x) ? 'out' : /^(neutral|semleges)/.test(x) ? 'neutral' : ''; };
+// Direction words (Wise: IN / OUT / NEUTRAL, or the Hungarian export's words). Prefixes, because \b does not work after ő, á.
+const dirOf = v => { const x = lc(String(v ?? '').trim());
+  return /^(in$|incoming|be$|bejöv|bejov|beérk|beerk|érkez|erkez|jóváír|joovair|credit)/.test(x) ? 'in' : /^(out$|outgoing|ki$|kimen|kifiz|küld|kuld|terhel|debit)/.test(x) ? 'out' : /^(neutral|semleges|átvált|atvalt|váltás)/.test(x) ? 'neutral' : ''; };
 // A sign fix turns spending into incoming money (or back): category and split go too, they meant something else.
 async function fixSigns(list) {
   const ch = list.map(f => { const t = S.tx.find(x => x.id === f.id); if (!t) return null; t.amount = f.amount; const c = { id: t.id, amount: t.amount };

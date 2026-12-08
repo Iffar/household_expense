@@ -135,6 +135,16 @@ with sync_playwright() as p:
     check(r['fix']==[{'id':'w1','amount':5000}] and not [a for a in r['add'] if abs(a[1])==5000], 'IN imported earlier as spending gets its sign fixed, not added again: %s' % r)
     pg.evaluate("doImport()"); pg.wait_for_timeout(500)
     check(pg.evaluate("S.tx.find(t=>t.id==='w1').amount")==5000, 'after import the wrong sign is fixed')
+    # the Hungarian Wise export with the mapping saved before v66 (flip on, no direction column)
+    hu = 'Azonosító|Státusz|Irány|Létrehozva|Teljesítve|Díj összege (forráspénznem)|Forráspénznem díja|Célösszeg díja|Célpénznem díja|Küldő fél neve|Forrásösszeg (a díjak levonása után)|Forrás pénznem|Kereskedő neve|Célösszeg (a díjak levonása után)|Cél pénznem|Átváltási árfolyam|Közlemény|Csoportos utalások|Létrehozta|Kategória|Megjegyzés'.split('|')
+    def row(dirv, date, amt, name, cat): r=['']*len(hu); r[0]='x'; r[1]='COMPLETED'; r[2]=dirv; r[3]=date; r[4]=date; r[10]=amt; r[11]='HUF'; r[12]=name; r[19]=cat; return r
+    pg.evaluate('''S.tx.push({id:'w2',date:'2026-11-26',payer:'p1',accountId:'wz',desc:'Teszt Elek',amount:-12000,currency:'HUF',category:null,sharedBy:null,splitSrc:'',catSrc:'',bankCat:'Pénz érkezett',deleted:false,huf:null,pair:'',note:''},
+      {id:'w3',date:'2026-11-25',payer:'p1',accountId:'wz',desc:'Bolt',amount:-3000,currency:'HUF',category:null,sharedBy:null,splitSrc:'',catSrc:'',bankCat:'Vásárlás',deleted:false,huf:null,pair:'',note:''})''')
+    rows2 = [hu, row('BEJÖVŐ','2026-11-26','12000','Teszt Elek','Pénz érkezett'), row('KIMENŐ','2026-11-25','3000','Bolt','Vásárlás')]
+    r2 = pg.evaluate("(rows)=>{const m={date:3,date2:4,amount:10,debit:-1,credit:-1,flip:true,desc1:12,desc2:-1,curCol:11,cur:'HUF',bankCat:19,mode:'single',curManual:true};m.dirCol=Parse.guessMap(rows[0]).dirCol;ui.imp={acct:'wz',rows,hr:0,map:m,fileName:'wise.csv',known:true};const p=buildImport();return {dir:m.dirCol,add:p.add.length,dup:p.dup,fix:p.fix,unk:p.unk}}", rows2)
+    check(r2['dir']==2 and r2['add']==0 and r2['dup']==1 and r2['fix']==[{'id':'w2','amount':12000}], 'Hungarian Wise file with the old saved mapping: BEJÖVŐ item imported as spending is offered for fixing (%s)' % r2)
+    pg.evaluate("go('import')"); pg.wait_for_timeout(400)
+    check('1 tétel javítása' in pg.inner_text('main') and 'már importáltad' not in pg.inner_text('main'), 'import button offers the fix instead of "already imported"')
     pg.evaluate("ui.imp=null; S.tx=S.tx.filter(t=>t.accountId!=='wz')")
 
     # Tranzakciók: category, topic and account filters
